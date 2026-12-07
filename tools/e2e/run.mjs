@@ -228,6 +228,31 @@ await step("меню кнопки открывается", async () => {
   return `пунктов: ${n}`;
 });
 
+// Быстрая кнопка «Скрыть полосу прогресса» — слева от кнопки расширения; два нажатия
+// прячут и возвращают полосу (стиль #ytcs-hide-progress ставит early.js по storage).
+await step("кнопка скрытия полосы прогресса", async () => {
+  const placed = await until(
+    W,
+    "(() => { const p = document.querySelector('#movie_player .ytcs-pbtn'); return Boolean(p && p.nextElementSibling?.classList.contains('ytcs-btn')); })()",
+    5000
+  );
+  must(placed, "кнопки .ytcs-pbtn слева от кнопки расширения нет");
+  const pressed = () => evalIn(W, "document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed')");
+  const was = await pressed();
+  must(was === "false", `в начале полоса должна быть видна, aria-pressed=${was}`);
+  await click(W, "document.querySelector('#movie_player .ytcs-pbtn')");
+  const hid = await until(
+    W,
+    "Boolean(document.getElementById('ytcs-hide-progress')) && getComputedStyle(document.querySelector('.ytp-progress-bar-container')).display === 'none' && document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed') === 'true'",
+    4000
+  );
+  must(hid, "после нажатия полоса не скрылась или кнопка не переключилась");
+  await click(W, "document.querySelector('#movie_player .ytcs-pbtn')");
+  const back = await until(W, "!document.getElementById('ytcs-hide-progress') && document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed') === 'false'", 4000);
+  must(back, "второе нажатие не вернуло полосу");
+  return "скрыть → показать";
+});
+
 // Все модули плеера встали на странице видео (модуль без своего ядра или без записи
 // в content_scripts тихо не работает — снаружи этого не видно).
 const PLAYER_MODS = ["SpeedCore", "Speed", "SilenceCore", "Silence", "SleepCore", "Sleep", "Stats", "ResumeCore", "Resume",

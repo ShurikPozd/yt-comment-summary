@@ -1059,9 +1059,9 @@
   // стилизуется). Кнопка встаёт рядом с шестерёнкой настроек и наследует
   // классы плеера — размеры и поведение как у родных кнопок.
   const UI_CSS = `
-    .ytcs-btn svg { width: 24px; height: 24px; display: block; margin: auto; }
-    .ytcs-btn { opacity: .92; }
-    .ytcs-btn:hover { opacity: 1; }
+    :is(.ytcs-btn, .ytcs-pbtn) svg { width: 24px; height: 24px; display: block; margin: auto; }
+    :is(.ytcs-btn, .ytcs-pbtn) { opacity: .92; }
+    :is(.ytcs-btn, .ytcs-pbtn):hover { opacity: 1; }
     .ytcs-menu {
       position: absolute; right: 12px; bottom: 64px; z-index: 75;
       width: 300px; max-width: calc(100% - 24px); padding: 8px 0;
@@ -1079,11 +1079,11 @@
     /* новый встроенный плеер (библиотека): кнопка в строке сверху справа рядом с ⚙ — 48×48, как соседние;
        меню — под ней, поверх слоя управления плеера (top/right/max-height ставит placeTopMenu) */
     .ytcs-btn-wrap { display: flex; align-items: center; }
-    .ytcs-btn.ytcs-btn-top { display: grid; place-items: center; box-sizing: border-box; width: 48px; height: 48px; margin: 0; padding: 0;
+    :is(.ytcs-btn, .ytcs-pbtn).ytcs-btn-top { display: grid; place-items: center; box-sizing: border-box; width: 48px; height: 48px; margin: 0; padding: 0;
       border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; opacity: 1;
       filter: drop-shadow(0 0 2px rgba(0, 0, 0, .55)); transition: background-color .12s ease; }
-    .ytcs-btn.ytcs-btn-top:hover, .ytcs-btn.ytcs-btn-top:focus-visible, .ytcs-btn.ytcs-btn-top[aria-expanded="true"] { background: rgba(255, 255, 255, .14); outline: none; }
-    .ytcs-btn.ytcs-btn-top svg { width: 26px; height: 26px; }
+    :is(.ytcs-btn, .ytcs-pbtn).ytcs-btn-top:hover, :is(.ytcs-btn, .ytcs-pbtn).ytcs-btn-top:focus-visible, .ytcs-btn.ytcs-btn-top[aria-expanded="true"] { background: rgba(255, 255, 255, .14); outline: none; }
+    :is(.ytcs-btn, .ytcs-pbtn).ytcs-btn-top svg { width: 26px; height: 26px; }
     .ytcs-menu.ytcs-top { position: fixed; bottom: auto; z-index: 2147483000; transform: translateY(-6px) scale(.97); transform-origin: 100% 0; }
     .ytcs-menu.ytcs-top.open { transform: none; }
     /* значок и подпись шапки — на одной линии со значками и подписями пунктов (20 px + 14 px) */
@@ -1213,6 +1213,9 @@
     download: SVG('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
     pause: SVG('<rect x="5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14.5" y="4" width="4.5" height="16" rx="1.2"/>'),
     bar: SVG('<path d="M3 12h18"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2" opacity=".5"/><path d="M4 4l16 16"/>'),
+    // кнопка в панели плеера: полоса с бегунком — видна; перечёркнута — скрыта
+    progressOn: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="10.75" width="19" height="2.5" rx="1.25" fill="currentColor" opacity=".45"/><rect x="2.5" y="10.75" width="10" height="2.5" rx="1.25" fill="#ff3b5c"/><circle cx="12.5" cy="12" r="3.25" fill="#ff3b5c"/></svg>`,
+    progressOff: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="10.75" width="19" height="2.5" rx="1.25" fill="currentColor" opacity=".45"/><path d="M5 5l14 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
     // закладка с плюсом — «Сохранить в плейлисты»
     save: SVG('<path d="M6 4h12v16l-6-4-6 4z"/><path d="M12 8v5"/><path d="M9.5 10.5h5"/>'),
     // закладка с галочкой — «Сохранить в «…»» (последний плейлист) одним нажатием
@@ -1413,6 +1416,7 @@
     syncAbItem();
     syncSilenceItem();
     syncAudioOnlyItem();
+    syncProgressButton();
   }
 
   // «Только звук» (audioonly.js): переключатель — режим этой вкладки, не настройка
@@ -1941,7 +1945,7 @@
     }
     uiMenu.classList.toggle("ytcs-top", Boolean(newSettings));
     if (!newSettings) uiMenu.style.removeProperty("top"), uiMenu.style.removeProperty("right"), uiMenu.style.removeProperty("max-height");
-    if (ourButton()) return;
+    if (ourButton()) return ensureProgressButton();
     const b = document.createElement("button");
     b.type = "button";
     b.className = newSettings ? "icon-button ytcs-btn ytcs-btn-top" : "ytp-button ytcs-btn";
@@ -1968,6 +1972,53 @@
       const slot = settingsBtn.parentElement.parentElement === settingsBtn.closest(".player-controls-top-right") ? settingsBtn.parentElement : settingsBtn;
       slot.parentElement.insertBefore(wrap, slot);
     } else settingsBtn.parentElement.insertBefore(b, settingsBtn);
+    ensureProgressButton();
+  }
+
+  // Быстрый переключатель «Скрыть полосу прогресса» — своя кнопка слева от кнопки
+  // расширения (пользуются им постоянно, в меню «Плеер ›» — далеко). Своё имя класса
+  // (.ytcs-pbtn), а не .ytcs-btn: ourButton() и отметка таймера сна ищут именно кнопку меню.
+  const PBTN_SEL = "#movie_player .ytcs-pbtn, #player-controls .ytcs-pbtn";
+  function ensureProgressButton() {
+    const brand = ourButton();
+    if (!brand) return;
+    if (!document.querySelector(PBTN_SEL)) {
+      const top = brand.classList.contains("ytcs-btn-top");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = top ? "icon-button ytcs-pbtn ytcs-btn-top" : "ytp-button ytcs-pbtn";
+      b.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
+        const s = (await chrome.storage.local.get("settings")).settings || {};
+        s.hideProgress = !playerPrefs.hideProgress;
+        // playerPrefs не трогаем: обработчик storage сравнит «было/стало» и покажет плашку
+        // «Полоса прогресса скрыта», стиль поставит early.js — тоже по storage
+        await chrome.storage.local.set({ settings: s });
+      });
+      if (top) {
+        // как у кнопки расширения: нажатия не доходят до слоя управления нового плеера
+        for (const t of ["mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "dblclick"]) b.addEventListener(t, (e) => e.stopPropagation());
+        const wrap = document.createElement("div");
+        wrap.className = "ytcs-btn-wrap";
+        wrap.appendChild(b);
+        const slot = brand.closest(".ytcs-btn-wrap") || brand;
+        slot.parentElement.insertBefore(wrap, slot);
+      } else brand.parentElement.insertBefore(b, brand);
+    }
+    syncProgressButton();
+  }
+
+  function syncProgressButton() {
+    const hidden = Boolean(playerPrefs.hideProgress);
+    const label = hidden ? "Показать полосу прогресса (Alt+Shift+H)" : "Скрыть полосу прогресса (Alt+Shift+H)";
+    for (const b of document.querySelectorAll(PBTN_SEL)) {
+      if (b.getAttribute("aria-pressed") === String(hidden) && b.firstChild) continue;
+      b.setAttribute("aria-pressed", String(hidden));
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      b.innerHTML = hidden ? UI_ICONS.progressOff : UI_ICONS.progressOn;
+    }
   }
 
   // закрытие по клику мимо и по Esc

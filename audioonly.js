@@ -487,7 +487,7 @@
     const onButton = (e) => {
       if (!on || dead || !ui.root || ui.host?.hidden || adShowing() || !(e.target instanceof Element)) return false;
       // своё меню и плашки в слое над плеером — их нажатия не наши
-      if (e.target.closest(".ytcs-menu, .ytcs-btn, #ytcs-embed-layer") || !e.target.closest("#player-controls, #movie_player")) return false;
+      if (e.target.closest(".ytcs-menu, .ytcs-btn, .ytcs-pbtn, #ytcs-embed-layer") || !e.target.closest("#player-controls, #movie_player")) return false;
       const r = ui.root.querySelector(".pill button")?.getBoundingClientRect();
       return Boolean(r?.width) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     };
