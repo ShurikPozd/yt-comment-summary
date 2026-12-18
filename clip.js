@@ -16,7 +16,7 @@
     ad: "Сейчас идёт реклама — дождитесь её конца",
     live: "Прямые трансляции вырезать нельзя",
     codec: "YouTube не отдал видео в MP4 — обновите страницу и попробуйте ещё раз",
-    stall: "YouTube перестал отдавать видео — проверьте связь и попробуйте ещё раз",
+    stall: "YouTube не отдал отрезок даже после нескольких попыток — проверьте связь и нажмите «Скачать клип» ещё раз",
     busy: "Предыдущий клип ещё завершается — попробуйте через пару секунд",
     noplayer: "Плеер не найден — обновите страницу",
     range: "Отрезок слишком короткий",
@@ -211,13 +211,30 @@
       -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 13px; }
     .pv-play:hover { background: rgba(255, 255, 255, .3); }
     .pv-play svg { width: 16px; height: 16px; }
-    .pv-time { margin-left: auto; padding: 3px 8px 4px; border-radius: 6px; background: rgba(0, 0, 0, .55);
+    .pv-time { flex: none; padding: 3px 8px 4px; border-radius: 6px; background: rgba(0, 0, 0, .55);
       font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    /* полоса перемотки внутри отрезка: щёлкнуть или тянуть — кадр идёт следом */
+    .pv-seek { position: relative; flex: 1; min-width: 0; height: 20px; cursor: pointer; touch-action: none; }
+    .pv-seek::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 4px; border-radius: 2px;
+      background: rgba(255, 255, 255, .3); }
+    .pv-fill { position: absolute; left: 0; top: 8px; height: 4px; width: 0; border-radius: 2px; background: #ff3b5c; }
+    .pv-knob { position: absolute; top: 4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; left: 0;
+      background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); transform: scale(.84); transition: transform .12s ease; }
+    .pv-seek:hover .pv-knob, .pv-seek.drag .pv-knob, .pv-seek:focus-visible .pv-knob { transform: scale(1.17); }
+    .pv-seek.outside .pv-knob { opacity: 0; }
+    .pv-seek:focus-visible { outline: none; }
+    .pv-seek:focus-visible::before { box-shadow: 0 0 0 2px rgba(255, 255, 255, .6); }
+    /* пока клип готовится, плеер прыгает по видео — кадр замирает, а не мигает */
+    .dlg.busy .pv canvas { opacity: .5; transition: opacity .2s ease; }
+    .dlg.busy .pv-seek { pointer-events: none; opacity: .4; }
 
     /* шкала видео с выделенным отрезком: колесо — приблизить, Shift+колесо — сдвинуть */
     .scale { position: relative; display: flex; flex-direction: column; gap: 6px; }
     .track { position: relative; height: 44px; border-radius: 10px; background: rgba(255, 255, 255, .08);
       cursor: pointer; touch-action: none; overflow: hidden; }
+    /* зажат пробел — шкалу можно листать мышью */
+    .track.pan, .track.pan .h { cursor: grab; }
+    .track.panning, .track.panning .h { cursor: grabbing; }
     .ticks { position: absolute; inset: 0; pointer-events: none; }
     .tick { position: absolute; bottom: 0; width: 1px; height: 7px; background: rgba(255, 255, 255, .2); }
     .tick.major { height: 13px; background: rgba(255, 255, 255, .38); }
@@ -495,6 +512,50 @@
       if (v && Number.isFinite(ui.seekWant)) v.currentTime = Math.min(ui.seekWant, Math.max(0, ui.duration - 0.05));
     });
   }
+  // Перемотка предпросмотра, не трогая границ: полоса в кадре и стрелки ←/→.
+  // Отрезок, если он проигрывается, продолжает играть с нового места.
+  function scrubTo(t) {
+    if (!ui || ui.busy) return;
+    ui.scrubWant = Math.max(0, Math.min(t, Math.max(0, ui.duration - 0.05)));
+    if (ui.previewing && (ui.scrubWant < ui.start - 0.01 || ui.scrubWant >= ui.end)) stopPreview();
+    if (ui.scrubRaf) return;
+    ui.scrubRaf = requestAnimationFrame(() => {
+      if (!ui) return;
+      ui.scrubRaf = 0;
+      const v = video();
+      if (v && Number.isFinite(ui.scrubWant)) v.currentTime = ui.scrubWant;
+    });
+  }
+  // где сейчас кадр (с учётом ещё не применённой перемотки)
+  const previewTime = () => (ui.scrubRaf ? ui.scrubWant : video()?.currentTime ?? ui.start);
+
+  function bindSeek() {
+    const bar = ui.$(".pv-seek");
+    const at = (x) => {
+      const r = bar.getBoundingClientRect();
+      return ui.start + (Math.max(0, Math.min(x - r.left, r.width)) / (r.width || 1)) * (ui.end - ui.start);
+    };
+    let dragging = false;
+    bar.addEventListener("pointerdown", (e) => {
+      if (ui.busy || e.button !== 0) return;
+      dragging = true;
+      bar.classList.add("drag");
+      bar.setPointerCapture(e.pointerId);
+      bar.focus({ preventScroll: true });
+      scrubTo(Math.min(at(e.clientX), ui.end - 0.05));
+      e.preventDefault();
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (dragging) scrubTo(Math.min(at(e.clientX), ui.end - 0.05));
+    });
+    const stop = () => {
+      dragging = false;
+      bar.classList.remove("drag");
+    };
+    bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
+  }
+
   function setPlayBtn(playing) {
     const b = ui.$(".pv-play");
     b.innerHTML = playing ? `${ICON.pause}<span>Пауза</span>` : `${ICON.play}<span>Посмотреть отрезок</span>`;
@@ -521,9 +582,20 @@
     if (!ui) return;
     ui.raf = requestAnimationFrame(frame);
     const v = video();
-    if (!v) return;
+    if (!v || ui.busy) return; // клип готовится — кадр, время и отметки замирают
     const t = v.currentTime;
     if (ui.previewing && t >= ui.end) stopPreview();
+    // полоса перемотки: доля пройденного в отрезке
+    const seek = ui.$(".pv-seek");
+    const f = Math.max(0, Math.min(1, (t - ui.start) / (ui.end - ui.start || 1)));
+    const pct = `${(f * 100).toFixed(2)}%`;
+    if (ui.seekPct !== pct) {
+      ui.seekPct = pct;
+      seek.querySelector(".pv-fill").style.width = pct;
+      seek.querySelector(".pv-knob").style.left = pct;
+    }
+    seek.classList.toggle("outside", t < ui.start - 0.3 || t > ui.end + 0.3);
+    seek.setAttribute("aria-valuetext", `${fmt(Math.max(0, t - ui.start))} из ${fmt(ui.end - ui.start)}`);
     if (ui.duration) {
       const head = ui.$(".head");
       head.style.left = pcv(t);
@@ -581,8 +653,17 @@
   function bindTrack() {
     const track = ui.$(".track");
     let drag = null; // "start" | "end"
+    let grab = null; // пробел зажат + левая кнопка: листаем шкалу, ручки на месте
     track.addEventListener("pointerdown", (e) => {
       if (ui.busy || e.button !== 0) return;
+      if (ui.spaceHeld) {
+        grab = { x: e.clientX, view: { ...(ui.viewTarget || ui.view) } };
+        ui.spacePanned = true; // отпущенный пробел уже не запустит просмотр
+        track.classList.add("panning");
+        track.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
       const t = timeAt(e.clientX);
       const h = e.target.closest(".h");
       drag = h ? h.dataset.h : Math.abs(t - ui.start) <= Math.abs(t - ui.end) ? "start" : "end";
@@ -592,6 +673,13 @@
       e.preventDefault();
     });
     track.addEventListener("pointermove", (e) => {
+      if (grab) {
+        // шкала едет за мышью, как лист бумаги под рукой
+        const w = grab.view.z - grab.view.a;
+        const dt = -((e.clientX - grab.x) / (track.getBoundingClientRect().width || 1)) * w;
+        setView(grab.view.a + dt, grab.view.z + dt, false);
+        return;
+      }
       showHover(e.clientX);
       if (drag) (drag === "start" ? setStart : setEnd)(timeAt(e.clientX));
     });
@@ -601,6 +689,8 @@
     const stop = () => {
       if (drag) fitIfTiny();
       drag = null;
+      grab = null;
+      track.classList.remove("panning");
     };
     track.addEventListener("pointerup", stop);
     track.addEventListener("pointercancel", stop);
@@ -704,6 +794,7 @@
     const audio = ui.mode === "audio";
     stopPreview();
     ui.busy = id;
+    ui.lastClip = id;
     ui.$(".dlg").classList.add("busy");
     ui.$(".go").innerHTML = "Отменить";
     ui.root.querySelectorAll("input, .now, .modes button, .pv-play").forEach((el) => (el.disabled = true));
@@ -719,10 +810,15 @@
         if (d.type === "progress") {
           const pct = Math.round(d.share * 100);
           fill.style.width = `${Math.round(d.share * 90)}%`; // последние 10% — сборка файла
-          txt.textContent = d.ad ? "Перед видео реклама — жду её конца…" : `Подкачиваю отрезок… ${pct}%`;
+          txt.textContent = d.ad
+            ? "Перед видео реклама — жду её конца…"
+            : d.retry
+              ? `YouTube притормозил — пробую ещё раз (${d.retry} из ${d.retries})… ${pct}%`
+              : `Подкачиваю отрезок… ${pct}%`;
         } else if (d.type === "done" || d.type === "error") resolve(d);
       });
-      toMain({ op: "start", id, start: ui.start, end: ui.end, quality: audio ? "tiny" : ui.mode, audioOnly: audio, restoreAt: ui.openTime });
+      // после клипа: пока окно открыто — кадр начала отрезка, при закрытии — место, где смотрели
+      toMain({ op: "start", id, start: ui.start, end: ui.end, quality: audio ? "tiny" : ui.mode, audioOnly: audio, restoreAt: ui.openTime, previewAt: ui.start });
     });
     listeners.delete(id);
     if (ui !== mine) return; // окно закрыли — клип отменён
@@ -773,8 +869,10 @@
     const cur = ui;
     if (cur.busy) {
       // клип ещё готовится — его отменяем, а плеер вернёт clip-main.js
-      toMain({ op: "cancel", id: cur.busy, resume: !cur.openPaused });
+      toMain({ op: "cancel", id: cur.busy, resume: !cur.openPaused, closing: true });
     } else {
+      // клип только что готов, а плеер ещё возвращается к отрезку — пусть идёт туда, где смотрели
+      if (cur.lastClip) toMain({ op: "cancel", id: cur.lastClip, resume: !cur.openPaused, closing: true });
       const v = video();
       if (v) {
         v.pause();
@@ -789,8 +887,11 @@
     cur.wrap.classList.remove("open");
     cur.wrap.style.pointerEvents = "none";
     window.removeEventListener("keydown", onKeys, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+    window.removeEventListener("blur", releaseSpace);
     cancelAnimationFrame(cur.raf);
     cancelAnimationFrame(cur.seekRaf);
+    cancelAnimationFrame(cur.scrubRaf);
     setTimeout(() => cur.host.remove(), 220);
     const back = cur.prevFocus?.isConnected && !cur.prevFocus.closest?.(".ytcs-menu") ? cur.prevFocus : document.querySelector("#movie_player");
     back?.focus?.({ preventScroll: true });
@@ -811,11 +912,22 @@
       return;
     }
     if (k === "Tab") {
-      const items = [...ui.root.querySelectorAll("button, input, .h")].filter((el) => !el.disabled && el.offsetParent !== null);
+      const items = [...ui.root.querySelectorAll("button, input, .h, .pv-seek")].filter((el) => !el.disabled && el.offsetParent !== null);
       const i = items.indexOf(ui.root.activeElement);
       const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : i < 0 || i === items.length - 1 ? 0 : i + 1;
       e.preventDefault();
       items[next]?.focus();
+      return;
+    }
+    // Пробел: зажат — шкалу можно листать мышью; нажат и отпущен без этого —
+    // посмотреть отрезок (решаем при отпускании, onKeyUp). На кнопке пробел нажимает её.
+    if (k === " " && ae?.tagName !== "INPUT" && ae?.tagName !== "BUTTON") {
+      e.preventDefault();
+      if (!ui.spaceHeld) {
+        ui.spaceHeld = true;
+        ui.spacePanned = false;
+        ui.$(".track").classList.add("pan");
+      }
       return;
     }
     if (ae?.classList.contains("h")) return handleKey(ae, e);
@@ -834,12 +946,36 @@
       if (v) (low === "i" || low === "ш" ? setStart : setEnd)(v.currentTime, { push: true });
       return;
     }
+    // ← → — перемотать кадр на 1 с (с Shift — на 5 с), не трогая границ: найти
+    // нужный момент и поставить его клавишей I или O. На полосе перемотки
+    // Home/End — к началу и концу отрезка.
+    if (!ui.busy && (k === "ArrowLeft" || k === "ArrowRight")) {
+      e.preventDefault();
+      scrubTo(previewTime() + (k === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 5 : 1));
+      return;
+    }
+    if (!ui.busy && ae?.classList.contains("pv-seek") && (k === "Home" || k === "End")) {
+      e.preventDefault();
+      scrubTo(k === "Home" ? ui.start : ui.end - 0.05);
+      return;
+    }
     // страница под окном не прокручивается; пробел и Enter на кнопке нажимают её
     if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"].includes(k)) e.preventDefault();
-    if (k === " " && ae?.tagName !== "BUTTON") {
-      e.preventDefault();
-      if (!e.repeat) togglePreview();
-    }
+  }
+  function onKeyUp(e) {
+    if (!ui || e.key !== " ") return;
+    e.stopImmediatePropagation();
+    if (!ui.spaceHeld) return;
+    e.preventDefault();
+    const panned = ui.spacePanned;
+    releaseSpace();
+    if (!panned) togglePreview();
+  }
+  // пробел отпущен (или окно браузера потеряло фокус — отпускания не будет)
+  function releaseSpace() {
+    if (!ui) return;
+    ui.spaceHeld = false;
+    ui.$(".track").classList.remove("pan");
   }
 
   // Запомненное качество (720p / 1080p / звук) — общее для всех видео
@@ -892,12 +1028,13 @@
             <canvas width="640" height="360" aria-hidden="true"></canvas>
             <div class="pv-bar">
               <button class="pv-play" title="Проиграть выбранный отрезок (пробел)">${ICON.play}<span>Посмотреть отрезок</span></button>
+              <div class="pv-seek" role="slider" tabindex="0" aria-label="Место в отрезке" title="Перемотка внутри отрезка (← →, с Shift — по 5 с)"><i class="pv-fill"></i><i class="pv-knob"></i></div>
               <span class="pv-time"></span>
             </div>
           </div>
           <div class="scale">
             <div class="hover" aria-hidden="true"></div>
-            <div class="track" title="Колесо — приблизить, Shift+колесо — сдвинуть, двойной клик — всё видео">
+            <div class="track" title="Колесо — приблизить, Shift+колесо или пробел + мышь — листать, двойной клик — всё видео">
               <div class="ticks"></div>
               <div class="sel"></div><div class="head"></div>
               <div class="h" data-h="start" role="slider" tabindex="0" aria-label="Начало клипа"></div>
@@ -969,8 +1106,11 @@
     for (const t of ["click", "mousedown", "pointerdown", "dblclick", "wheel"]) wrap.addEventListener(t, (e) => e.stopPropagation());
     wrap.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
     bindTrack();
+    bindSeek();
     bindFields();
     window.addEventListener("keydown", onKeys, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", releaseSpace);
     root.querySelector(".pv-play").addEventListener("click", togglePreview);
     v.pause(); // выбираем отрезок на паузе; при закрытии вернём как было
     render();

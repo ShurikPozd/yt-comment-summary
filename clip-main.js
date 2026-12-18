@@ -286,6 +286,12 @@
 
   // ---------- Клип ----------
   const QUALITY = ["hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny"];
+  // YouTube иногда перестаёт присылать куски (сеть, сбой на его стороне): тогда
+  // перезагружаем видео с места, где оборвалось, — до MAX_RELOADS раз, — и только
+  // если и это не помогло, сдаёмся
+  const QUIET_RELOAD = 8000; // столько без новых кусков — перезагрузка
+  const QUIET_FAIL = 20000; // столько без новых кусков после всех перезагрузок — ошибка
+  const MAX_RELOADS = 4;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const post = (id, msg, transfer = []) => window.postMessage({ __ytcsClip: id, ...msg }, location.origin, transfer);
   const fail = (code) => Object.assign(new Error(code), { code });
@@ -343,16 +349,20 @@
     const end = Math.max(start, Math.min(Number(req.end) || 0, before.duration));
     if (end - start < 0.5) throw fail("range");
     const want = req.audioOnly ? ["soun"] : ["vide", "soun"];
+    const num = (x) => (x !== null && x !== undefined && x !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
     const saved = {
       // куда вернуть видео: окно клипа присылает место, с которого его открыли
-      t: Number.isFinite(Number(req.restoreAt)) ? Number(req.restoreAt) : before.currentTime,
+      t: num(req.restoreAt) ?? before.currentTime,
+      // а пока окно открыто — к началу отрезка: предпросмотр показывает клип
+      preview: num(req.previewAt),
       muted: Boolean(p.isMuted?.()),
       // настройка качества пользователя («авто» или выбранное), а не текущее фактическое
       pref: p.getPreferredQuality?.() || "auto",
     };
     const atEnd = end >= before.duration - 1.5;
-    // resume: продолжить воспроизведение после возврата (окно закрыли посреди клипа)
-    const mine = (running = { id: req.id, cancelled: false, navigated: false, resume: false });
+    // resume: продолжить воспроизведение после возврата (окно закрыли посреди клипа);
+    // closing: окно закрыто — возвращаем туда, где смотрели, а не к отрезку
+    const mine = (running = { id: req.id, cancelled: false, navigated: false, resume: false, closing: false });
     let restored = false;
 
     const restore = async () => {
@@ -364,7 +374,8 @@
         else p.setPlaybackQualityRange?.("auto", "auto");
         if (!saved.muted) p.unMute?.();
         if (mine.navigated) return; // своё место у нового видео — не трогаем
-        p.loadVideoById({ videoId: vid, startSeconds: saved.t });
+        const at = !mine.closing && saved.preview !== null ? saved.preview : saved.t;
+        p.loadVideoById({ videoId: vid, startSeconds: at });
         if (mine.resume) {
           // окно закрыли, а до него видео играло — продолжаем; для блокировщика
           // автозапуска это ваше действие (early-main.js / early.js)
@@ -375,9 +386,19 @@
         } else {
           // окно клипа ещё открыто (или видео стояло) — не даём плееру запуститься самому
           const until = Date.now() + 2500;
-          while (Date.now() < until) {
+          while (Date.now() < until && !mine.closing) {
             await sleep(150);
             if (videoEl() && !videoEl().paused) videoEl().pause();
+          }
+          if (mine.closing && saved.preview !== null) {
+            // окно закрыли, пока плеер возвращался к отрезку, — туда, где смотрели
+            await sleep(300);
+            p.seekTo?.(saved.t, true);
+            if (mine.resume) {
+              document.dispatchEvent(new CustomEvent("ytcs-allow"));
+              document.dispatchEvent(new CustomEvent("ytcs-gesture"));
+              p.playVideo?.();
+            }
           }
         }
       } catch (e) {
@@ -453,7 +474,22 @@
           );
           return;
         }
-        if (Date.now() - lastGain > 25000) throw fail("stall");
+        const quiet = Date.now() - lastGain;
+        if (quiet > QUIET_RELOAD && reloads < MAX_RELOADS) {
+          // давно ничего нового: плеер мог застрять ещё до первого куска
+          // (тогда края подкачанного нет совсем) — перезагружаем с места обрыва
+          reloads++;
+          const at = Math.max(start, start + got - 1);
+          note(`reload ${reloads} at ${at.toFixed(1)} (quiet ${(quiet / 1000).toFixed(1)} s)`);
+          post(req.id, { type: "progress", share: Math.max(0, best), retry: reloads, retries: MAX_RELOADS });
+          p.loadVideoById({ videoId: vid, startSeconds: at, suggestedQuality: req.audioOnly ? "tiny" : req.quality });
+          qualitySet = false;
+          bufEnd = 0;
+          bufMovedAt = Date.now();
+          lastGain = Date.now();
+          continue;
+        }
+        if (quiet > QUIET_FAIL) throw fail("stall");
         if (!v) continue;
         // край подкачанного вокруг текущего места
         let edge = 0;
@@ -465,7 +501,7 @@
         }
         const idle = Date.now() - bufMovedAt > 700; // плеер докачал до своей цели и ждёт
         const gapAt = start + got; // где обрывается собранное подряд
-        if (idle && edge > gapAt + 1 && Date.now() - lastGain > 2500 && reloads < 3) {
+        if (idle && edge > gapAt + 1 && Date.now() - lastGain > 2500 && reloads < MAX_RELOADS) {
           // Дыра: плеер оборвал передачу куска (abort), но считает его своим и
           // заново не качает. Перезагружаем видео с места дыры — собранное
           // сохраняется (общий список форматов), недостающее докачается.
@@ -512,6 +548,7 @@
       if (running?.id === req.id) {
         running.cancelled = true;
         running.resume = Boolean(req.resume);
+        running.closing = Boolean(req.closing);
       }
     } else if (req.op === "start") {
       if (running) return post(req.id, { type: "error", code: "busy" });
