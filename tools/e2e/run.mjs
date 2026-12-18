@@ -233,24 +233,38 @@ await step("меню кнопки открывается", async () => {
 await step("кнопка скрытия полосы прогресса", async () => {
   const placed = await until(
     W,
-    "(() => { const p = document.querySelector('#movie_player .ytcs-pbtn'); return Boolean(p && p.nextElementSibling?.classList.contains('ytcs-btn')); })()",
+    "(() => { const p = document.querySelector('#movie_player .ytcs-progbtn'); return Boolean(p && p.nextElementSibling?.classList.contains('ytcs-btn')); })()",
     5000
   );
-  must(placed, "кнопки .ytcs-pbtn слева от кнопки расширения нет");
-  const pressed = () => evalIn(W, "document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed')");
+  must(placed, "кнопки .ytcs-progbtn слева от кнопки расширения нет");
+  const pressed = () => evalIn(W, "document.querySelector('#movie_player .ytcs-progbtn').getAttribute('aria-pressed')");
   const was = await pressed();
   must(was === "false", `в начале полоса должна быть видна, aria-pressed=${was}`);
-  await click(W, "document.querySelector('#movie_player .ytcs-pbtn')");
+  await click(W, "document.querySelector('#movie_player .ytcs-progbtn')");
   const hid = await until(
     W,
-    "Boolean(document.getElementById('ytcs-hide-progress')) && getComputedStyle(document.querySelector('.ytp-progress-bar-container')).display === 'none' && document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed') === 'true'",
+    "Boolean(document.getElementById('ytcs-hide-progress')) && getComputedStyle(document.querySelector('.ytp-progress-bar-container')).display === 'none' && document.querySelector('#movie_player .ytcs-progbtn').getAttribute('aria-pressed') === 'true'",
     4000
   );
   must(hid, "после нажатия полоса не скрылась или кнопка не переключилась");
-  await click(W, "document.querySelector('#movie_player .ytcs-pbtn')");
-  const back = await until(W, "!document.getElementById('ytcs-hide-progress') && document.querySelector('#movie_player .ytcs-pbtn').getAttribute('aria-pressed') === 'false'", 4000);
+  await click(W, "document.querySelector('#movie_player .ytcs-progbtn')");
+  const back = await until(W, "!document.getElementById('ytcs-hide-progress') && document.querySelector('#movie_player .ytcs-progbtn').getAttribute('aria-pressed') === 'false'", 4000);
   must(back, "второе нажатие не вернуло полосу");
   return "скрыть → показать";
+});
+
+// Быстрая кнопка «Вырезать клип» — слева от кнопки полосы прогресса; открывает окно клипа.
+await step("кнопка «Вырезать клип» в панели плеера", async () => {
+  const placed = await until(W, "(() => { const c = document.querySelector('#movie_player .ytcs-clipbtn'); return Boolean(c && c.nextElementSibling?.classList.contains('ytcs-progbtn') && c.querySelector('svg')); })()", 5000);
+  must(placed, "кнопки .ytcs-clipbtn слева от кнопки полосы прогресса нет");
+  await click(W, "document.querySelector('#movie_player .ytcs-clipbtn')");
+  const opened = await until(W, "Boolean(document.getElementById('ytcs-clip')?.shadowRoot?.querySelector('.dlg'))", 6000);
+  must(opened, "по кнопке окно клипа не открылось");
+  await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+  await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+  const closed = await until(W, "!document.getElementById('ytcs-clip')", 3000);
+  must(closed, "окно клипа не закрылось по Esc");
+  return "окно открылось и закрылось";
 });
 
 // Все модули плеера встали на странице видео (модуль без своего ядра или без записи

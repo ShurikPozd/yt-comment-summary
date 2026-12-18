@@ -1061,6 +1061,8 @@
   const UI_CSS = `
     :is(.ytcs-btn, .ytcs-pbtn) svg { width: 24px; height: 24px; display: block; margin: auto; }
     :is(.ytcs-btn, .ytcs-pbtn) { opacity: .92; }
+    /* ножницы — контурные: линии толще, чтобы не выглядели бледнее залитых значков YouTube */
+    .ytcs-clipbtn svg { stroke-width: 2.2; }
     :is(.ytcs-btn, .ytcs-pbtn):hover { opacity: 1; }
     .ytcs-menu {
       position: absolute; right: 12px; bottom: 64px; z-index: 75;
@@ -1978,15 +1980,48 @@
   // Быстрый переключатель «Скрыть полосу прогресса» — своя кнопка слева от кнопки
   // расширения (пользуются им постоянно, в меню «Плеер ›» — далеко). Своё имя класса
   // (.ytcs-pbtn), а не .ytcs-btn: ourButton() и отметка таймера сна ищут именно кнопку меню.
-  const PBTN_SEL = "#movie_player .ytcs-pbtn, #player-controls .ytcs-pbtn";
+  const PBTN_SEL = "#movie_player .ytcs-pbtn:not(.ytcs-clipbtn), #player-controls .ytcs-pbtn:not(.ytcs-clipbtn)";
+  const CBTN_SEL = "#movie_player .ytcs-clipbtn, #player-controls .ytcs-clipbtn";
+  // кнопка рядом с кнопкой расширения (или перед anchor): в старой панели — сама
+  // кнопка, в новом плеере — в своей обёртке, нажатия не доходят до слоя управления
+  function quickButton(cls, anchor) {
+    const top = ourButton().classList.contains("ytcs-btn-top");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = top ? `icon-button ytcs-pbtn ${cls} ytcs-btn-top` : `ytp-button ytcs-pbtn ${cls}`;
+    if (top) {
+      for (const t of ["mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "dblclick"]) b.addEventListener(t, (e) => e.stopPropagation());
+      const wrap = document.createElement("div");
+      wrap.className = "ytcs-btn-wrap";
+      wrap.appendChild(b);
+      const slot = anchor.closest(".ytcs-btn-wrap") || anchor;
+      slot.parentElement.insertBefore(wrap, slot);
+    } else anchor.parentElement.insertBefore(b, anchor);
+    return b;
+  }
+
+  // «Вырезать клип» — тоже в один щелчок, слева от кнопки полосы прогресса.
+  // Только на странице видео в самом YouTube: во встроенном плеере окна клипа нет.
+  function ensureClipButton() {
+    const anchor = document.querySelector(PBTN_SEL);
+    if (!anchor || OUR_EMBED || location.pathname !== "/watch" || document.querySelector(CBTN_SEL)) return;
+    const b = quickButton("ytcs-clipbtn", anchor);
+    b.setAttribute("aria-label", "Вырезать клип");
+    b.title = "Вырезать клип";
+    b.innerHTML = UI_ICONS.clip;
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
+      openMenu(false);
+      void withModule("clip", (m) => m.open());
+    });
+  }
+
   function ensureProgressButton() {
     const brand = ourButton();
     if (!brand) return;
     if (!document.querySelector(PBTN_SEL)) {
-      const top = brand.classList.contains("ytcs-btn-top");
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = top ? "icon-button ytcs-pbtn ytcs-btn-top" : "ytp-button ytcs-pbtn";
+      const b = quickButton("ytcs-progbtn", brand);
       b.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
@@ -1996,17 +2031,9 @@
         // «Полоса прогресса скрыта», стиль поставит early.js — тоже по storage
         await chrome.storage.local.set({ settings: s });
       });
-      if (top) {
-        // как у кнопки расширения: нажатия не доходят до слоя управления нового плеера
-        for (const t of ["mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "dblclick"]) b.addEventListener(t, (e) => e.stopPropagation());
-        const wrap = document.createElement("div");
-        wrap.className = "ytcs-btn-wrap";
-        wrap.appendChild(b);
-        const slot = brand.closest(".ytcs-btn-wrap") || brand;
-        slot.parentElement.insertBefore(wrap, slot);
-      } else brand.parentElement.insertBefore(b, brand);
     }
     syncProgressButton();
+    ensureClipButton();
   }
 
   function syncProgressButton() {
