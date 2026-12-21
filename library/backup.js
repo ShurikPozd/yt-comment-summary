@@ -56,13 +56,11 @@ async function restoreNotes(notes) {
   return added;
 }
 
-function readFile(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result || ""));
-    r.onerror = () => reject(r.error);
-    r.readAsText(file);
-  });
+/** Обычный .json или сжатая копия .json.gz (автокопия в Telegram, backup-bg.js) — по первым байтам 1f 8b. */
+async function readFile(file) {
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return file.text();
+  return new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
 async function pickFile(file) {
@@ -136,7 +134,7 @@ function html() {
       </div>
       <div class="td-sec">
         <div class="td-h"><b>Восстановить из файла</b><span>На новом браузере или если что-то потерялось. Плейлисты на YouTube файл не меняет.</span></div>
-        ${preview || `<label class="ghost bk-pick">${icon("history", { size: 16 })}Выбрать файл…<input type="file" accept=".json,application/json" data-bk-file hidden /></label>`}
+        ${preview || `<label class="ghost bk-pick">${icon("history", { size: 16 })}Выбрать файл…<input type="file" accept=".json,.gz,application/json,application/gzip" data-bk-file hidden /></label>`}
       </div>
       <div class="td-sec bk-tg">
         <div class="td-h"><b>Копия в Telegram</b><span>${autoLine()}</span></div>
