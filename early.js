@@ -88,6 +88,8 @@
   const mainVideo = () => document.querySelector("#movie_player video, video.html5-main-video");
   let gestureAt = 0;
   let allowedId = null;
+  // шортс, с которого открылась страница, ждёт вашего действия (см. early-main.js)
+  let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
   let navigating = false;
   const recentGesture = () => Date.now() - gestureAt < 1500;
 
@@ -102,7 +104,7 @@
       if (!e.isTrusted || !e.target.closest) return;
       // клики по нашей кнопке и меню в плеере — не «запуск видео»
       if (e.target.closest(".ytcs-btn, .ytcs-pbtn, .ytcs-menu, #ytcs-clip, #ytcs-preview")) return;
-      if (e.target.closest("#movie_player, ytd-player") || isTimecodeLink(e.target)) gestureAt = Date.now();
+      if (e.target.closest("#movie_player, ytd-player, ytd-shorts") || isTimecodeLink(e.target)) gestureAt = Date.now();
     },
     true
   );
@@ -118,6 +120,42 @@
     true
   );
 
+  // ---------- Печатаете в нашем окне — плеер этого не слышит ----------
+  // Поле ввода внутри shadow DOM YouTube не узнаёт (видит только <div>) и по пробелу
+  // ставил видео на паузу. keydown гасят сами окна, остальное — здесь, раньше YouTube.
+  for (const type of ["keypress", "keyup"]) {
+    window.addEventListener(
+      type,
+      (e) => {
+        const p = e.composedPath();
+        const f = p[0];
+        if (!(f?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f?.tagName || ""))) return;
+        if (p.some((n) => typeof n.id === "string" && n.id.startsWith("ytcs-"))) e.stopImmediatePropagation();
+      },
+      true
+    );
+  }
+
+  // ---------- Кнопки поверх видео не забирают клавиатуру ----------
+  // Щелчок мышью по нашей плашке («Пропустить», «Вернуть», «Продолжить»…) или кнопке в
+  // панели плеера не переносит на неё фокус — стрелки и пробел дальше работают как были.
+  const OVER = '[id^="ytcs-"][id$="-notice"], #ytcs-resume-offer, #ytcs-audio-only, .ytcs-pbtn, .ytcs-btn';
+  window.addEventListener(
+    "mousedown",
+    (e) => {
+      const el = e.target.closest?.(OVER);
+      if (el && !e.composedPath().some((n) => /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName || ""))) e.preventDefault();
+    },
+    true
+  );
+  // нажали с клавиатуры, и плашка ушла — фокус на невидимой кнопке: отдаём его плееру
+  window.addEventListener("click", (e) => {
+    const el = e.target.closest?.('[id^="ytcs-"][id$="-notice"], #ytcs-resume-offer');
+    if (el) setTimeout(() => document.activeElement === el && document.getElementById("movie_player")?.focus({ preventScroll: true }), 0);
+  }, true);
+
+  document.addEventListener("ytcs-short-free", () => (heldShort = null));
+
   // медиаклавиша (через MediaSession, см. early-main.js) — тоже ваше действие
   document.addEventListener("ytcs-gesture", () => {
     gestureAt = Date.now();
@@ -128,6 +166,10 @@
     "play",
     (e) => {
       const v = e.target;
+      if (prefs.noAutoplay && heldShort && v instanceof HTMLVideoElement && v.closest("#shorts-player, ytd-shorts")) {
+        if (location.pathname !== heldShort || recentGesture()) heldShort = null;
+        else return v.pause();
+      }
       if (!prefs.noAutoplay || !isWatch()) return;
       if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player")) return;
       if (recentGesture()) {

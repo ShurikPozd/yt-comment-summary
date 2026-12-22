@@ -23,7 +23,8 @@ import { qUrl } from "./queue-view.js";
 import { esc, state, videosWord } from "./state.js";
 import { fmtLen } from "./view-lib.js";
 
-const CARDS = "#grid .card, #cont .card, #digest .card";
+const CARDS = "#grid .card, #cont .card, #digest .card, #watch .w-item"; // .w-item — «Дальше в очереди» у своего плеера
+const LISTS = "#grid, #cont, #digest, #watch";
 const svg = (body) =>
   `<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 const ICON = {
@@ -31,7 +32,7 @@ const ICON = {
   tab: () => icon("external", { size: 18 }),
   preview: () => icon("eye", { size: 18 }),
   // как у кнопки «О чём видео» на обложке (video-actions.js)
-  tldr: () => svg('<g transform="translate(-.75 1.95)"><path d="M4 6.5h9"/><path d="M4 11.5h12"/><path d="M4 16.5h8"/><path d="M18.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></g>'),
+  tldr: () => svg('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
   link: () => icon("link", { size: 18 }),
   time: () => icon("clock", { size: 18 }),
   channel: () => svg('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
@@ -46,14 +47,14 @@ const ICON = {
   hide: () => IC.hide(18),
 };
 
-const idOf = (card) => card?.dataset.qid || card?.dataset.vid || card?.dataset.did || "";
-const sectionOf = (card) => (card.dataset.qid ? "queue" : card.dataset.did ? "digest" : "lib");
-const ATTR = { queue: "qid", digest: "did", lib: "vid" };
+const idOf = (card) => card?.dataset.qid || card?.dataset.vid || card?.dataset.did || card?.dataset.wgo || "";
+const sectionOf = (card) => (card.dataset.qid ? "queue" : card.dataset.did ? "digest" : card.dataset.wgo ? "watch" : "lib");
+const ATTR = { queue: "qid", digest: "did", lib: "vid", watch: "wgo" };
 // карточка видео сейчас: список мог перерисоваться (обновилась очередь, пришли субтитры)
 const cardById = (id, where) =>
   id ? [...document.querySelectorAll(`[data-${ATTR[where]}="${CSS.escape(id)}"]`)].find((c) => c.matches(CARDS)) || null : null;
 // куда ставить фокус в карточке — на название (с него же открывают меню клавишей)
-const focusIn = (card) => card?.querySelector("a.title") || card?.querySelector("a[href], button") || null;
+const focusIn = (card) => card?.querySelector("a.title") || card?.querySelector("a[href], button") || (card?.matches("button") ? card : null);
 const watchUrl = (id, short) => (short ? `https://www.youtube.com/shorts/${encodeURIComponent(id)}` : `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`);
 const isShort = (id) =>
   Boolean(state.queue.find((x) => x.id === id)?.short || state.cat?.videos.find((x) => x.id === id)?.short || state.digestById?.get(id)?.short);
@@ -86,8 +87,9 @@ async function copy(text, done) {
   toast(ok ? done : "Не получилось скопировать — браузер не дал доступ к буферу обмена");
 }
 
-function openTab(url) {
-  if (chrome.tabs?.create) void chrome.tabs.create({ url, active: true }).catch(() => window.open(url, "_blank", "noopener"));
+// видео — фоном (active: false), остаёмся в библиотеке; канал — сразу на экран
+function openTab(url, active = false) {
+  if (chrome.tabs?.create) void chrome.tabs.create({ url, active }).catch(() => window.open(url, "_blank", "noopener"));
   else window.open(url, "_blank", "noopener");
 }
 
@@ -95,7 +97,7 @@ function openTab(url) {
 // или YouTube (как настроено). ytcsMenu — чтобы режим выбора (multi.js) не перехватил щелчок.
 // С места, где остановились, открывает только очередь — поэтому «Смотреть с 12:34» — только там.
 function play(card) {
-  const a = card.querySelector("a.title") || card.querySelector("a.thumb");
+  const a = card.querySelector("a.title") || card.querySelector("a.thumb") || (card.matches("button") ? card : null);
   if (!a) return;
   const ev = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, view: window });
   ev.ytcsMenu = true;
@@ -123,7 +125,7 @@ function singleItems(card) {
   const one = (act) => () => runSel(act, [id], { fromSel: sel.ids.has(id) });
   const S = { sel: true };
   const items = [
-    ["play", where === "queue" && t > 5 && !short ? `Смотреть с ${fmtLen(t)}` : "Смотреть", withCard(play)],
+    ["play", (where === "queue" || (where === "watch" && inQ)) && t > 5 && !short ? `Смотреть с ${fmtLen(t)}` : "Смотреть", withCard(play)],
     [
       "tab",
       "Открыть в новой вкладке",
@@ -137,9 +139,9 @@ function singleItems(card) {
   ];
   if (inQ) {
     if (qi > 0) items.push(["top", "Наверх очереди", one("top"), S]);
-    if (where === "queue" && qi < state.queue.length - 1) items.push(["bottom", "В конец очереди", one("bottom"), S]);
+    if (where !== "lib" && where !== "digest" && qi < state.queue.length - 1) items.push(["bottom", "В конец очереди", one("bottom"), S]);
     items.push(["remove", "Убрать из очереди", one("qdel"), { danger: true, sel: true }]);
-  } else items.push(["queue", "В очередь", one(where === "digest" ? "dq" : "queue"), S]);
+  } else items.push(["queue", "В очередь", one(where === "digest" || (where === "watch" && state.digestById?.has(id)) ? "dq" : "queue"), S]);
   items.push(["save", "Сохранить в плейлист", one("save"), S]);
   const p = where === "lib" && state.pl && state.pl !== "LL" ? state.plById.get(state.pl) : null;
   if (p) items.push(["minus", `Убрать из «${p.title}»`, one("pldel"), { danger: true, sel: true }]);
@@ -147,13 +149,13 @@ function singleItems(card) {
   if (va) {
     items.push("-");
     items.push(["preview", "Превью обложки", () => va.openPreview(info)]);
-    items.push(["tldr", "О чём видео", withCard((c) => va.openTldr(c.querySelector(".thumb") || c, info, { card: c }))]);
+    items.push(["tldr", "О чём видео", withCard((c) => va.openTldr(c.querySelector(".thumb, .w-th") || c, info, { card: c }))]);
   }
   items.push("-");
   items.push(["link", "Копировать ссылку", () => copy(plain, "Ссылка скопирована")]);
   if (t > 5 && !short) items.push(["time", `Ссылка с ${fmtLen(t)}`, () => copy(`${plain}&t=${t}s`, `Ссылка с ${fmtLen(t)} скопирована`)]);
   const ch = channelUrl(id, info.channel);
-  if (ch) items.push(["channel", info.channel ? `Канал «${info.channel}»` : "Открыть канал", () => openTab(ch)]);
+  if (ch) items.push(["channel", info.channel ? `Канал «${info.channel}»` : "Открыть канал", () => openTab(ch, true)]);
   if (where === "digest") {
     items.push("-");
     items.push(["hide", "Не интересно", one("dhide"), { danger: true, sel: true }]);
@@ -278,7 +280,7 @@ function guardFocus(a) {
     mo.disconnect();
     cardTarget(a)?.focus({ preventScroll: true });
   });
-  for (const el of document.querySelectorAll("#grid, #cont, #digest")) mo.observe(el, { childList: true, subtree: true });
+  for (const el of document.querySelectorAll(LISTS)) mo.observe(el, { childList: true, subtree: true });
   guard = mo;
 }
 
@@ -293,7 +295,7 @@ function watchCards() {
   cardsMo ||= new MutationObserver(() => {
     if (anchor && !menu.hidden && !cardById(anchor.id, anchor.where)) close(menu.contains(document.activeElement));
   });
-  for (const el of document.querySelectorAll("#grid, #cont, #digest")) cardsMo.observe(el, { childList: true, subtree: true });
+  for (const el of document.querySelectorAll(LISTS)) cardsMo.observe(el, { childList: true, subtree: true });
 }
 
 export function openMenu(card, x, y, { keyboard = false } = {}) {

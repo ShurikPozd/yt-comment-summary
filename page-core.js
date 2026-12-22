@@ -1,0 +1,122 @@
+"use strict";
+
+// Общие мелочи страниц YouTube и «Моей библиотеки» — чистая логика, проверяется в tests/run.mjs:
+//  - cleanTitle: название видео без служебных слов из подписи для экранного диктора
+//    («Воспроизвести короткое видео "…", 1,4 миллиона просмотров», «… 1 час 23 минуты»);
+//  - swapLayout: тот же текст в другой раскладке («ащщв» → «food»);
+//  - healThumbs: обложка не загрузилась — ещё две попытки вместо значка битой картинки;
+//  - wheelThrough: колесо над кнопками, лежащими поверх страницы, крутит то, что под ними.
+(() => {
+  if (globalThis.__ytcsPage) return;
+
+  const UNIT = {
+    h: "час(?:а|ов)?|годин[аи]?|hours?",
+    m: "минут[аы]?|хвилин[аи]?|minutes?",
+    s: "секунд[аы]?|seconds?",
+  };
+  const part = (u) => `(?:(\\d+)\\s+(?:${UNIT[u]})(?![\\p{L}]))`;
+  const GAP = "[\\s,]+(?:(?:и|and)\\s+)?";
+  const DUR = new RegExp(`(^|[\\s,])(?:${part("h")}(?:${GAP}${part("m")})?(?:${GAP}${part("s")})?|${part("m")}(?:${GAP}${part("s")})?|${part("s")})$`, "iu");
+  // «за 5 минут», «in 10 minutes» — это слова названия, а не длительность
+  const PREP = /(?:^|[\s"«(])(?:за|на|в|через|до|от|из|о|по|всего|ровно|каждые|for|in|of|under|just|only|every|after|за)$/iu;
+
+  /** Длительность в конце текста: { sec, at, exact } или null. */
+  function tailDuration(t) {
+    const m = DUR.exec(t);
+    if (!m) return null;
+    const n = (x) => Number(x || 0);
+    const h = n(m[2]);
+    const sec = h * 3600 + (n(m[3]) + n(m[5])) * 60 + n(m[4]) + n(m[6]) + n(m[7]);
+    const at = m.index + m[1].length;
+    return { sec, at, rough: h > 0 && !m[4], bare: PREP.test(t.slice(0, at).trim()) };
+  }
+
+  const SHORT = [
+    /^(?:Воспроизвести|Смотреть|Відтворити) (?:короткое видео|коротке відео|Short|видео Shorts?)\s*["«“„](.+)["»”]\s*(?:[,.–—-].*)?$/iu,
+    /^Play Shorts?\s*[:"«“]\s*(.+?)["»”]?\s*(?:,\s*[\d.,\s]+\s*(?:thousand|million|billion)?\s*views?)?$/iu,
+    /^(.+?),\s*[\d.,\s]+(?:\s*(?:тыс\.?|тысяч[аи]?|млн\.?|миллион(?:а|ов)?|млрд\.?|миллиард(?:а|ов)?|thousand|million|billion|K|M|B))?\s*(?:просмотр(?:а|ов)?|перегляд(?:и|ів)?|views?)\s*[–—-]\s*.*Shorts?.*$/iu,
+  ];
+
+  /**
+   * Чистое название. label — текст взят из aria-label (служебный хвост точно есть или
+   * может быть); без label — сохранённое название: длительность в конце срезаем, только
+   * если она совпала с длиной видео len (сек) — настоящие слова названия не трогаем.
+   */
+  function cleanTitle(raw, { label = false, len = 0 } = {}) {
+    const src = String(raw || "").replace(/\s+/g, " ").trim();
+    let t = src;
+    for (const re of SHORT) {
+      const m = re.exec(t);
+      if (m?.[1]?.trim()) {
+        t = m[1].trim();
+        break;
+      }
+    }
+    // старая подпись: «Название Автор: Канал 2 года назад 12 минут 1 234 просмотра»
+    if (label) t = t.replace(/\s+(?:Автор|Від|by)[: ].+(?:просмотр(?:а|ов)?|перегляд(?:и|ів)?|views)$/iu, "").trim() || t;
+    const d = tailDuration(t);
+    if (d && d.at > 0 && !d.bare) {
+      const same = len > 0 && Math.abs(d.sec - len) <= (d.rough ? 60 : 1);
+      if (same || (label && !len)) t = t.slice(0, d.at).replace(/[\s,–—-]+$/u, "").trim() || t;
+    }
+    return t || src;
+  }
+
+  const RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
+  const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+  const MAP = new Map([...RU].flatMap((c, i) => [[c, EN[i]], [EN[i], c]]));
+  /** Текст, набранный не в той раскладке: каждая буква — та же клавиша в другой. */
+  const swapLayout = (s) => [...String(s || "").toLowerCase()].map((c) => MAP.get(c) || c).join("");
+
+  /** Ближайший прокручиваемый по вертикали предок (сквозь границы shadow DOM), кроме самой страницы. */
+  function scroller(el) {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement || n.getRootNode?.()?.host) {
+      if (n.scrollHeight <= n.clientHeight + 1) continue;
+      const o = getComputedStyle(n).overflowY;
+      if (o === "auto" || o === "scroll") return n;
+    }
+    return null;
+  }
+  /** Колесо над нашим слоем → прокрутка блока под ним. el — что под слоем (или найдём по точке). */
+  function wheelThrough(e, { el = null, skip = [] } = {}) {
+    if (e.ctrlKey || e.shiftKey || !e.deltaY) return false;
+    let under = el;
+    if (!under) {
+      under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => !skip.includes(x.id)) || null;
+      while (under?.shadowRoot) {
+        const inner = under.shadowRoot.elementsFromPoint(e.clientX, e.clientY)[0];
+        if (!inner || inner === under) break;
+        under = inner;
+      }
+    }
+    const box = scroller(under);
+    if (!box) return false; // прокручивается сама страница — браузер справится
+    e.preventDefault();
+    box.scrollTop += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? box.clientHeight : 1);
+    return true;
+  }
+
+  // Обложка не загрузилась (сеть моргнула, VPN переключился) — пробуем ещё раз через 2 и 8 с,
+  // не вышло — прячем значок битой картинки, остаётся ровный фон карточки.
+  // root — document или shadowRoot: ошибки картинок за его пределы не выходят.
+  const THUMB_RE = /^https:\/\/i\d?\.ytimg\.com\/vi\//;
+  function healThumbs(root) {
+    root.addEventListener(
+      "error",
+      (e) => {
+        const img = e.target;
+        if (!(img instanceof HTMLImageElement) || !THUMB_RE.test(img.src)) return;
+        const n = Number(img.dataset.retry || 0);
+        const src = img.src.replace(/[?#].*$/, "");
+        img.style.visibility = "hidden";
+        if (n >= 2) return;
+        img.dataset.retry = n + 1;
+        setTimeout(() => img.isConnected && img.src.startsWith(src) && (img.src = `${src}?r=${n + 1}`), n ? 8000 : 2000);
+      },
+      true
+    );
+    root.addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target.dataset.retry && (e.target.style.visibility = ""), true);
+  }
+
+  globalThis.__ytcsPage = { cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+})();

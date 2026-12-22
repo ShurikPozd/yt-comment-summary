@@ -20,6 +20,11 @@ export function infoFor(card) {
     const r = state.queue?.find((x) => x.id === qid);
     return { videoId: qid, title: r?.title || "", channel: r?.channel || "", len: r?.len || 0 };
   }
+  const wgo = card.dataset.wgo; // «Дальше…» у своего плеера
+  if (wgo) {
+    const r = state.queue?.find((x) => x.id === wgo) || state.digestById?.get(wgo) || state.cat?.videos.find((x) => x.id === wgo);
+    return { videoId: wgo, title: r?.title || card.title || "", channel: r?.channel || "", len: r?.len || 0 };
+  }
   const v = vid && state.cat?.videos.find((x) => x.id === vid);
   return { videoId: vid, title: v?.title || "", channel: v?.channel || "", len: v?.len || 0 };
 }
@@ -31,7 +36,7 @@ function bind(root) {
     const card = th.closest(".card");
     if (!card || !(card.dataset.qid || card.dataset.vid || card.dataset.did)) continue;
     th.dataset.va = "1";
-    va.attach(th, { getInfo: () => infoFor(card), card });
+    va.attach(th, { getInfo: () => infoFor(card), card, onSave: (info) => void import("./multi.js").then((m) => m.runSel("save", [info.videoId])) });
   }
 }
 

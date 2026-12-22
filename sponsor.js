@@ -219,7 +219,19 @@
       display: grid; place-items: center; }
     .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .1); color: #fff; outline: none; }
     .x svg { width: 16px; height: 16px; }
-    @media (prefers-reduced-motion: reduce) { :host, .n, button { transition: none; } }`;
+    /* скрыли предложение, а вставка ещё идёт: плашка уезжает влево, у края — стрелка */
+    .n.away { opacity: 0; transform: translateX(calc(-100% - 24px)); pointer-events: none;
+      transition: opacity .22s ease .06s, transform .32s cubic-bezier(.5, 0, .75, 0); }
+    .tab { position: absolute; left: -12px; bottom: 0; width: 34px; height: 46px; padding: 0; border-radius: 0 23px 23px 0;
+      display: grid; place-items: center; background: rgba(28, 28, 30, .86); color: #fff;
+      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .07);
+      opacity: 0; transform: translateX(-100%); visibility: hidden;
+      transition: opacity .2s ease, transform .28s cubic-bezier(.22, 1, .36, 1), visibility 0s .28s, background-color .12s ease; }
+    .tab.show { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition-delay: .2s, .2s, 0s, 0s; }
+    .tab:hover, .tab:focus-visible { background: rgba(60, 60, 64, .92); outline: none; }
+    .tab svg { width: 18px; height: 18px; }
+    @media (prefers-reduced-motion: reduce) { :host, .n, .n.away, button, .tab, .tab.show { transition: none; } }`;
 
   const notice = { host: null, root: null, kind: "", seg: null, ids: [], timer: 0, hover: false, saved: 0 };
 
@@ -235,13 +247,15 @@
           <span class="dot"></span><span class="txt"></span>
           <button class="act" type="button"></button>
           <button class="x" type="button" aria-label="Скрыть" title="Скрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>`;
+        </div>
+        <button class="tab" type="button" aria-label="Показать «Пропустить»" title="Показать «Пропустить»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>`;
       // клики по сообщению не должны ставить видео на паузу и снимать полноэкранный режим
       for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "keydown"]) {
         host.addEventListener(t, (e) => e.stopPropagation());
       }
       root.querySelector(".act").addEventListener("click", onAct);
-      root.querySelector(".x").addEventListener("click", hideNotice);
+      root.querySelector(".x").addEventListener("click", dismiss);
+      root.querySelector(".tab").addEventListener("click", () => notice.seg && showNotice("offer", notice.seg));
       const box = root.querySelector(".n");
       box.addEventListener("mouseenter", () => {
         notice.hover = true;
@@ -275,7 +289,7 @@
 
   function armHide(ms) {
     clearTimeout(notice.timer);
-    if (!notice.hover) notice.timer = setTimeout(hideNotice, ms);
+    if (!notice.hover) notice.timer = setTimeout(dismiss, ms);
   }
 
   function showNotice(kind, seg, ids = []) {
@@ -292,15 +306,27 @@
     notice.seg = seg;
     notice.ids = ids;
     const box = r.querySelector(".n");
-    box.classList.remove("show");
+    box.classList.remove("show", "away");
+    r.querySelector(".tab").classList.remove("show");
     void box.offsetHeight; // перезапуск появления
     box.classList.add("show");
     armHide(kind === "skipped" ? 6000 : 8000);
   }
 
+  // «×» или сама по времени: предложение, пока идёт вставка, прячется за стрелку у
+  // левого края; кончилась вставка — check() уберёт и её. Остальное просто гаснет.
+  function dismiss() {
+    if (notice.kind !== "offer" || !notice.seg) return hideNotice();
+    clearTimeout(notice.timer);
+    notice.hover = false;
+    notice.root.querySelector(".n").classList.add("away");
+    notice.root.querySelector(".tab").classList.add("show");
+  }
+
   function hideNotice() {
     clearTimeout(notice.timer);
-    notice.root?.querySelector(".n")?.classList.remove("show");
+    notice.root?.querySelector(".n")?.classList.remove("show", "away");
+    notice.root?.querySelector(".tab")?.classList.remove("show");
     notice.kind = "";
     notice.seg = null;
     notice.hover = false;

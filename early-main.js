@@ -21,6 +21,9 @@
   let navigating = false;
   let navTo = null; // куда ведёт текущий переход (URL), если YouTube его сообщил
   const videoId = () => new URLSearchParams(location.search).get("v");
+  // Shorts: на паузе ждёт только тот, с которого открылась страница (новая вкладка,
+  // ссылка, F5) — до вашего действия; дальше они листаются и играют как обычно.
+  let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
   const recentGesture = () => Date.now() - gestureAt < 1500;
   const mainVideo = () =>
     [...document.querySelectorAll("video.html5-main-video, #movie_player video")].find((v) => v.getClientRects().length) || null;
@@ -65,7 +68,7 @@
     (e) => {
       if (!e.isTrusted || !e.target.closest) return;
       if (e.target.closest(".ytcs-btn, .ytcs-pbtn, .ytcs-menu, #ytcs-clip, #ytcs-preview")) return;
-      if (e.target.closest("#movie_player, ytd-player") || isTimecodeLink(e.target)) gestureAt = Date.now();
+      if (e.target.closest("#movie_player, ytd-player, ytd-shorts") || isTimecodeLink(e.target)) gestureAt = Date.now();
     },
     true
   );
@@ -144,8 +147,51 @@
   const isMainVideo = (el) =>
     el instanceof HTMLVideoElement && (el.classList.contains("html5-main-video") || Boolean(el.closest?.("#movie_player, ytd-player")));
 
+  // Ваше действие отпускает первый шортс. Не начатый ролик плеер Shorts по щелчку и
+  // пробелу сам не запускает — просим его. Листание (колесо, ↑ ↓) просто снимает паузу.
+  function releaseShort(start) {
+    if (!heldShort) return;
+    heldShort = null;
+    document.dispatchEvent(new CustomEvent("ytcs-short-free")); // и early.js больше не ждёт
+    if (!start || !on) return;
+    setTimeout(() => {
+      const p = document.getElementById("shorts-player");
+      const v = p?.querySelector("video");
+      if (v?.paused && location.pathname.startsWith("/shorts/")) p.playVideo?.();
+    }, 120);
+  }
+  let downShort = null; // null — не там, true — по самому видео, false — по кнопке или ссылке рядом
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      downShort = null;
+      if (!heldShort || !e.isTrusted || e.button !== 0 || !e.target.closest) return;
+      const btn = e.target.closest("a, button, input, [role='button'], [class*='ytcs-']");
+      const r = document.getElementById("shorts-player")?.getBoundingClientRect();
+      const over = r && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+      // пока ролик не начат, видео под курсором может не быть (цель — <html>): смотрим на место
+      if (over || e.target.closest("ytd-shorts")) downShort = Boolean(over && (!btn || btn.closest(".ytp-large-play-button")));
+    },
+    true
+  );
+  window.addEventListener("pointerup", () => downShort !== null && releaseShort(downShort), true);
+  window.addEventListener("wheel", (e) => e.isTrusted && Math.abs(e.deltaY) > 3 && releaseShort(false), { capture: true, passive: true });
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!heldShort || !e.isTrusted || e.composedPath()[0]?.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
+      if (["Space", "KeyK", "MediaPlayPause"].includes(e.code)) releaseShort(true);
+      else if (["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(e.code)) releaseShort(false);
+    },
+    true
+  );
+
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function play(...args) {
+    if (on && heldShort && isMainVideo(this)) {
+      if (targetUrl().pathname !== heldShort) heldShort = null;
+      else return Promise.reject(new DOMException("Автозапуск отключён расширением", "NotAllowedError"));
+    }
     if (on && targetUrl().pathname === "/watch" && isMainVideo(this)) {
       if (recentGesture()) {
         allowedId = targetUrl().searchParams.get("v"); // это вы нажали play

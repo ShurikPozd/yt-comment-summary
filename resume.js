@@ -9,7 +9,7 @@
 //    поставил его чуть раньше, тихо догоняем; если начал с нуля — плашка
 //    «Вы остановились на 12:34 · Продолжить». Метка &t= в адресе — выбор явный, не трогаем.
 //  - Ждём сам ролик (не рекламу: длительность совпадает). Если YouTube следом сам
-//    откатывает на своё место — возвращаем (до двух раз, в первые 4 с).
+//    откатывает на своё место — возвращаем (до трёх раз, в первые 20 с).
 //  - Перемотал сам, пока ролик грузился, — не вмешиваемся.
 (() => {
   if (window.top !== window || location.pathname.startsWith("/embed/")) return;
@@ -19,9 +19,19 @@
   // true — возвращаем (или ещё выясняем), false — нет, null — ролик ещё не разобран.
   globalThis.__ytcsResume = {
     busy: (id) => (visit && visit.id === id ? Boolean(visit.pending || visit.target !== null) : null),
+    // перемотка по просьбе пользователя не со страницы (таймкод в боковой панели) — не возвращаем
+    userSeek: () => {
+      seekAt = Date.now();
+      if (!visit) return;
+      if (visit.pending) finish(visit);
+      visit.guardUntil = 0;
+    },
   };
   const KEY = core.KEY;
   const LONG_KEY = core.LONG_KEY;
+  const SEEK_SEL = core.SEEK_SEL;
+  const DRIFT = core.DRIFT;
+  const END_GAP = core.END_GAP;
 
   const alive = () => {
     try {
@@ -81,7 +91,8 @@
   let visit = null;
   let firstVisit = true;
   let ourSeek = false;
-  let userAt = 0;
+  const GUARD_MS = 20000; // столько после F5 следим, не откатил ли YouTube видео назад
+  let seekAt = 0; // последнее действие, которым пользователь сам перематывает
   let savedAt = 0;
   let longAt = 0;
   let poll = 0;
@@ -137,10 +148,12 @@
   function arm(v) {
     clearInterval(poll);
     // Пока видео на паузе (автозапуск выключен), timeupdate не идёт — проверяем сами.
-    // Долгая реклама — ждём до 2 минут, дальше не вмешиваемся.
+    // Долгая реклама — ждём до 2 минут, дальше не вмешиваемся. Считаем с того мига,
+    // как плеер ожил: при «автостопе» ролик может ждать вашего нажатия сколько угодно.
     poll = setInterval(() => {
       if (visit !== v || !v.pending) return clearInterval(poll);
-      if (Date.now() - v.startedAt > 120000) return finish(v);
+      if (!v.aliveAt && (adShowing() || (video()?.readyState >= 1 && loaded(v)))) v.aliveAt = Date.now();
+      if (v.aliveAt && Date.now() - v.aliveAt > 120000) return finish(v);
       tryRestore();
     }, 400);
     tryRestore();
@@ -170,7 +183,8 @@
     // место YouTube видно, когда кадр уже есть (или видео стоит на паузе пару секунд)
     if (v.kind === "long" && el.readyState < 2 && Date.now() - v.startedAt < 3000) return;
     finish(v); // до действий: что бы ни случилось с плашкой, место дальше записывается
-    v.guardUntil = Date.now() + 4000;
+    // на паузе YouTube может поставить своё место позже — уже после нажатия «играть»
+    v.guardUntil = el.paused ? Infinity : Date.now() + GUARD_MS;
     if (v.kind === "reload") {
       if (core.needSeek(v.target, el.currentTime)) seek(el, v.target);
       return;
@@ -178,6 +192,20 @@
     const act = core.longAction(v.target, el.currentTime);
     if (act === "seek") seek(el, v.target);
     else if (act === "offer") showOffer(v);
+  }
+
+  // После F5 YouTube может откатить видео и сам, и позже: переставить на место из своей
+  // истории или перезапустить загрузку при сбое сети. Назад без вашей перемотки — возвращаем
+  // туда, где видео уже было. Только назад: вперёд перематывает пропуск вставок (sponsor.js).
+  function guard(el) {
+    const v = visit;
+    if (!v || v.pending || v.kind !== "reload" || curId() !== v.id || Date.now() > v.guardUntil || v.reapplied >= 3) return;
+    if (el !== video() || el.readyState < 1 || adShowing() || !core.sameVideo(v, el.duration)) return;
+    if (Date.now() - seekAt < 1500) return;
+    const want = Math.max(v.target, v.lastT || 0);
+    if (el.currentTime >= want - DRIFT || want > el.duration - END_GAP) return;
+    v.reapplied += 1;
+    setTimeout(() => video() === el && visit === v && el.currentTime < want - DRIFT && seek(el, want), 0);
   }
 
   function save(force) {
@@ -205,8 +233,10 @@
     "timeupdate",
     (e) => {
       if (!mine(e)) return;
-      if (visit?.pending) tryRestore();
-      else save(false);
+      if (visit?.pending) return tryRestore();
+      guard(e.target);
+      if (visit && !adShowing() && visit.id === curId() && core.sameVideo(visit, e.target.duration)) visit.lastT = Math.max(visit.lastT || 0, e.target.currentTime);
+      save(false);
     },
     true
   );
@@ -218,11 +248,22 @@
         metaAt = Date.now();
         if (!visit || visit.id !== curId()) startVisit();
         tryRestore();
+        guard(e.target);
       },
       true
     );
   }
-  for (const type of ["canplay", "playing"]) document.addEventListener(type, (e) => mine(e) && tryRestore(), true);
+  for (const type of ["canplay", "playing"]) {
+    document.addEventListener(
+      type,
+      (e) => {
+        if (!mine(e)) return;
+        tryRestore();
+        if (type === "playing" && visit?.guardUntil === Infinity) visit.guardUntil = Date.now() + GUARD_MS;
+      },
+      true
+    );
+  }
   document.addEventListener("pause", (e) => mine(e) && save(true), true);
   document.addEventListener(
     "emptied",
@@ -241,21 +282,15 @@
         ourSeek = false;
         return;
       }
-      const byUser = Date.now() - userAt < 1500;
+      const byUser = Date.now() - seekAt < 1500;
       if (byUser) {
         if (v.pending) finish(v); // перемотал сам — его выбор
+        v.guardUntil = 0;
         return;
       }
       if (v.pending || v.target === null || Date.now() > v.guardUntil || v.reapplied >= 2) return;
-      // YouTube уже после нас переставил видео на своё место из истории.
-      // Только назад: вперёд перематывает пропуск спонсорских вставок (sponsor.js).
-      if (v.kind === "reload") {
-        if (el.currentTime < v.target && core.needSeek(v.target, el.currentTime)) {
-          v.reapplied += 1;
-          setTimeout(() => video() === el && core.needSeek(v.target, el.currentTime) && seek(el, v.target), 0);
-        }
-        return;
-      }
+      // YouTube уже после нас переставил видео на своё место из истории
+      if (v.kind === "reload") return guard(el);
       const act = core.longAction(v.target, el.currentTime);
       if (act !== "offer") hideOffer();
       if (act === "seek") {
@@ -265,11 +300,24 @@
     },
     true
   );
-  const gesture = () => {
-    userAt = Date.now();
-  };
-  document.addEventListener("pointerdown", gesture, true);
-  document.addEventListener("keydown", gesture, true);
+  // Только то, чем перематывают: полоса прогресса, таймкоды, главы, расшифровка,
+  // наши списки, стрелки, J/L, цифры. Пробел и щелчок по видео — это «играть»: при
+  // «автостопе» сразу за ним YouTube ставит ролик на своё (старое) место, и раньше
+  // это принималось за перемотку пользователя — видео откатывалось на ~20 с.
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.target.closest?.(SEEK_SEL)) seekAt = Date.now();
+    },
+    true
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (core.isSeekKey(e)) seekAt = Date.now();
+    },
+    true
+  );
   document.addEventListener("yt-navigate-start", () => {
     save(true);
     navAt = Date.now();

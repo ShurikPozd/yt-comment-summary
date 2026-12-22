@@ -131,7 +131,7 @@
         )
       ) ||
       a?.getAttribute("title") ||
-      a?.getAttribute("aria-label") ||
+      globalThis.__ytcsPage?.cleanTitle(a?.getAttribute("aria-label"), { label: true }) ||
       "";
     const channel =
       text(card.querySelector("ytd-channel-name a, #channel-name a, ytd-channel-name #text")) ||
@@ -147,10 +147,11 @@
   const SVG = (paths, w = 1.9) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const ICON = {
-    // строки текста с искрой — «коротко о чём»
+    // лист с текстом — «о чём видео»; список с плюсом — «в плейлисты» (как в меню)
+    save: SVG('<g transform="translate(0 1.25)"><path d="M4 4.5h11"/><path d="M4 10.5h11"/><path d="M4 16.5h7"/><path d="M17 13.5v6"/><path d="M14 16.5h6"/></g>', 2),
     eye: SVG('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
     // рисунки сдвинуты переносом (translate) так, чтобы рамка рисунка была ровно в центре 24×24 (замер по пикселям)
-    tldr: SVG('<g transform="translate(-.75 1.95)"><path d="M4 6.5h9"/><path d="M4 11.5h12"/><path d="M4 16.5h8"/><path d="M18.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></g>'),
+    tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
     close: SVG('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 2.2),
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
     copy: SVG('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>'),
@@ -158,7 +159,6 @@
     subs: SVG('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 15h4"/><path d="M14 15h3"/><path d="M7 11h10"/>'),
     alert: SVG('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>'),
     plug: SVG('<path d="M9 3v5"/><path d="M15 3v5"/><path d="M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>'),
-    stop: SVG('<rect x="6" y="6" width="12" height="12" rx="2.5"/>'),
     // бумажный самолётик Telegram — «В архив Telegram» (как в меню плеера, content.js)
     archive: SVG('<g transform="translate(-.75 -.4)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4"/></g>', 1.8),
     done: SVG('<path d="M5.5 12.25l4.2 4.2L18.5 7.55"/>', 2.2),
@@ -264,6 +264,7 @@
     button.b { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
       height: 40px; padding: 0 16px 1px 13px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap;
       color: var(--fg); background: var(--bg-2); transition: background-color .14s ease, transform .1s ease-out; }
+    button.b:not(:has(svg)) { padding: 0 16px 1px; }
     button.b:hover { background: var(--bg-3); }
     button.b:active { transform: scale(.97); }
     button.b:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -288,6 +289,7 @@
 
   // ---------- слой ----------
   const BTN = {
+    save: { icon: () => ICON.save, label: "Сохранить в плейлисты", hint: "Сохранить в плейлисты" },
     preview: { icon: () => ICON.eye, label: "Превью обложки", hint: "Превью: обложка крупно и скачать" },
     tldr: { icon: () => ICON.tldr, label: "О чём видео", hint: "О чём видео: краткий пересказ по субтитрам" },
     archive: { icon: () => ICON.archive, label: "В архив Telegram", hint: "В архив Telegram: сохранить видео в бот-архив" },
@@ -328,6 +330,7 @@
       hideTip();
       if (act === "preview") return void openPreview(info);
       if (act === "archive") return void archive(info);
+      if (act === "save") return void savePlaylists(info);
       if (cur && cur.vid === info.videoId && !$(".pop").hidden) return close();
       openTldr(target.el, info, { card: target.card });
     });
@@ -335,6 +338,8 @@
     va.addEventListener("pointerleave", hideTip);
     va.addEventListener("focusin", (e) => showTip(e.target.closest("[data-va]")));
     va.addEventListener("focusout", hideTip);
+    // колесо над кнопками крутит список под ними (колонка «Очередь», «Дальше»), а не страницу
+    va.addEventListener("wheel", (e) => globalThis.__ytcsPage?.wheelThrough(e, { el: target?.el }), { passive: false });
     $(".x").addEventListener("click", () => close());
     $(".pop").addEventListener("click", onPopClick);
     new ResizeObserver(() => cur && !$(".pop").hidden && position()).observe($(".pop"));
@@ -383,6 +388,7 @@
       right: b.right,
       top: b.top,
       actions: b.actions,
+      onSave: b.onSave,
       zIndex: b.zIndex,
       auto: false,
     };
@@ -457,11 +463,11 @@
       if (hv && hv.width && hv.left < r.left + 40 && hv.right + g > leftX) leftX = hv.right + g;
       pad = 8 + (circle - s) / 2; // по одной линии с кружком
     }
-    // на узкой обложке три кнопки не влезают — «В архив» уступает место (есть в меню);
+    // на узкой обложке все кнопки не влезают — «Превью», потом «В архив» уступают место (есть в меню);
     // справа оставляем колонку под кнопки живого превью YouTube (~44 px)
     const room = target.auto ? r.right - 44 - leftX : r.width - ((target.right ?? (small ? 6 : 8)) + 4);
-    if (actions.length > 1 && actions.includes("archive") && actions.length * s + (actions.length - 1) * g > room) {
-      actions = actions.filter((a) => a !== "archive");
+    for (const drop of ["preview", "archive"]) {
+      if (actions.length > 2 && actions.length * s + (actions.length - 1) * g > room) actions = actions.filter((a) => a !== drop);
     }
     const w = actions.length * s + (actions.length - 1) * g;
     const key = actions.join();
@@ -579,6 +585,18 @@
     return Number.isFinite(b) && b > 0 && b < 200 ? b : 0;
   }
 
+  // Правый край левого меню YouTube (развёрнутого или узкого): оно лежит выше нашего
+  // окна, и окно под ним закрывалось бы текстом меню
+  function guideRight() {
+    if (!ON_YT) return 0;
+    let right = 0;
+    for (const el of document.querySelectorAll("tp-yt-app-drawer#guide[opened] #guide-content, #guide[opened] #contentContainer, ytd-mini-guide-renderer")) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 20 && r.height > 100 && r.left < 40 && r.right > 0 && r.right < innerWidth / 2) right = Math.max(right, r.right);
+    }
+    return right;
+  }
+
   // Рядом с карточкой: справа, иначе слева, иначе под превью. Не вылезает за
   // край экрана и под шапку YouTube; при прокрутке едет вместе с карточкой.
   function position() {
@@ -589,7 +607,8 @@
     const gap = 12;
     const edge = vw < 520 ? 8 : 16;
     const minTop = Math.max(edge, mastheadBottom() + 8);
-    const W = Math.min(Math.max(380, Math.min(480, vw * 0.3)) * z, vw - edge * 2);
+    const edgeL = Math.max(edge, guideRight() + 8); // левее — меню YouTube
+    const W = Math.min(Math.max(380, Math.min(480, vw * 0.3)) * z, vw - edge - edgeL);
     pop.style.setProperty("--z", z);
     pop.style.setProperty("--w", `${W / z}px`);
     // карточка (превью + название) и само превью; карточку YouTube мог пересоздать — держим прошлое место
@@ -603,7 +622,7 @@
     let maxH;
     if (c.right + gap + W <= vw - edge) {
       left = c.right + gap;
-    } else if (c.left - gap - W >= edge) {
+    } else if (c.left - gap - W >= edgeL) {
       left = c.left - gap - W;
     }
     if (left != null) {
@@ -613,9 +632,9 @@
       top = Math.min(Math.max(t.top, minTop), vh - edge - h);
     } else {
       // узкое окно: под превью (или над ним, если внизу тесно), по ширине карточки
-      const W2 = Math.min(Math.max(c.width, 320 * z), 600 * z, vw - edge * 2);
+      const W2 = Math.min(Math.max(c.width, 320 * z), 600 * z, vw - edge - edgeL);
       pop.style.setProperty("--w", `${W2 / z}px`);
-      left = Math.min(Math.max(c.left + c.width / 2 - W2 / 2, edge), vw - edge - W2);
+      left = Math.min(Math.max(c.left + c.width / 2 - W2 / 2, edgeL), vw - edge - W2);
       const below = vh - edge - (t.bottom + gap);
       const above = t.top - gap - minTop;
       if (below >= 300 || below >= above) {
@@ -734,7 +753,7 @@
       body.innerHTML = `<div class="phase"><span class="ph"></span></div><div class="bar"><i></i></div>
         <p class="about"></p><div class="skw">${skeleton}</div><div class="lp"></div>`;
       foot.innerHTML = `<span class="note">ИИ читает субтитры — бесплатно, обычно до минуты</span>
-        <div class="acts"><button class="b" type="button" data-act="cancel">${ICON.stop}Отменить</button></div>`;
+        <div class="acts"><button class="b" type="button" data-act="cancel">Отменить</button></div>`;
       paintRun();
     } else if (st === "done") {
       const d = cur.data || {};
@@ -893,7 +912,17 @@
   }
 
   // «В архив» — слева: «Превью» и «О чём видео» остаются на привычных местах в углу.
-  const defaultActions = () => (archiveReady ? ["archive", "preview", "tldr"] : ["preview", "tldr"]);
+  const defaultActions = () => [...(archiveReady ? ["archive"] : []), ...(ON_YT || target?.onSave ? ["save"] : []), "preview", "tldr"];
+
+  // «Сохранить в плейлисты»: на YouTube — наше окно (грузится по требованию, lazy.js),
+  // в «Моей библиотеке» — её собственное (onSave из attach)
+  async function savePlaylists(info) {
+    if (target?.onSave) return void target.onSave(info);
+    if (!alive()) return void toast("Расширение обновилось — обновите страницу (F5)", "err", 4200);
+    const ok = globalThis.__ytcsPlaylists?.open || (await globalThis.__ytcsLazy?.load("playlists"));
+    if (!ok || !globalThis.__ytcsPlaylists?.open) return void toast("Не получилось открыть окно — обновите страницу (F5)", "err", 4200);
+    void globalThis.__ytcsPlaylists.open({ videoId: info.videoId, title: info.title, channel: info.channel, len: info.len });
+  }
 
   function labelOf(act) {
     if (act !== "archive") return BTN[act]?.label || "";
@@ -1072,8 +1101,8 @@
      *       (для карточек, которые переиспользуются под другие видео);
      *       card — рядом с чем ставить окно пересказа (по умолчанию обложка);
      *       right/top — отступы кнопок от правого верхнего угла обложки (8 px);
-     *       actions — по умолчанию ["archive", "preview", "tldr"] (без "archive",
-     *       если бот не настроен); zIndex — слоя (2019).
+     *       actions — по умолчанию ["archive", "save", "preview", "tldr"] (без "archive",
+     *       если бот не настроен); onSave(info) — «Сохранить» вне YouTube (без него кнопки нет); zIndex — слоя (2019).
      * Возвращает detach().
      */
     attach(thumbEl, opts = {}) {

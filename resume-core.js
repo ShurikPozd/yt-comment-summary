@@ -102,6 +102,16 @@
     return "offer";
   }
 
+  // Чем пользователь перематывает сам (всё остальное — не перемотка)
+  const SEEK_SEL =
+    '.ytp-progress-bar-container, yt-progress-bar, a[href*="t="], ytd-engagement-panel-section-list-renderer, ytd-macro-markers-list-item-renderer, [id^="ytcs-"], .ytcs-menu';
+  const SEEK_CODES = new Set(["ArrowLeft", "ArrowRight", "KeyJ", "KeyL", "KeyA", "KeyB", "Home", "End", "Comma", "Period"]);
+  function isSeekKey(e) {
+    if (e.metaKey) return false;
+    if ((e.ctrlKey || e.altKey) && !/^Arrow(Left|Right)$/.test(e.code)) return false; // Ctrl+← — по главам
+    return SEEK_CODES.has(e.code) || /^(Digit|Numpad)\d$/.test(e.code || "");
+  }
+
   /** 754 → "12:34", 3723 → "1:02:03". */
   function clock(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -112,7 +122,8 @@
   }
 
   globalThis.__ytcsResumeCore = {
-    KEY, TTL_MS, MIN_T, END_GAP, pack, unpack, plan, sameVideo, needSeek,
+    KEY, TTL_MS, MIN_T, END_GAP, DRIFT, pack, unpack, plan, sameVideo, needSeek,
     LONG_KEY, LONG_MAX, LONG_TTL_MS, LONG_MIN, LONG_END, CATCH_UP, put, longTarget, longAction, clock,
+    SEEK_SEL, isSeekKey,
   };
 })();

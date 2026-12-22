@@ -7,6 +7,8 @@ import { statsAdd } from "./stats-bg.js"; // статистика просмот
 import "./limit-bg.js"; // мягкий лимит времени: время за день и когда напомнить (плашка — limit.js)
 import { moveIds, restoreAt } from "./library/multi-core.js"; // выбор нескольких в библиотеке: «Наверх», «В конец», «Вернуть»
 import { moveSteps } from "./queue-core.js"; // перетаскивание в колонке очереди на странице видео
+import "./suggest-bg.js"; // «Подходит» в окне «Сохранить в плейлисты»
+import "./page-core.js"; // чистые названия (globalThis.__ytcsPage)
 import { setupAutoBackup } from "./backup-bg.js"; // автокопия в Telegram раз в неделю
 import { initYqSync, setupYqSync } from "./yqsync-bg.js"; // очередь на телефоне (/yq у бота): туда и отметки обратно
 import { createLoader } from "./lazy-bg.js"; // клип, плейлисты, превью — во вкладку по требованию
@@ -137,8 +139,6 @@ async function readSettings() {
 async function buildMenus() {
   await chrome.contextMenus.removeAll();
   const s = await readSettings();
-  // выделили текст где угодно — сразу искать его в своих плейлистах
-  chrome.contextMenus.create({ id: `${libraryWhere === "panel" ? "librarypanel" : "library"}@selection`, title: "Найти «%s» в моих плейлистах", contexts: ["selection"] });
   const lib = libraryWhere === "panel" ? "librarypanel" : "library";
   const mk = (id, title, contexts, extra = {}, more = {}) => chrome.contextMenus.create({ id, title, contexts, ...extra, ...more });
 
@@ -681,7 +681,7 @@ function qAdd(items, at = -1) {
       } else {
         const rec = {
           id: it.id,
-          title: String(it.title || "").slice(0, 300),
+          title: globalThis.__ytcsPage.cleanTitle(it.title, { len: Number(it.len) || 0 }).slice(0, 300),
           channel: String(it.channel || "").slice(0, 120),
           len: Math.round(Number(it.len) || 0),
           short: Boolean(it.short),
@@ -702,6 +702,26 @@ function qAdd(items, at = -1) {
     return { added, total: kept.length };
   });
 }
+
+// Один раз: из уже сохранённых названий убрать служебные слова (раньше название
+// могло прийти из подписи для экранного диктора: «… 1 час 23 минуты»)
+async function qCleanTitles() {
+  const { queueTitles } = await chrome.storage.local.get("queueTitles");
+  if (queueTitles === 1) return;
+  await qSerial(async () => {
+    const { queue } = await qLoad();
+    let n = 0;
+    for (const x of queue) {
+      const t = globalThis.__ytcsPage.cleanTitle(x.title, { len: x.len });
+      if (t !== x.title && t) {
+        x.title = t;
+        n++;
+      }
+    }
+    await chrome.storage.local.set(n ? { queue, queueTitles: 1 } : { queueTitles: 1 });
+  });
+}
+void qCleanTitles().catch(() => {});
 
 // У видео без названия (добавлены по ссылке) — подтянуть название и канал
 // из открытого oEmbed YouTube. Без ключей и входа, по несколько за раз.
@@ -923,6 +943,25 @@ async function queuePlay(id, from = null) {
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const { queueTab } = await chrome.storage.session.get("queueTab");
   if (queueTab === tabId) await chrome.storage.session.remove("queueTab");
+});
+
+// «Открыть в новой вкладке» из наших меню и плашек — фоном, рядом с текущей:
+// вы остаётесь там, где были (как щелчок колёсиком)
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== "tab:open") return;
+  let url = null;
+  try {
+    url = new URL(msg.url);
+  } catch (e) {
+    /* не ссылка */
+  }
+  if (url?.protocol !== "https:" || !/(^|\.)(youtube\.com|youtu\.be)$/.test(url.hostname)) return void sendResponse({ ok: false });
+  const tab = sender.tab;
+  chrome.tabs
+    .create({ url: url.href, active: false, ...(tab?.id ? { index: tab.index + 1, windowId: tab.windowId, openerTabId: tab.id } : {}) })
+    .then(() => sendResponse({ ok: true }))
+    .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+  return true;
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

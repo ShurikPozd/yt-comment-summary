@@ -742,6 +742,7 @@
     const seen = new Set();
     const tab = location.pathname.startsWith("/shorts");
     let stagnant = 0;
+    try {
     for (let i = 0; i < 60 && out.length < limit; i++) {
       if (collector !== mine || collector?.cancelled) throw new Error("cancelled");
       const before = out.length;
@@ -756,9 +757,10 @@
         out.push(parsed);
       }
       if (!tab) {
-        // На обычном видео (не шортсах) — доскроллить к комментариям, чтобы
-        // YouTube их подмонтировал, и кликнуть «показать ещё».
-        document.querySelector("#comments")?.scrollIntoView();
+        // На обычном видео (не шортсах) — показать блок комментариев YouTube,
+        // чтобы он их подмонтировал, и кликнуть «показать ещё». Страницу не
+        // прокручиваем: она сама уезжала вниз, пока человек смотрел видео.
+        peekComments(!nodes.length);
         document.querySelector("ytd-button-renderer#more-replies")?.click();
         const cont = document.querySelector(
           "ytd-continuation-item-renderer ytd-button-renderer"
@@ -776,7 +778,33 @@
       }
       await sleep(800);
     }
+    } finally {
+      peekComments(false);
+    }
     return out;
+  }
+
+  // YouTube грузит комментарии, когда их блок попадает на экран. Если он ниже экрана,
+  // на время кладём его невидимым поверх окна — место на странице не меняется.
+  let peeked = null; // { el, style, spacer }
+  function peekComments(on) {
+    if (!on) {
+      if (!peeked) return;
+      peeked.el.setAttribute("style", peeked.style);
+      if (!peeked.style) peeked.el.removeAttribute("style");
+      peeked.spacer.remove();
+      peeked = null;
+      return;
+    }
+    const el = document.querySelector("ytd-comments#comments, #comments");
+    if (peeked || !el || el.hidden) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < innerHeight && r.bottom > 0) return; // и так на экране
+    const spacer = document.createElement("div");
+    spacer.style.cssText = `width:${r.width}px;height:${r.height}px`;
+    peeked = { el, style: el.getAttribute("style") || "", spacer };
+    el.after(spacer);
+    el.style.cssText += `;position:fixed;top:0;left:0;width:${Math.max(400, r.width)}px;height:100vh;overflow:hidden;opacity:0;pointer-events:none;z-index:-1`;
   }
 
   // ---------------- Оркестрация сбора ----------------
@@ -2190,6 +2218,7 @@
           sendResponse({ ok: false });
           return false;
         }
+        globalThis.__ytcsResume?.userSeek?.();
         video.currentTime = Math.max(0, t);
         // клик по таймкоду в панели — это действие пользователя: блокировщик
         // автозапуска не должен тут же ставить видео на паузу

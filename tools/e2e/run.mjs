@@ -446,7 +446,22 @@ await step("с того же места после обновления (resume.
   await sleep(1500);
   const t = await evalIn(W, "document.querySelector('#movie_player video').currentTime");
   must(Math.abs(t - T) < 1.5, `видео откатилось на ${t.toFixed(1)} с`);
-  return `было ${T} с, после F5 — ${t.toFixed(1)} с`;
+  // откат сразу после пробела (раньше принимался за перемотку пользователя), место «из истории» — на 20 с раньше
+  await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 }, W);
+  await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 }, W);
+  await evalIn(W, `document.querySelector('#movie_player video').currentTime = ${T - 20}`);
+  const again = await until(W, `Math.abs(document.querySelector('#movie_player video').currentTime - ${T}) < 1.5`, 3000);
+  must(again, `откат после нажатия не исправлен: ${await evalIn(W, "document.querySelector('#movie_player video').currentTime")}`);
+  // а своя перемотка стрелкой — остаётся
+  await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 }, W);
+  await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 }, W);
+  await evalIn(W, `document.querySelector('#movie_player video').currentTime = ${T - 10}`);
+  await sleep(700);
+  const mineT = await evalIn(W, "document.querySelector('#movie_player video').currentTime");
+  must(Math.abs(mineT - (T - 10)) < 1.5, `своя перемотка назад отменилась: ${mineT}`);
+  await evalIn(W, `document.querySelector('#movie_player video').currentTime = ${T}`);
+  await sleep(300);
+  return `было ${T} с, после F5 — ${t.toFixed(1)} с; поздний откат исправлен, своя перемотка цела`;
 });
 
 // «Поиск по речи» (после resume.js: перемотка и запуск видео не мешают его проверке):

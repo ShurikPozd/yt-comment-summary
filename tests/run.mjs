@@ -1181,6 +1181,9 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(R.longAction(600, 600.5) === "none" && R.longAction(600, 900) === "none", "уже там или дальше (досмотрели на телефоне) — ничего");
   ok(R.longAction(600, 580) === "seek" && R.longAction(600, 520) === "seek", "YouTube поставил на 20–80 с раньше — догоняем молча");
   ok(R.longAction(600, 0) === "offer" && R.longAction(600, 3) === "offer" && R.longAction(600, 300) === "offer", "с нуля или далеко позади — спрашиваем плашкой");
+  const K = (code, o = {}) => R.isSeekKey({ code, ...o });
+  ok(K("ArrowLeft") && K("KeyL") && K("Digit5") && K("Numpad0") && K("ArrowRight", { ctrlKey: true }), "стрелки, J/L, цифры — перемотка пользователя");
+  ok(!K("Space") && !K("KeyK") && !K("F5") && !K("KeyL", { ctrlKey: true }) && !K("KeyR", { metaKey: true }), "пробел, K и обновление страницы — не перемотка: место после F5 возвращаем");
   ok(R.clock(754) === "12:34" && R.clock(3723) === "1:02:03" && R.clock(59.9) === "0:59", "время на плашке");
 }
 
@@ -2447,6 +2450,40 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(Math.abs(m.a - 39.155) < 0.01 && Math.abs(m.band.to - 47.746) < 0.01 && L.marks({ a: 10 }, D).band === null && L.marks(loop, NaN) === null && L.marks(L.empty(), D) === null, "отметки на полосе в процентах");
 }
 
+// ---------- чистые названия и раскладка (page-core.js), «Подходит» (library/suggest-core.js) ----------
+{
+  await import("../page-core.js");
+  const { cleanTitle, swapLayout: swap } = globalThis.__ytcsPage;
+  const L = { label: true };
+  ok(cleanTitle('Воспроизвести короткое видео "Кот и пёс", 1,4 миллиона просмотров', L) === "Кот и пёс", "название: подпись Shorts");
+  ok(cleanTitle("Кот и пёс, 1,4 млн просмотров – смотреть видео Shorts", L) === "Кот и пёс", "название: подпись Shorts, другой вид");
+  ok(cleanTitle("Song title, 1.4 million views - play Short", L) === "Song title", "название: подпись Shorts по-английски");
+  ok(cleanTitle("Что было дальше? выпуск #23 1 час 23 минуты", { len: 4988 }) === "Что было дальше? выпуск #23", "название: длительность, как у видео, — срезаем");
+  ok(cleanTitle("Рецепт 12 минут 3 секунды", { len: 900 }) === "Рецепт 12 минут 3 секунды", "название: длительность не совпала — настоящие слова");
+  ok(cleanTitle("Рецепт 12 минут 3 секунды", {}) === "Рецепт 12 минут 3 секунды", "сохранённое название без длины — не трогаем");
+  ok(cleanTitle("Как собрать полку за 5 минут", { len: 300 }) === "Как собрать полку за 5 минут", "«за 5 минут» — часть названия");
+  ok(cleanTitle("24 часа", { len: 86400 }) === "24 часа" && cleanTitle("", L) === "", "название из одной длительности остаётся");
+  ok(swap("ащщв") === "food" && swap("vepsrf") === "музыка", "другая раскладка");
+
+  const SG = await import("../library/suggest-core.js");
+  const vid = (title, channel, ...pl) => ({ title, channel, in: pl.map((p) => [p, 0, ""]) });
+  const prof = SG.buildProfile({
+    playlists: [{ id: "A", title: "Готовка" }, { id: "B", title: "Музыка для работы" }, { id: "C", title: "Майнкрафт" }, { id: "D", title: "Разное" }, { id: "LL", title: "Понравившиеся" }],
+    videos: [
+      vid("Борщ по-домашнему", "Шеф", "A", "LL"), vid("Пирог с яблоками", "Шеф", "A", "LL"), vid("Суп за час", "Шеф", "A"), vid("Стейк", "Мясо", "A"),
+      vid("Lofi beats", "Lofi Girl", "B"), vid("Lofi rain beats", "Lofi Girl", "B"), vid("Постройка дома", "Blocks", "C"), vid("Постройка замка", "Blocks", "C"),
+      vid("Новости", "Канал", "D"), vid("Кот", "Другой", "D"), vid("Пёс", "Третий", "D"),
+    ],
+  });
+  const ids = (v, o) => SG.suggest(prof, v, o).map((x) => x.id);
+  ok(ids({ title: "Новый рецепт", channel: "Шеф" })[0] === "A", "подходит: тот же канал");
+  ok(/3 видео этого канала/.test(SG.suggest(prof, { title: "x", channel: "Шеф" })[0]?.why), "подходит: почему");
+  ok(ids({ title: "Майнкрафт: выживание", channel: "Новый" })[0] === "C", "подходит: название плейлиста");
+  ok(ids({ title: "Обзор телефона", channel: "Гаджеты" }).length === 0, "подходит: ничего похожего — пусто");
+  ok(!ids({ title: "Борщ", channel: "Шеф" }, { limit: 9 }).includes("LL"), "подходит: «Понравившиеся» не предлагаем");
+  ok(SG.suggestMany(prof, [{ title: "a", channel: "Шеф" }, { title: "b", channel: "Шеф" }, { title: "c", channel: "Blocks" }]).map((x) => x.id).join() === "A", "подходит: большинству выбранных");
+}
+
 // ---------- своё меню по правому щелчку на YouTube (ctxmenu-core.js) ----------
 {
   const ctx = vm.createContext({ URL });
@@ -2471,6 +2508,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   const keys = (list) => list.map((x) => (x === "-" ? "-" : x.key)).join(" ");
   const all = { playlists: true, preview: true, tldr: true, archive: true, notes: true, notInterested: true };
   ok(keys(M.videoItems({ queue: { index: -1 }, channel: "Канал", has: all })) === "play tab - queue - save preview tldr archive - copy channel - nope", "карточка: всё по порядку, «В очередь»");
+  ok(keys(M.videoItems({ short: true, current: true, queue: { index: -1 }, channel: "Канал", has: { ...all, notInterested: false } })) === "queue - save preview tldr archive - copy channel", "открытый Shorts: без «Смотреть» и «Открыть в новой вкладке»");
   ok(keys(M.videoItems({ queue: { index: 3 }, has: {} })) === "play tab - qtop qdel - copy", "в очереди не первым — «Наверх» и «Убрать»");
   ok(keys(M.videoItems({ queue: { index: 0 }, has: {} })) === "play tab - qdel - copy", "первым в очереди — только «Убрать»");
   const tc = M.videoItems({ here: true, t: 754, queue: { index: -1 }, has: { notes: true } });

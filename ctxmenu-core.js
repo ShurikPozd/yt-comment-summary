@@ -90,7 +90,7 @@
 
   /**
    * Меню карточки видео или ссылки на видео в тексте.
-   * ctx: { short, t (время в ссылке), here (видео этой страницы), queue: { index } | null,
+   * ctx: { short, t (время в ссылке), here (видео этой страницы), current (открытый ролик Shorts), queue: { index } | null,
    *        channel: «название» | "", has: { playlists, preview, tldr, archive, notes, notInterested } }
    */
   function videoItems(ctx = {}) {
@@ -98,7 +98,9 @@
     const t = Math.max(0, Math.floor(ctx.t || 0));
     const at = t ? fmtTime(t) : "";
     const items = [];
-    if (ctx.here && t) {
+    if (ctx.current) {
+      /* этот ролик Shorts и так на экране */
+    } else if (ctx.here && t) {
       // таймкод этого же видео (описание, комментарии): перемотать или записать мысль к месту
       items.push({ key: "seek", label: `Перейти к ${at}`, icon: "time" });
       if (has.notes) items.push({ key: "note", label: "Заметка к этому месту", icon: "note" });

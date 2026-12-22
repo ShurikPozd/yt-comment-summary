@@ -52,13 +52,25 @@
   const video = () => document.querySelector("#movie_player video") || document.querySelector("video.html5-main-video");
   const inQueue = (id) => Boolean(id) && queue.some((x) => x.id === id);
 
+  // порядок показа в панели; сама очередь («Дальше», [ и ]) от него не меняется
+  const SORTS = [
+    ["auto", "Порядок очереди"],
+    ["new", "Сначала добавленные недавно"],
+    ["old", "Сначала добавленные давно"],
+    ["started", "Сначала начатые"],
+    ["short", "Сначала короткие"],
+    ["long", "Сначала длинные"],
+  ];
+  let sort = "auto";
+
   // ---------- данные ----------
   async function load() {
     if (!alive()) return;
-    const r = await chrome.storage.local.get(["queue", "queuePos", "queueOpts"]).catch(() => ({}));
+    const r = await chrome.storage.local.get(["queue", "queuePos", "queueOpts", "queueSort"]).catch(() => ({}));
     queue = Array.isArray(r.queue) ? r.queue : [];
     pos = r.queuePos || {};
     opts = { ...DEFAULTS, ...(r.queueOpts || {}) };
+    if (SORTS.some(([k]) => k === r.queueSort)) sort = r.queueSort;
     schedule();
   }
   if (alive()) {
@@ -66,8 +78,9 @@
       if (area !== "local") return;
       if (ch.queue) queue = Array.isArray(ch.queue.newValue) ? ch.queue.newValue : [];
       if (ch.queuePos) pos = ch.queuePos.newValue || {};
+      if (ch.queueSort) sort = ch.queueSort.newValue || "auto";
       if (ch.queueOpts) opts = { ...DEFAULTS, ...(ch.queueOpts.newValue || {}) };
-      if (ch.queue || ch.queuePos) schedule();
+      if (ch.queue || ch.queuePos || ch.queueSort) schedule();
     });
   }
 
@@ -405,6 +418,7 @@
     next: '<path d="M9 6l6 6-6 6"/>',
     check: '<path d="M5 12.25l4.5 4.5L19 7.25"/>',
     list: '<path d="M3.5 4.5h11"/><path d="M3.5 10.5h11"/><path d="M3.5 16.5h7"/><path d="M16.5 13.5l4 3-4 3z"/>',
+    sort: '<path d="M7 4.5v15"/><path d="M3.5 16L7 19.5l3.5-3.5"/><path d="M13.5 6.5h7"/><path d="M13.5 12h5"/><path d="M13.5 17.5h3"/>',
     undo: '<path d="M9 14.5L4 9.5l5-5"/><path d="M4 9.5h11a5 5 0 0 1 0 10h-3"/>',
     x: '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>',
     pick: '<path d="M4 7.25l2 2 3.5-3.5"/><path d="M13 7.25h7"/><path d="M4 16.25l2 2 3.5-3.5"/><path d="M13 16.25h7"/>',
@@ -415,6 +429,17 @@
   const svg = (k, s = 20) =>
     `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  function sorted(list) {
+    if (sort === "auto") return list;
+    const f = {
+      new: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
+      old: (a, b) => (a.addedAt || 0) - (b.addedAt || 0),
+      started: (a, b) => Number((pos[b.id] || 0) > 5) - Number((pos[a.id] || 0) > 5),
+      short: (a, b) => (left(a) || 1e9) - (left(b) || 1e9),
+      long: (a, b) => left(b) - left(a),
+    }[sort];
+    return f ? list.slice().sort(f) : list;
+  }
   const left = (rec) => Math.max(0, (rec.len || 0) - (pos[rec.id] || 0));
   const fmtClock = (s) => {
     const h = Math.floor(s / 3600);
@@ -474,7 +499,8 @@
     button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     /* галерея: текущее — крупно на всю ширину, остальные — плиткой в две колонки */
     .list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-height: min(640px, 70vh); overflow: auto;
-      overscroll-behavior: contain; padding: 0 8px 10px; scrollbar-width: thin; }
+      overscroll-behavior: contain; padding: 0 8px 10px; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.22) transparent; }
+    :host([dark]) .list { scrollbar-color: rgba(255,255,255,.24) transparent; }
     .row { display: flex; flex-direction: column; gap: 7px; min-width: 0; width: 100%; padding: 6px; border: 0; border-radius: 12px;
       background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; transition: background-color .15s ease; }
     .row:hover { background: rgba(0,0,0,.05); }
@@ -501,6 +527,21 @@
     /* шапка: «Выбрать» и «Вся очередь» рядом */
     .hbtns { display: flex; gap: 8px; flex: none; }
     .all.on, :host([dark]) .all.on { background: #ff3b5c; color: #fff; }
+    /* порядок: свой значок, поверх — невидимый обычный список браузера */
+    .sort { position: relative; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+    .hbtns .all:not(.sort) { height: 36px; border-radius: 18px; }
+    .sort select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 400 14px Roboto, Arial, sans-serif; color-scheme: light; }
+    :host([dark]) .sort select { color-scheme: dark; background: #212121; color: #f1f1f1; }
+    .sort:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+    .sline { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 8px; min-height: 28px;
+      color: #606060; font-size: 14px; }
+    :host([dark]) .sline { color: #aaa; }
+    .sline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sline button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: rgba(0,0,0,.05); color: inherit;
+      font: 500 13px Roboto, Arial, sans-serif; cursor: pointer; }
+    :host([dark]) .sline button { background: rgba(255,255,255,.1); }
+    .sline button:hover { background: rgba(0,0,0,.1); }
+    :host([dark]) .sline button:hover { background: rgba(255,255,255,.2); }
     /* на обложке слева сверху: крестик «Убрать из очереди» (при наведении), в режиме выбора — кружок-отметка */
     .row { user-select: none; }
     .x, .pk { position: absolute; left: 8px; top: 8px; z-index: 2; display: grid; place-items: center; box-sizing: border-box;
@@ -540,7 +581,7 @@
     /* колонка средней ширины: кнопки шапки — значками, чтобы заголовок и «N из M» не переносились */
     @container (max-width: 520px) {
       .hbtns .all .lbl { display: none; }
-      .hbtns .all { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+      .hbtns .all:not(.sort) { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
     }
     /* перетаскивание: красная черта — куда встанет; тянутые плитки бледнеют */
     .list { position: relative; }
@@ -583,6 +624,8 @@
     // пока тянут плитку, галерею не перестраиваем (место просмотра пишется раз в 5 с) — дорисуем после
     if (drag?.on) return void (drag.dirty = true);
     const id = curId();
+    // открыт список «Порядок» — перерисовка его бы захлопнула; дорисуем, когда закроют
+    if (host?.shadowRoot.activeElement?.tagName === "SELECT" && host.dataset.cur === id) return;
     const show = id && (inQueue(id) || doneId === id) && queue.length + (doneId === id ? 1 : 0) > 0;
     if (!show) {
       host?.remove();
@@ -596,8 +639,13 @@
       host = document.createElement("div");
       host.id = "ytcs-queue";
       host.attachShadow({ mode: "open" });
+      globalThis.__ytcsPage?.healThumbs(host.shadowRoot);
       host.shadowRoot.addEventListener("click", onClick);
       host.shadowRoot.addEventListener("pointerdown", onPointerDown);
+      host.shadowRoot.addEventListener("change", (e) => {
+        if (e.target.tagName === "SELECT") setSort(e.target.value);
+      });
+      host.shadowRoot.addEventListener("focusout", (e) => e.target.tagName === "SELECT" && schedule());
       host.shadowRoot.addEventListener("dragstart", (e) => e.preventDefault());
       place.prepend(host);
     }
@@ -609,7 +657,9 @@
     const prev = i > 0 ? queue[i - 1] : null;
     const next = i >= 0 ? queue[i + 1] || null : queue[0] || null;
     // галерея — что дальше: следующее крупно, остальные плиткой (текущее — строкой выше)
-    const rows = (i >= 0 ? queue.slice(i + 1) : queue.filter((x) => x.id !== id)).slice(0, 40);
+    // в другом порядке показываем всю очередь, а не только то, что после текущего
+    const ordered = sort === "auto";
+    const rows = (ordered && i >= 0 ? queue.slice(i + 1) : sorted(queue.filter((x) => x.id !== id))).slice(0, 40);
     shown = rows.map((r) => r.id);
     for (const x of sel) if (!shown.includes(x)) sel.delete(x); // убранное или ушедшее из галереи — уже не отмечено
     const curRec = i >= 0 ? queue[i] : null;
@@ -618,7 +668,7 @@
       const pct = r.len ? Math.min(100, Math.round((p / r.len) * 100)) : 0;
       const sub = [r.channel, r.len && p > 5 ? `осталось ${fmtDur(left(r))}` : r.short ? "Shorts" : ""].filter(Boolean).join(" · ");
       return `<button class="row${k === 0 ? " hero" : ""}${sel.has(r.id) ? " on" : ""}" data-go="${esc(r.id)}" title="${esc(r.title)}"${selMode ? ` aria-pressed="${sel.has(r.id)}"` : ""}>
-        <span class="th"><span class="x" data-drop="${esc(r.id)}" title="Убрать из очереди" aria-hidden="true">${svg("x", 18)}</span><span class="pk" aria-hidden="true">${svg("check", 18)}</span><img loading="lazy" alt="" draggable="false" src="https://i.ytimg.com/vi/${esc(r.id)}/${k === 0 ? "hqdefault" : "mqdefault"}.jpg">${r.len ? `<span class="len">${fmtClock(r.len)}</span>` : ""}${pct ? `<span class="bar" style="width:${pct}%"></span>` : ""}${k === 0 ? `<span class="now">Дальше</span>` : ""}</span>
+        <span class="th"><span class="x" data-drop="${esc(r.id)}" title="Убрать из очереди" aria-hidden="true">${svg("x", 18)}</span><span class="pk" aria-hidden="true">${svg("check", 18)}</span><img loading="lazy" alt="" draggable="false" src="https://i.ytimg.com/vi/${esc(r.id)}/${k === 0 ? "hqdefault" : "mqdefault"}.jpg">${r.len ? `<span class="len">${fmtClock(r.len)}</span>` : ""}${pct ? `<span class="bar" style="width:${pct}%"></span>` : ""}${r.id === next?.id ? `<span class="now">Дальше</span>` : ""}</span>
         <span class="rt"><b>${esc(r.title || "Видео")}</b><span>${esc(sub)}</span></span>
       </button>`;
     };
@@ -628,6 +678,7 @@
         <div class="head">
           <div class="ttl"><b>Очередь</b><span>${i >= 0 ? `${i + 1} из ${total}` : total ? `${total} видео` : "больше ничего нет"}${leftAll ? ` · осталось ≈ ${fmtDur(leftAll)}` : ""}</span></div>
           <div class="hbtns">
+            ${total > 2 ? `<label class="all sort${ordered ? "" : " on"}" title="Порядок: ${esc(SORTS.find(([v]) => v === sort)?.[1].toLowerCase())}">${svg("sort", 18)}<select aria-label="Порядок видео в панели">${SORTS.map(([v, l]) => `<option value="${v}"${v === sort ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
             <button class="all${selMode ? " on" : ""}" data-act="select" aria-pressed="${selMode}" title="Выбрать несколько видео — убрать, наверх или в конец разом (или Ctrl/Shift+клик по видео)" aria-label="Выбрать">${svg("pick", 18)}<span class="lbl">Выбрать</span></button>
             <button class="all" data-act="all" title="Вся очередь — в «Моей библиотеке»" aria-label="Вся очередь">${svg("list", 18)}<span class="lbl">Вся очередь</span></button>
           </div>
@@ -639,6 +690,7 @@
           <button data-act="next" ${next ? "" : "disabled"} title="Следующее в очереди — клавиша ]" aria-label="Дальше"><span class="lbl">Дальше</span>${svg("next")}</button>
         </div>
         ${curRec ? `<div class="cur-line"><span>Сейчас</span><b title="${esc(curRec.title)}">${esc(curRec.title || "Видео")}</b></div>` : ""}
+        ${ordered || total < 3 ? "" : `<div class="sline"><span>${esc(SORTS.find(([v]) => v === sort)?.[1])}</span><button data-act="sort-off" title="Показать, как стоят в очереди">По порядку</button></div>`}
         <div class="list${selMode ? " sel" : ""}">${rows.map(row).join("")}</div>
         ${
           selMode
@@ -708,6 +760,7 @@
     else if (act === "next") go(inQueue(id) ? neighbour(id, 1) : queue[0]);
     else if (act === "done") void finish(id);
     else if (act === "undo") void undoFinish();
+    else if (act === "sort-off") setSort("auto");
     else if (act === "all") void send({ type: "lib:open", view: "queue" });
     else if (act === "select" || act === "sel-off") {
       selMode = act === "select" ? !selMode : false;
@@ -722,6 +775,14 @@
   }
 
   // ---------- убрать из очереди (крестик или выбранные) — с «Вернуть» ----------
+  function setSort(v) {
+    sort = SORTS.some(([k]) => k === v) ? v : "auto";
+    host?.shadowRoot.activeElement?.blur?.();
+    if (alive()) void chrome.storage.local.set({ queueSort: sort }).catch(() => {});
+    render();
+    const list = host?.shadowRoot.querySelector(".list");
+    if (list) list.scrollTop = 0;
+  }
   const sel = new Set();
   let selMode = false;
   let anchor = null;
@@ -789,7 +850,8 @@
   async function moveSel(top) {
     const ids = shown.filter((x) => sel.has(x));
     if (!ids.length) return;
-    const before = top ? shown[0] : null;
+    const at = queue.findIndex((x) => x.id === curId());
+    const before = top ? (sort === "auto" ? shown[0] : queue[at + 1]?.id ?? null) : null;
     if (sameOrder(moveBefore(queue, ids, before), queue)) return toast(top ? "Уже стоят первыми после текущего" : "Уже в конце очереди");
     const one = ids.length === 1 ? `«${queue.find((x) => x.id === ids[0])?.title || "видео"}»` : `${ids.length} видео`;
     if (!(await moveTo(ids, before, top ? `Наверх, сразу после текущего: ${one}` : `В конец очереди: ${one}`))) return;
@@ -810,7 +872,7 @@
   function onPointerDown(e) {
     if (e.button !== 0 || e.pointerType === "touch" || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || drag) return;
     const rowEl = e.target.closest(".row");
-    if (!rowEl || e.target.closest("[data-drop]")) return;
+    if (!rowEl || sort !== "auto" || e.target.closest("[data-drop]")) return; // место в очереди меняют в её порядке
     drag = { id: rowEl.dataset.go, el: rowEl, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false };
     window.addEventListener("pointermove", onDragMove, true);
     window.addEventListener("pointerup", onDragUp, true);
@@ -1057,7 +1119,7 @@
     const title =
       a.getAttribute("title") ||
       text(card?.querySelector("#video-title, .yt-lockup-metadata-view-model__title, h3 a, h3, .shortsLockupViewModelHostMetadataTitle")) ||
-      a.getAttribute("aria-label") ||
+      globalThis.__ytcsPage?.cleanTitle(a.getAttribute("aria-label"), { label: true }) ||
       "";
     const channel = text(card?.querySelector("ytd-channel-name a, #channel-name a, .yt-content-metadata-view-model__metadata-row a, .yt-content-metadata-view-model__metadata-text"));
     const badge = [...(card?.querySelectorAll(".yt-badge-shape__text, .badge-shape-wiz__text, ytd-thumbnail-overlay-time-status-renderer #text, badge-shape") || [])]
@@ -1089,11 +1151,12 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     const info = cardInfo(a, id);
+    const url = a.href; // карточку YouTube мог отдать другому видео — адрес берём сразу
     const r = await send({ type: "queue:add", items: [info] });
     if (!r?.ok) return toast("Не получилось добавить — обновите страницу (F5)");
     const fresh = r.added?.includes(id);
     toast(`${fresh ? "В очереди" : "Уже в очереди"}: «${info.title || "видео"}» · всего ${r.total}`, [
-      ["Открыть сейчас", () => window.open(a.href, "_blank", "noopener")],
+      ["Открыть вкладку", () => send({ type: "tab:open", url })],
       ...(fresh ? [["Отменить", () => send({ type: "queue:remove", ids: [id] })]] : []),
     ]);
   }

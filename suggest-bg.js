@@ -1,0 +1,26 @@
+// «Подходит» для окна «Сохранить в плейлисты» (playlists.js): каталог «Моей библиотеки»
+// лежит в IndexedDB расширения — странице YouTube его читает и считает фон.
+import { kv } from "./library/store.js";
+import { buildProfile, suggestMany } from "./library/suggest-core.js";
+
+let memo = null; // { at, cat: время каталога, profile } — пока фон жив, пересчитываем не чаще раза в минуту
+
+async function profileNow() {
+  if (memo && Date.now() - memo.at < 60000) return memo.profile;
+  const cat = await kv("catalog").catch(() => null);
+  if (!cat?.videos?.length) return null;
+  const key = `${cat.at || cat.updatedAt || cat.ts || 0}:${cat.videos.length}`;
+  if (memo?.key === key) memo.at = Date.now();
+  else memo = { at: Date.now(), key, profile: buildProfile(cat) };
+  return memo.profile;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type !== "pl:suggest") return;
+  const videos = (Array.isArray(msg.videos) ? msg.videos : []).slice(0, 50).map((v) => ({ title: String(v?.title || "").slice(0, 300), channel: String(v?.channel || "").slice(0, 120) }));
+  if (!videos.length) return void sendResponse({ ok: false });
+  profileNow()
+    .then((p) => sendResponse({ ok: true, items: p ? suggestMany(p, videos) : [] }))
+    .catch(() => sendResponse({ ok: false }));
+  return true;
+});

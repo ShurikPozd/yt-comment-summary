@@ -91,7 +91,7 @@
     remove: SVG('<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5"/><path d="M14 11v5"/>'),
     save: SVG('<path d="M4 4.5h11"/><path d="M4 10.5h11"/><path d="M4 16.5h7"/><path d="M17 13.5v6"/><path d="M14 16.5h6"/>'),
     preview: SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-    tldr: SVG('<g transform="translate(-.75 2.55)"><path d="M4 6.5h9"/><path d="M4 11.5h12"/><path d="M4 16.5h8"/><path d="M18.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></g>'),
+    tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
     archive: SVG('<g transform="translate(-.75 .2)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4"/></g>', 1.8),
     link: SVG('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
     time: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
@@ -214,7 +214,8 @@
 
   function pageTitle() {
     if (OUR_EMBED) return text(document.querySelector(".ytp-title-link")) || document.title.replace(/\s*-\s*YouTube$/, "");
-    return text(document.querySelector("ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata")) || document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
+    // на Shorts страница видео спрятана, но жива — её заголовок от прошлого видео
+    return (!location.pathname.startsWith("/shorts/") && text(document.querySelector("ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata"))) || document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
   }
   function pageChannel() {
     if (OUR_EMBED) return text(document.querySelector(".ytp-title-channel-name"));
@@ -257,6 +258,33 @@
       const inner = path[0] instanceof Element ? path[0] : null;
       const overlay = (own.id === "ytcs-select" && inner?.closest(".hov")) || (own.id === "ytcs-tldr" && inner?.closest(".va"));
       if (!overlay) return null;
+    }
+    // ролик Shorts на своей странице: щёлкнули по самому видео, названию или кнопкам рядом
+    const inShorts = !OUR_EMBED && location.pathname.startsWith("/shorts/") && path.find((el) => el.tagName === "YTD-REEL-VIDEO-RENDERER" || el.id === "shorts-player");
+    if (inShorts && !path.some((el) => el instanceof Element && el.matches?.("ytd-engagement-panel-section-list-renderer, #comments"))) {
+      const id = C.parseLink(location.href)?.id;
+      const a = path.find((el) => el instanceof HTMLAnchorElement && el.href);
+      const other = a && C.parseLink(a.href);
+      if (id && !(other && other.id !== id)) {
+        const v = document.querySelector("#shorts-player video");
+        const ch = channelLink(inShorts.closest("ytd-reel-video-renderer") || document.querySelector("ytd-shorts") || document.body);
+        const channel = text(ch).slice(0, 120);
+        return {
+          kind: "card",
+          current: true, // уже открыт — «Смотреть» и «Открыть в новой вкладке» ни к чему
+          card: null,
+          thumb: v || null,
+          anchor: null,
+          id,
+          short: true,
+          t: 0,
+          title: pageTitle(),
+          channel,
+          channelA: ch,
+          channelUrl: ch?.href || "",
+          len: Number.isFinite(v?.duration) ? Math.round(v.duration) : 0,
+        };
+      }
     }
     const player = OUR_EMBED ? document.getElementById("movie_player") || document.body : path.find((el) => el.id === "movie_player");
     const onWatch = OUR_EMBED || location.pathname === "/watch";
@@ -332,6 +360,7 @@
       short: ctx.short,
       t: ctx.t,
       here: ctx.here,
+      current: ctx.current,
       queue: { index: qIndex(ctx.id) },
       channel: card ? ctx.channel : "",
       has: {
@@ -341,7 +370,7 @@
         archive: Boolean(va?.archiveReady?.()),
         notes: Boolean(globalThis.__ytcsNotes),
         // без входа в аккаунт YouTube «Не интересует» не предлагает (проверено вживую)
-        notInterested: card && !OUR_EMBED && signedIn() && Boolean(moreButton(ctx.card)),
+        notInterested: card && !OUR_EMBED && signedIn() && Boolean(ctx.card && moreButton(ctx.card)),
       },
     });
   }
@@ -507,7 +536,10 @@
       case "note":
         return void globalThis.__ytcsNotes?.open(ctx.t);
       case "tab":
-        return void window.open(C.videoUrl(ctx.id, { short: ctx.short, t: ctx.t }), "_blank", "noopener");
+        // фоном, рядом с этой: остаёмся на странице
+        return void send({ type: "tab:open", url: C.videoUrl(ctx.id, { short: ctx.short, t: ctx.t }) }).then((r) =>
+          r?.ok ? toast("Открыто в новой вкладке") : toast("Не получилось открыть — обновите страницу (F5)", "err")
+        );
       case "queue":
       case "qtop":
       case "qdel":
@@ -515,7 +547,7 @@
       case "save":
         return void globalThis.__ytcsLazy
           ?.load("playlists")
-          .then((ok) => (ok && globalThis.__ytcsPlaylists ? globalThis.__ytcsPlaylists.open({ videoId: ctx.id, title: ctx.title }) : toast("Не получилось открыть окно — обновите страницу (F5)", "err")));
+          .then((ok) => (ok && globalThis.__ytcsPlaylists ? globalThis.__ytcsPlaylists.open({ videoId: ctx.id, title: ctx.title, channel: ctx.channel }) : toast("Не получилось открыть окно — обновите страницу (F5)", "err")));
       case "preview":
         return void va?.openPreview(info);
       case "tldr":

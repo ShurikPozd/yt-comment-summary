@@ -82,7 +82,7 @@
         )
       ) ||
       a?.getAttribute("title") ||
-      a?.getAttribute("aria-label") ||
+      globalThis.__ytcsPage?.cleanTitle(a?.getAttribute("aria-label"), { label: true }) ||
       "";
     const channel =
       text(card.querySelector("ytd-channel-name a, #channel-name a, ytd-channel-name #text")) ||
@@ -286,6 +286,7 @@
     $ = (s) => root.querySelector(s);
     const hov = $(".hov");
     hov.addEventListener("pointerdown", (e) => e.preventDefault()); // фокус остаётся на странице
+    hov.addEventListener("wheel", (e) => globalThis.__ytcsPage?.wheelThrough(e, { el: hovThumb }), { passive: false });
     hov.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();

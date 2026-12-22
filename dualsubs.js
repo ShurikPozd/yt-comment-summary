@@ -24,6 +24,10 @@
   const PRIME_TRIES = 4;
 
   let enabled = false;
+  // Показываем, только пока включены субтитры самого YouTube (кнопка CC / клавиша C).
+  // Исключение — вы только что включили «Двойные субтитры» сами: тогда на этом видео сразу.
+  let forcedVid = "";
+  const ccOn = () => player()?.querySelector(".ytp-subtitles-button")?.getAttribute("aria-pressed") === "true";
   let target = DEFAULT_LANG;
   let tick = 0;
   // st.state: "plan" → "url" (ждём адрес с токеном) → "load" → "ready" | "skip" | "fail"
@@ -297,6 +301,7 @@
     } finally {
       if (s.primed) {
         s.primed = false;
+        s.settleAt = Date.now() + 3000;
         toMain("ytcs-ds:restore");
       }
       if (st === s) mark("ytcs-ds-prime", false);
@@ -319,6 +324,13 @@
     const info = ask();
     bindVideo();
     if (!info?.vid) return;
+    if (forcedVid === "*") forcedVid = info.vid;
+    const ours = Boolean(st?.primed) || Date.now() < (st?.settleAt || 0); // субтитры сейчас включили мы, чтобы узнать адрес
+    if (forcedVid && ccOn() && !ours) forcedVid = ""; // дальше решает кнопка CC
+    if (forcedVid !== info.vid && !ccOn()) {
+      if (st) reset();
+      return;
+    }
     if (!st || st.vid !== info.vid || st.lang !== target) {
       reset();
       st = { vid: info.vid, lang: target, state: "plan", plan: null, url: "", cues: null, primed: false, tries: 0, primedAt: 0 };
@@ -372,8 +384,10 @@
     }
   }
 
-  function setEnabled(on, lang) {
+  function setEnabled(on, lang, byUser) {
     const nextLang = core.langOf(lang);
+    if (on && !enabled && byUser && document.visibilityState === "visible") forcedVid = "*";
+    if (!on) forcedVid = "";
     const changed = on !== enabled || nextLang !== target;
     enabled = on;
     target = nextLang;
@@ -431,7 +445,7 @@
     .then((o) => setEnabled(Boolean(o.settings?.dualSubs), o.settings?.dualSubsLang))
     .catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.settings) setEnabled(Boolean(changes.settings.newValue?.dualSubs), changes.settings.newValue?.dualSubsLang);
+    if (area === "local" && changes.settings) setEnabled(Boolean(changes.settings.newValue?.dualSubs), changes.settings.newValue?.dualSubsLang, true);
   });
 
   globalThis.__ytcsDual = {

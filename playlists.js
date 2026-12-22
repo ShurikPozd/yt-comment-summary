@@ -21,6 +21,7 @@
   const SVG = (paths) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const ICON = {
+    tg: SVG('<g transform="translate(-.75 -.4)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4"/></g>'),
     close: SVG('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'),
     search: SVG('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
     plus: SVG('<path d="M12 5v14"/><path d="M5 12h14"/>'),
@@ -88,6 +89,18 @@
       .replace(/ё/g, "е")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
+  // слова запроса — как набрано или в другой раскладке («ащщв» → «food»), что нашлось
+  const swap = (s) => globalThis.__ytcsPage?.swapLayout?.(s) || "";
+  function wordsFor(query, items) {
+    const as = (t) => {
+      const w = norm(t).split(" ").filter(Boolean);
+      return { words: w, found: w.length ? items.filter((p) => w.every((x) => norm(p.title).includes(x))) : [] };
+    };
+    const a = as(query);
+    if (a.found.length || !a.words.length) return a;
+    const b = as(swap(query));
+    return b.found.length ? { ...b, swapped: true } : a;
+  }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   // подсветка найденных слов в названии
   function mark(title, words) {
@@ -169,6 +182,7 @@
     .thumb { position: relative; flex: none; width: 72px; height: 40px; border-radius: 8px; overflow: hidden;
       background: rgba(255, 255, 255, .08) center / cover no-repeat; display: grid; place-items: center; color: #8e8e95; }
     .thumb svg { width: 20px; height: 20px; }
+    .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .txt { flex: 1; min-width: 0; }
     .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14.5px; color: #f1f1f1; }
     .t mark { background: rgba(255, 59, 92, .32); color: #fff; border-radius: 3px; padding: 0 1px; }
@@ -177,7 +191,7 @@
     .m svg { width: 13px; height: 13px; flex: none; }
     .box { flex: none; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35);
       display: grid; place-items: center; color: transparent; transition: background-color .14s ease, box-shadow .14s ease; }
-    .box svg { width: 16px; height: 16px; stroke-width: 2.6; }
+    .box svg { display: block; width: 16px; height: 16px; stroke-width: 2.6; }
     .box .ck2 { display: none; }
     .row[aria-checked="true"] .box { background: #ff3b5c; box-shadow: none; color: #fff; }
     /* часть выбранных видео уже в плейлисте */
@@ -194,6 +208,8 @@
     .foot { display: flex; align-items: center; gap: 10px; }
     .info { flex: 1; min-width: 0; color: #a6a6ad; font-size: 13px; }
     .info.err { color: #ff8095; }
+    .tg { height: 42px; padding: 1px 16px 0 13px; font-size: 15px; }
+    .tg[hidden] { display: none; }
     .go { height: 42px; padding: 1px 20px 0; background: #ff3b5c; color: #fff; font-size: 15px; }
     .go:hover { background: #ff2149; }
 
@@ -234,13 +250,13 @@
   const ARIA = { all: "true", some: "mixed", none: "false" };
   const stateOf = (p) => (p.contains ? "all" : "none");
 
-  function rowHtml(p, words) {
+  function rowHtml(p, words, why = "") {
     const lib = ui.lib.get(p.id);
-    const thumb = lib?.thumb ? `style="background-image:url('${esc(lib.thumb)}')"` : "";
-    const meta = [PRIVACY[p.privacy] || "", lib?.updated || ""].filter(Boolean).join(" · ");
+    const src = lib?.thumb && !ui.badThumb.has(lib.thumb) ? lib.thumb : "";
+    const meta = [why || PRIVACY[p.privacy] || "", why ? "" : lib?.updated || ""].filter(Boolean).join(" · ");
     const title = p.has === "some" && p.want === "some" ? ` title="Здесь уже часть выбранных видео"` : "";
     return `<button class="row${p.want !== p.has ? " changed" : ""}" role="checkbox" aria-checked="${ARIA[p.want]}" data-id="${esc(p.id)}"${title}>
-      <span class="thumb" ${thumb}>${thumb ? "" : ICON.list}</span>
+      <span class="thumb">${ICON.list}${src ? `<img alt="" src="${esc(src)}">` : ""}</span>
       <span class="txt"><div class="t">${mark(p.title, words)}</div><div class="m">${privIcon(p.privacy)}${esc(meta)}</div></span>
       <span class="box"><span class="ck1">${ICON.check}</span><span class="ck2">${ICON.dash}</span></span>
     </button>`;
@@ -259,29 +275,29 @@
       return;
     }
     const q = norm(ui.query);
-    const words = q ? q.split(" ") : [];
-    const match = (p) => {
-      const t = norm(p.title);
-      return words.every((w) => t.includes(w));
-    };
     let html = "";
     if (q) {
-      const found = ui.items.filter(match);
+      const { words, found, swapped } = wordsFor(ui.query, ui.items);
       // точного совпадения нет — предлагаем создать плейлист с этим названием
-      if (!ui.items.some((p) => norm(p.title) === q)) {
-        html += `<button class="row create" data-create="1"><span class="thumb">${ICON.plus}</span>
+      const create = ui.items.some((p) => norm(p.title) === q)
+        ? ""
+        : `<button class="row create" data-create="1"><span class="thumb">${ICON.plus}</span>
           <span class="txt"><div class="t">Создать «${esc(ui.query.trim())}»</div><div class="m">${ICON.lock}Новый приватный плейлист — видео сразу в нём</div></span></button>`;
-      }
-      html += found.map((p) => rowHtml(p, words)).join("");
+      const rows = found.map((p) => rowHtml(p, words)).join("");
+      html += swapped ? rows + create : create + rows; // нашлось в другой раскладке — сначала оно
       if (!found.length) html += `<div class="empty">Плейлистов с «${esc(ui.query.trim())}» нет</div>`;
     } else {
-      const recentIds = ui.recent.filter((id) => ui.items.some((p) => p.id === id)).slice(0, 5);
+      const fit = ui.fit.map((f) => ({ f, p: ui.items.find((p) => p.id === f.id) })).filter((x) => x.p);
+      const fitIds = fit.map((x) => x.p.id);
+      if (fit.length) html += `<div class="sec">Подходит</div>${fit.map((x) => rowHtml(x.p, [], x.f.why)).join("")}`;
+      const recentIds = ui.recent.filter((id) => !fitIds.includes(id) && ui.items.some((p) => p.id === id)).slice(0, 5);
       const recent = recentIds.map((id) => ui.items.find((p) => p.id === id));
       if (recent.length) {
-        html += `<div class="sec">Недавние</div>${recent.map((p) => rowHtml(p, [])).join("")}<div class="sec">Все плейлисты · ${ui.items.length}</div>`;
+        html += `<div class="sec">Недавние</div>${recent.map((p) => rowHtml(p, [])).join("")}`;
       }
+      if (recent.length || fit.length) html += `<div class="sec">Все плейлисты · ${ui.items.length}</div>`;
       html += ui.items
-        .filter((p) => !recentIds.includes(p.id))
+        .filter((p) => !recentIds.includes(p.id) && !fitIds.includes(p.id))
         .map((p) => rowHtml(p, []))
         .join("");
     }
@@ -350,7 +366,13 @@
       remember(mine, [id]);
       ui.query = "";
       ui.$("input").value = "";
-      toast(n > 1 ? `Создан плейлист «${title}», в нём ${n} видео` : `Создан плейлист «${title}», видео в нём`);
+      const text = n > 1 ? `Создан плейлист «${title}», в нём ${n} видео` : `Создан плейлист «${title}», видео в нём`;
+      // больше ничего не отмечено — дело сделано, окно закрываем; есть отметки — ждём «Сохранить»
+      if (!changes().length) {
+        close();
+        return pageToast(text);
+      }
+      toast(text);
     } catch (e) {
       if (ui === mine) setInfo(ERRORS[e.code] || ERRORS.fail, true);
     } finally {
@@ -470,10 +492,13 @@
       pageToast(fail || okText);
       return;
     }
-    render();
-    if (fail) return setInfo(fail, true);
-    toast(okText);
-    setTimeout(() => ui === mine && close(), 900);
+    if (fail) {
+      render();
+      return setInfo(fail, true);
+    }
+    // сохранили — окно сразу уходит, итог — сообщением на странице
+    close();
+    pageToast(okText);
   }
 
   // ---------- клавиши ----------
@@ -518,7 +543,7 @@
         const q = norm(ui.query);
         if (!q) return apply();
         const exact = ui.items.find((p) => norm(p.title) === q);
-        const r = rows().filter((x) => !x.dataset.create);
+        const r = rows().filter((x) => !x.dataset.create); // и найденное в другой раскладке
         if (exact) toggle(exact.id);
         else if (r.length === 1) toggle(r[0].dataset.id);
         else if (!r.length) createFromQuery();
@@ -577,6 +602,7 @@
           <div class="list" role="group" aria-label="Плейлисты"></div>
           <div class="foot">
             <div class="info" aria-live="polite"></div>
+            <button class="tg" hidden title="Сохранить видео в бот-архив Telegram">${ICON.tg}В Telegram</button>
             <button class="go" disabled>Сохранить</button>
           </div>
         </div>
@@ -594,6 +620,8 @@
       items: [],
       lib: new Map(),
       recent: [],
+      fit: [], // «Подходит»: { id, why }
+      badThumb: new Set(),
       query: "",
       loading: true,
       error: null,
@@ -602,6 +630,10 @@
     };
     const mine = ui;
     const own = !multi && videoId === videoIdFromPage();
+    // для «В Telegram»: те же поля, что у кнопки на обложке
+    mine.about = multi
+      ? videoIds.map((id) => ({ videoId: id, ...(({ title, channel, len }) => ({ title, channel, len }))(videos.find((v) => v.id === id) || {}) }))
+      : [{ videoId, title: opts.title || (own ? pageTitle() : ""), channel: opts.channel || (own ? pageChannel() : ""), len: opts.len || 0 }];
     const sub = root.querySelector(".sub");
     if (multi) {
       const names = videos.map((v) => v.title).filter(Boolean);
@@ -616,13 +648,29 @@
       fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (ui === mine && d?.title) root.querySelector(".sub").textContent = d.title;
+          if (ui !== mine || !d?.title) return;
+          root.querySelector(".sub").textContent = d.title;
+          Object.assign(mine.about[0], { title: d.title, channel: mine.about[0].channel || d.author_name || "" });
         })
         .catch(() => {});
     }
     root.querySelector(".bg").addEventListener("click", close);
     root.querySelector(".x").addEventListener("click", close);
     root.querySelector(".go").addEventListener("click", apply);
+    const tg = root.querySelector(".tg");
+    tg.hidden = !globalThis.__ytcsVideoActions?.archiveReady?.();
+    tg.addEventListener("click", () => void sendToBot(mine));
+    // обложка не загрузилась (удалили первое видео, устарела ссылка) — остаётся значок, свежую спросим у YouTube
+    root.querySelector(".list").addEventListener(
+      "error",
+      (e) => {
+        if (e.target.tagName !== "IMG") return;
+        mine.badThumb.add(e.target.getAttribute("src"));
+        e.target.remove();
+        void refreshCovers(mine);
+      },
+      true
+    );
     const input = root.querySelector("input");
     input.addEventListener("input", () => {
       ui.query = input.value;
@@ -648,6 +696,10 @@
       ui.error = ERRORS.noreply;
       return render(), true;
     }
+    // «Подходит» — по каталогу «Моей библиотеки» (suggest-bg.js), параллельно со списком
+    const fitWait = ask({ type: "pl:suggest", videos: mine.about }).then((r) => {
+      if (ui === mine && mine.loading && Array.isArray(r?.items)) mine.fit = r.items; // список уже на экране — поздно, строки прыгнули бы
+    });
     // недавние и обложки — из хранилища сразу, список — с YouTube
     const [recent, lib] = await Promise.all([load(RECENT_KEY), load(LIB_KEY)]);
     if (ui !== mine) return true;
@@ -680,6 +732,8 @@
           return { ...p, has: c === 0 ? "none" : c === videoIds.length ? "all" : "some" };
         });
       }
+      // подсказка почти всегда уже готова; не успела — показываем без неё, чтобы строки потом не прыгали
+      await Promise.race([fitWait, new Promise((r) => setTimeout(r, 400))]);
       if (ui !== mine) return true;
       ui.items = items.map((p) => ({ ...p, want: p.has }));
       if (!multi) markSaved(videoIds, ui.items.some((p) => p.has === "all"));
@@ -694,20 +748,52 @@
       return true;
     }
     // обложки устарели — обновляем тихо в фоне
-    if (!lib?.ts || Date.now() - lib.ts > LIB_TTL) {
-      call("library", {}, 30000)
-        .then((items) => {
-          if (!items?.length) return; // пусто — не запоминаем на 6 часов
-          save(LIB_KEY, { ts: Date.now(), items });
-          if (ui !== mine) return;
-          for (const it of items) ui.lib.set(it.id, it);
-          const scroll = ui.$(".list").scrollTop;
-          render();
-          ui.$(".list").scrollTop = scroll;
-        })
-        .catch(() => {});
-    }
+    if (!lib?.ts || Date.now() - lib.ts > LIB_TTL) void refreshCovers(mine);
     return true;
+  }
+
+  // свежие обложки и «обновлено…» со страницы «Плейлисты» — раз за окно
+  function refreshCovers(mine) {
+    if (mine.coversAsked || !alive()) return;
+    mine.coversAsked = true;
+    return call("library", {}, 30000)
+      .then((items) => {
+        if (!items?.length) return; // пусто — не запоминаем на 6 часов
+        save(LIB_KEY, { ts: Date.now(), items });
+        if (ui !== mine) return;
+        for (const it of items) ui.lib.set(it.id, it);
+        const scroll = ui.$(".list").scrollTop;
+        render();
+        ui.$(".list").scrollTop = scroll;
+      })
+      .catch(() => {});
+  }
+
+  const pageChannel = () => (document.querySelector("ytd-watch-metadata #channel-name a, #owner #channel-name a, ytd-shorts yt-reel-channel-bar-view-model a, ytd-shorts .ytReelChannelBarViewModelChannelName a")?.textContent || "").trim();
+  function ask(msg) {
+    try {
+      return chrome.runtime.sendMessage(msg).catch(() => null);
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
+  // «В Telegram» — видео в бот-архив, как кнопка на обложке; плейлисты не трогает
+  async function sendToBot(mine) {
+    const va = globalThis.__ytcsVideoActions;
+    if (!va?.archive || mine.sending) return;
+    mine.sending = true;
+    const b = mine.$(".tg");
+    b.disabled = true;
+    let n = 0;
+    for (const v of mine.about) {
+      const r = await va.archive(v);
+      if (r?.ok) n++;
+    }
+    mine.sending = false;
+    if (ui !== mine) return;
+    b.disabled = n === mine.about.length;
+    if (n) b.lastChild.textContent = n === mine.about.length ? "В архиве" : `В архиве ${n} из ${mine.about.length}`;
   }
 
   window.addEventListener("yt-navigate-start", close);
@@ -729,10 +815,15 @@
     .ytcs-sbtn button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .ytcs-sbtn svg { width: 24px; height: 24px; }
     .ytcs-sbtn span { margin-top: 4px; font: 400 12px/18px Roboto, Arial, sans-serif; color: #0f0f0f; }
-    html[dark] .ytcs-sbtn span { color: #f1f1f1; }`;
-  const SAVE_ICON = SVG('<path d="M6 4h12v16l-6-4-6 4z"/><path d="M12 8v5"/><path d="M9.5 10.5h5"/>');
-  // уже сохранён хоть в один плейлист — закладка закрашена
-  const SAVED_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6 4h12v16l-6-4-6 4z"/></svg>`;
+    html[dark] .ytcs-sbtn span { color: #f1f1f1; }
+    /* подписи колонки («Поделиться») стояли впритык к видео — отодвигаем её на 12 px;
+       затемнение под названием у YouTube на те же 12 px уже ролика — справа оставалась светлая полоса */
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
+  // список, а не закладка: закладка рядом — родная кнопка YouTube «Сохранить»
+  const SAVE_ICON = SVG('<path d="M4 5.5h12"/><path d="M4 11h12"/><path d="M4 16.5h6"/><path d="M17 13.75v6"/><path d="M14 16.75h6"/>');
+  // уже сохранён хоть в один плейлист — галочка вместо плюса
+  const SAVED_ICON = SVG('<path d="M4 5.5h12"/><path d="M4 11h12"/><path d="M4 16.5h5"/><path d="M12.5 16.75l2.75 2.75L20.5 14"/>');
 
   // Колонка кнопок ролика, который сейчас на экране. Раньше YouTube помечал
   // его [is-active]; в новой раскладке колонка одна на все ролики, без пометки —
@@ -772,7 +863,6 @@
     b.innerHTML = saved ? SAVED_ICON : SAVE_ICON;
     b.setAttribute("aria-label", saved ? "Сохранено в плейлистах — изменить" : "Сохранить в плейлисты");
     b.title = saved ? "Уже в ваших плейлистах — изменить (Alt+Shift+S)" : "Сохранить в плейлисты (Alt+Shift+S)";
-    box.querySelector("span").textContent = saved ? "Сохранено" : "Сохранить";
     box.classList.toggle("saved", saved);
   }
 
@@ -806,7 +896,7 @@
       }
       box = document.createElement("div");
       box.className = "ytcs-sbtn";
-      box.innerHTML = `<button aria-label="Сохранить в плейлисты" title="Сохранить в плейлисты (Alt+Shift+S)">${SAVE_ICON}</button><span>Сохранить</span>`;
+      box.innerHTML = `<button aria-label="Сохранить в плейлисты" title="Сохранить в плейлисты (Alt+Shift+S)">${SAVE_ICON}</button><span>Плейлисты</span>`;
       box.querySelector("button").addEventListener("click", (e) => {
         e.stopPropagation();
         void open();

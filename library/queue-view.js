@@ -16,6 +16,9 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-qt=open]")) void import("./queue-tidy.js").then((m) => m.openQTidy());
 });
 
+// клавиша «в новой вкладке» у браузера: на Mac — ⌘
+const NEWTAB_KEY = /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
+
 // ---------- очередь «посмотреть потом» ----------
 export const qmsg = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 
@@ -226,7 +229,7 @@ export function renderQueueSide() {
       <summary class="q-h">Как работает очередь</summary>
       ${sw("removeWatched", "Убирать досмотренное", "Досмотрели до конца — видео само уходит из очереди")}
       ${sw("autoNext", "Следующее — само", "После конца видео сразу открывать следующее. Выключено — показать подборку")}
-      ${sw("intercept", "Средний клик — в очередь", "Средний клик или Ctrl+клик по видео на YouTube кладёт его в очередь, а не в новую вкладку")}
+      ${sw("intercept", `${NEWTAB_KEY}+клик — в очередь`, `${NEWTAB_KEY}+клик или щелчок колёсиком по видео на YouTube кладёт его в очередь, а не в новую вкладку`)}
       <label class="switch"><span>Смотреть прямо здесь<small>Видео из библиотеки и очереди открываются в своём лёгком плеере, а не на странице YouTube</small></span><input type="checkbox" data-local="libWatchHere" ${state.watchHere ? "checked" : ""} /></label>
       <div class="q-offer">
         <span>В конце видео предлагать<small>Подборка из очереди поверх плеера. «Похожие» — тот же канал или похожие названия</small></span>
@@ -288,14 +291,19 @@ export async function refreshTabsCount() {
   const n = state.tabsOpen;
   $("#tabs-text").textContent = n == null ? "" : n ? `Открыто ${videosWord(n)} во вкладках` : "Вкладок с видео нет";
   $("#collect").disabled = !n;
+  const side = $("#collect-side");
+  side.disabled = !n;
+  side.querySelector(".label").textContent = n ? `Собрать открытые вкладки · ${nf.format(n)}` : "Открытых вкладок с видео нет";
 }
 
 export async function collect() {
-  const btn = $("#collect");
-  btn.disabled = true;
-  btn.classList.add("spin");
+  const btns = [$("#collect"), $("#collect-side")];
+  for (const btn of btns) {
+    btn.disabled = true;
+    btn.classList.add("spin");
+  }
   const r = await qmsg({ type: "queue:collect" });
-  btn.classList.remove("spin");
+  for (const btn of btns) btn.classList.remove("spin");
   if (r?.ok) state.justCollected = r.collected;
   await loadQueue();
   await refreshTabsCount();
