@@ -15,7 +15,7 @@ const chKey = (t) => norm(t || "").trim();
 /** Сводка каталога: сколько видео каждого канала и слова — по плейлистам. */
 export function buildProfile(cat) {
   const lists = new Map();
-  for (const p of cat?.playlists || []) if (!SKIP.has(p.id)) lists.set(p.id, { id: p.id, name: bag(p.title), n: 0, ch: new Map(), words: new Map() });
+  for (const p of cat?.playlists || []) if (!SKIP.has(p.id)) lists.set(p.id, { id: p.id, title: p.title || "", name: bag(p.title), n: 0, ch: new Map(), words: new Map() });
   for (const v of cat?.videos || []) {
     const into = [...new Set((v.in || []).map((x) => x[0]))].map((id) => lists.get(id)).filter(Boolean);
     if (!into.length) continue;
@@ -64,9 +64,10 @@ export function suggest(profile, video, { limit = 3, min = 2.2 } = {}) {
     }
     if (score < min || (!same && !named && hits < 2)) continue;
     const why = same > 1 ? `${same} видео этого канала` : named ? "похоже по названию" : same ? "есть видео этого канала" : "похожие видео";
-    out.push({ id: l.id, score, why });
+    out.push({ id: l.id, score, why, sure: Boolean(same || named) });
   }
-  out.sort((a, b) => b.score - a.score);
+  // канал или название — надёжнее, чем общие слова: большой плейлист «обо всём» их не обгоняет
+  out.sort((a, b) => b.sure - a.sure || b.score - a.score);
   // второй и третий — только если не намного слабее первого
   return out.filter((x) => x.score >= out[0].score * 0.45).slice(0, limit);
 }

@@ -390,7 +390,7 @@ let saved = false;
 async function savePlaylists(ids) {
   bridge();
   if (!globalThis.__ytcsPlaylists && !(await loadScript("../playlists.js"))) return toast("Не получилось открыть окно — обновите страницу библиотеки");
-  const videos = ids.map(info).map((v) => ({ id: v.id, title: v.title }));
+  const videos = ids.map(info).map((v) => ({ id: v.id, title: v.title, channel: v.channel, len: v.len })); // канал — для «Подходит»
   saved = false;
   const ok = await globalThis.__ytcsPlaylists?.open({
     videos,

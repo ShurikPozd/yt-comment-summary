@@ -118,7 +118,7 @@ yt-reel-player-overlay-view-model { position: absolute; left: 0; width: 1176px; 
 .old { left: 402px !important; width: 440px !important; }
 reel-action-bar-view-model { display: flex; flex-direction: column; height: 400px; }</style></head><body><ytd-shorts><i></i>
 <yt-reel-player-overlay-view-model class="ytReelPlayerOverlayViewModelHostExtractOverlay ytReelPlayerOverlayViewModelHostExtractActionBar">
-<div class="ytReelPlayerOverlayViewModelMetadataContainer"></div><div class="ytReelPlayerOverlayViewModelActionsContainer"><reel-action-bar-view-model></reel-action-bar-view-model></div>
+<div class="ytReelPlayerOverlayViewModelMetadataContainer"></div><div class="ytReelPlayerOverlayViewModelActionsContainer"><reel-action-bar-view-model><toggle-button-view-model><button aria-pressed="false" style="width:48px;height:48px" onclick="this.ariaPressed='true'">S</button></toggle-button-view-model></reel-action-bar-view-model></div>
 </yt-reel-player-overlay-view-model></ytd-shorts></body></html>`;
 
 /**

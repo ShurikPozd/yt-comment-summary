@@ -24,6 +24,30 @@
   // Shorts: на паузе ждёт только тот, с которого открылась страница (новая вкладка,
   // ссылка, F5) — до вашего действия; дальше они листаются и играют как обычно.
   let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
+  // Обновили страницу (F5), а видео стояло на паузе — пусть и дальше стоит, пока не нажмёте сами;
+  // от настройки «Не запускать видео само» не зависит. Помним в самой вкладке; early.js читает то же.
+  const PAUSED_KEY = "ytcs:paused";
+  let heldReload = null;
+  let reloadHeld = false; // плеер уже просился играть и получил отказ — дальше любое ваше нажатие снимает ожидание
+  const freeReload = () => {
+    heldReload = null;
+    document.dispatchEvent(new CustomEvent("ytcs-reload-free")); // и early.js больше не ждёт
+  };
+  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, (e) => e.isTrusted && heldReload && reloadHeld && freeReload(), true);
+  try {
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload" && location.pathname === "/watch") heldReload = sessionStorage.getItem(PAUSED_KEY) || null;
+  } catch (e) {
+    /* хранилище закрыто — как обычно */
+  }
+  window.addEventListener("pagehide", () => {
+    try {
+      const v = location.pathname === "/watch" ? mainVideo() : null;
+      if (v?.paused && !v.ended) sessionStorage.setItem(PAUSED_KEY, videoId() || "");
+      else sessionStorage.removeItem(PAUSED_KEY);
+    } catch (e) {
+      /* не запомнили — запустится как обычно */
+    }
+  });
   const recentGesture = () => Date.now() - gestureAt < 1500;
   const mainVideo = () =>
     [...document.querySelectorAll("video.html5-main-video, #movie_player video")].find((v) => v.getClientRects().length) || null;
@@ -43,10 +67,11 @@
   document.addEventListener("ytcs-prefs", (e) => {
     try {
       const was = on;
-      on = Boolean(JSON.parse(e.detail).noAutoplay);
+      const p = JSON.parse(e.detail);
+      on = Boolean(p.noAutoplay);
       // включили посреди просмотра — уже играющее видео не трогаем: его
       // запустили вы, и play() после рекламы или смены качества не отклоняем
-      const v = on && !was ? mainVideo() : null;
+      const v = on && !was && !p.first ? mainVideo() : null;
       if (v && !v.paused) allowedId = videoId();
     } catch (err) {
       /* не наше событие */
@@ -196,6 +221,13 @@
     if (on && heldShort && isMainVideo(this)) {
       if (targetUrl().pathname !== heldShort) heldShort = null;
       else return Promise.reject(new DOMException("Автозапуск отключён расширением", "NotAllowedError"));
+    }
+    if (heldReload && isMainVideo(this) && targetUrl().pathname === "/watch") {
+      if (recentGesture() || targetUrl().searchParams.get("v") !== heldReload) freeReload();
+      else {
+        reloadHeld = true;
+        return Promise.reject(new DOMException("Видео стояло на паузе до обновления страницы", "NotAllowedError"));
+      }
     }
     if (on && targetUrl().pathname === "/watch" && isMainVideo(this)) {
       if (recentGesture()) {

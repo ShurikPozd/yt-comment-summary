@@ -90,6 +90,14 @@
   let allowedId = null;
   // шортс, с которого открылась страница, ждёт вашего действия (см. early-main.js)
   let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
+  // F5 на паузе — видео и после обновления ждёт вас (запоминает early-main.js); здесь — запасная пауза
+  let heldReload = null;
+  try {
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload" && location.pathname === "/watch") heldReload = sessionStorage.getItem("ytcs:paused") || null;
+  } catch (e) {
+    /* хранилище закрыто — как обычно */
+  }
+  document.addEventListener("ytcs-reload-free", () => (heldReload = null));
   let navigating = false;
   const recentGesture = () => Date.now() - gestureAt < 1500;
 
@@ -170,7 +178,8 @@
         if (location.pathname !== heldShort || recentGesture()) heldShort = null;
         else return v.pause();
       }
-      if (!prefs.noAutoplay || !isWatch()) return;
+      if (heldReload && (recentGesture() || targetVideo() !== heldReload)) heldReload = null;
+      if (!(prefs.noAutoplay || heldReload) || !isWatch()) return;
       if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player")) return;
       if (recentGesture()) {
         allowedId = location.pathname === "/watch" ? videoId() : allowedId; // это вы нажали play
@@ -239,11 +248,12 @@
   }
 
   // ---------- Настройки ----------
-  function readPrefs(settings) {
+  function readPrefs(settings, first = false) {
     const was = prefs.noAutoplay;
     prefs.noAutoplay = Boolean(settings?.noAutoplay);
     // включили посреди просмотра — играющее видео запустили вы, его не трогаем
-    if (prefs.noAutoplay && !was) {
+    // (первое чтение при загрузке — не «включили»: видео могло успеть стартовать само)
+    if (prefs.noAutoplay && !was && !first) {
       const v = mainVideo();
       if (v && !v.paused) allowedId = videoId();
     }
@@ -254,13 +264,13 @@
       /* без кеша просто чуть позже */
     }
     // early-main.js (мир страницы) отклоняет play() — сообщаем ему настройки
-    document.dispatchEvent(new CustomEvent("ytcs-prefs", { detail: JSON.stringify(prefs) }));
+    document.dispatchEvent(new CustomEvent("ytcs-prefs", { detail: JSON.stringify({ ...prefs, first }) }));
     applyHideProgress();
   }
   chrome.storage.local
     .get("settings")
     .then((o) => {
-      readPrefs(o.settings);
+      readPrefs(o.settings, true);
       checkPlaying();
     })
     .catch(() => {});

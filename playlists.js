@@ -30,7 +30,7 @@
     lock: SVG('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     link: SVG('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
     globe: SVG('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>'),
-    list: SVG('<path d="M4 6h11"/><path d="M4 12h11"/><path d="M4 18h7"/><path d="M17 15v6"/><path d="M14 18h6"/>'),
+    list: SVG('<path d="M4 4.5h11"/><path d="M4 10.5h11"/><path d="M4 16.5h7"/><path d="M17 13.5v6"/><path d="M14 16.5h6"/>'),
   };
   const privIcon = (p) => (p === "PUBLIC" ? ICON.globe : p === "UNLISTED" ? ICON.link : ICON.lock);
 
@@ -644,17 +644,18 @@
       sub.title = names.join("\n");
       root.querySelector("h2").textContent = `Сохранить ${videoIds.length} видео в плейлисты`;
     } else sub.textContent = opts.title || (own ? pageTitle() : "Ролик из ленты");
-    // ролик не этой страницы (правый клик по превью) — название берём у YouTube
-    if (!multi && !own && !opts.title) {
-      fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (ui !== mine || !d?.title) return;
-          root.querySelector(".sub").textContent = d.title;
-          Object.assign(mine.about[0], { title: d.title, channel: mine.about[0].channel || d.author_name || "" });
-        })
-        .catch(() => {});
-    }
+    // ролик не этой страницы (правый клик по превью) — название и канал берём у YouTube: они нужны и для «Подходит»
+    const known = mine.about[0];
+    const named =
+      multi || own || (known.title && known.channel)
+        ? Promise.resolve()
+        : Promise.resolve(globalThis.__ytcsPage?.about?.(videoId))
+            .then((d) => {
+              if (ui !== mine || !d?.title) return;
+              if (!opts.title) root.querySelector(".sub").textContent = d.title;
+              Object.assign(known, { title: known.title || d.title, channel: known.channel || d.channel });
+            })
+            .catch(() => {});
     root.querySelector(".bg").addEventListener("click", close);
     root.querySelector(".x").addEventListener("click", close);
     root.querySelector(".go").addEventListener("click", apply);
@@ -698,7 +699,7 @@
       return render(), true;
     }
     // «Подходит» — по каталогу «Моей библиотеки» (suggest-bg.js), параллельно со списком
-    const fitWait = ask({ type: "pl:suggest", videos: mine.about }).then((r) => {
+    const fitWait = named.then(() => ask({ type: "pl:suggest", videos: mine.about })).then((r) => {
       if (ui === mine && mine.loading && Array.isArray(r?.items)) mine.fit = r.items; // список уже на экране — поздно, строки прыгнули бы
     });
     // недавние и обложки — из хранилища сразу, список — с YouTube
@@ -800,9 +801,13 @@
   window.addEventListener("yt-navigate-start", close);
 
   // ---------- кнопка «Сохранить» на Shorts ----------
-  // Встаёт в правую колонку кнопок ролика (перед кнопкой звука) и выглядит
-  // как соседние: круг 48 px и подпись под ним, в светлой и тёмной теме.
+  // Встаёт в правую колонку кнопок ролика на место родной «Сохранить» и выглядит как соседние: круг
+  // 48 px и подпись под ним. Родная с первого нажатия молча кладёт ролик в «Saved Shorts», а список
+  // плейлистов открывает только со второго — поэтому, пока ролик не сохранён, вместо неё наша. Уже
+  // сохранён ею — видна родная «Сохранено»: она открывает список и ничего сама не добавляет.
   const SHORTS_CSS = `
+    reel-action-bar-view-model:has(> .ytcs-sbtn) > toggle-button-view-model:has(button[aria-pressed="false"]) { display: none !important; }
+    reel-action-bar-view-model:has(> toggle-button-view-model button[aria-pressed="true"]) > .ytcs-sbtn { display: none; }
     .ytcs-sbtn { display: flex; flex-direction: column; align-items: center; padding-bottom: 8px;
       margin: 0 !important; /* у YouTube свой отступ для div в этой колонке */ }
     .ytcs-sbtn button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; cursor: pointer;
@@ -824,10 +829,9 @@
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(10px); /* больше — слой YouTube срежет край «Поделиться» */ }
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractOverlay > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar:not(.ytReelPlayerOverlayViewModelHostExtractOverlay) > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
-  // список, а не закладка: закладка рядом — родная кнопка YouTube «Сохранить»
-  const SAVE_ICON = SVG('<path d="M4 5.5h12"/><path d="M4 11h12"/><path d="M4 16.5h6"/><path d="M17 13.75v6"/><path d="M14 16.75h6"/>');
-  // уже сохранён хоть в один плейлист — галочка вместо плюса
-  const SAVED_ICON = SVG('<path d="M4 5.5h12"/><path d="M4 11h12"/><path d="M4 16.5h5"/><path d="M12.5 16.75l2.75 2.75L20.5 14"/>');
+  // закладка, как у родной кнопки, на месте которой стоим; уже есть хоть в одном плейлисте — закрашена
+  const SAVE_ICON = SVG('<path d="M5 3h14v18l-7-4.7L5 21z"/>');
+  const SAVED_ICON = SVG('<path fill="currentColor" d="M5 3h14v18l-7-4.7L5 21z"/>');
 
   // Колонка кнопок ролика, который сейчас на экране. Раньше YouTube помечал
   // его [is-active]; в новой раскладке колонка одна на все ролики, без пометки —
@@ -867,6 +871,7 @@
     b.innerHTML = saved ? SAVED_ICON : SAVE_ICON;
     b.setAttribute("aria-label", saved ? "Сохранено в плейлистах — изменить" : "Сохранить в плейлисты");
     b.title = saved ? "Уже в ваших плейлистах — изменить (Alt+Shift+S)" : "Сохранить в плейлисты (Alt+Shift+S)";
+    box.querySelector("span").textContent = saved ? "Сохранено" : "Сохранить";
     box.classList.toggle("saved", saved);
   }
 
@@ -900,12 +905,12 @@
       }
       box = document.createElement("div");
       box.className = "ytcs-sbtn";
-      box.innerHTML = `<button aria-label="Сохранить в плейлисты" title="Сохранить в плейлисты (Alt+Shift+S)">${SAVE_ICON}</button><span>Плейлисты</span>`;
+      box.innerHTML = `<button aria-label="Сохранить в плейлисты" title="Сохранить в плейлисты (Alt+Shift+S)">${SAVE_ICON}</button><span>Сохранить</span>`;
       box.querySelector("button").addEventListener("click", (e) => {
         e.stopPropagation();
         void open();
       });
-      const pivot = bar.querySelector("pivot-button-view-model");
+      const pivot = bar.querySelector(":scope > toggle-button-view-model") || bar.querySelector("pivot-button-view-model");
       if (pivot?.parentNode) pivot.parentNode.insertBefore(box, pivot);
       else bar.appendChild(box);
     }

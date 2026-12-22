@@ -2858,9 +2858,15 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
     ],
   });
   const ids = (v, o) => SG.suggest(prof, v, o).map((x) => x.id);
+  ok(prof.lists.find((l) => l.id === "A").title === "Готовка", "подходит: название плейлиста — для окна Shorts, где номеров нет");
   ok(ids({ title: "Новый рецепт", channel: "Шеф" })[0] === "A", "подходит: тот же канал");
   ok(/3 видео этого канала/.test(SG.suggest(prof, { title: "x", channel: "Шеф" })[0]?.why), "подходит: почему");
   ok(ids({ title: "Майнкрафт: выживание", channel: "Новый" })[0] === "C", "подходит: название плейлиста");
+  const heap = SG.buildProfile({
+    playlists: [{ id: "L", title: "Lego" }, { id: "S", title: "Смешное" }, { id: "X", title: "Прочее" }, { id: "Y", title: "Музыка" }, { id: "Z", title: "Учёба" }],
+    videos: [vid("Замок", "a", "L"), vid("Поезд", "b", "L"), ...[1, 2, 3, 4, 5, 6].map((n) => vid("Робот прайм сборка " + n, "k" + n, "S")), vid("Разное", "z", "X")],
+  });
+  ok(SG.suggest(heap, { title: "Lego робот прайм сборка", channel: "Новый" }).map((x) => x.id).join() === "L,S", "подходит: совпало название плейлиста — выше общих слов");
   ok(ids({ title: "Обзор телефона", channel: "Гаджеты" }).length === 0, "подходит: ничего похожего — пусто");
   ok(!ids({ title: "Борщ", channel: "Шеф" }, { limit: 9 }).includes("LL"), "подходит: «Понравившиеся» не предлагаем");
   ok(SG.suggestMany(prof, [{ title: "a", channel: "Шеф" }, { title: "b", channel: "Шеф" }, { title: "c", channel: "Blocks" }]).map((x) => x.id).join() === "A", "подходит: большинству выбранных");

@@ -186,5 +186,17 @@
     };
   }
 
-  globalThis.__ytcsPage = { openNow, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  /** Название и канал видео по номеру: открытое на странице — с неё, другое — у YouTube (oembed). */
+  async function about(id) {
+    const here = new URLSearchParams(location.search).get("v") || location.pathname.match(/^\/shorts\/([\w-]{11})/)?.[1];
+    if (here === id) {
+      const { title, channel } = openNow();
+      if (title && channel) return { title, channel };
+    }
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`).catch(() => null);
+    const d = r?.ok ? await r.json().catch(() => null) : null;
+    return { title: d?.title || "", channel: d?.author_name || "" };
+  }
+
+  globalThis.__ytcsPage = { openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
 })();

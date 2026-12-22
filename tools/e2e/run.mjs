@@ -228,6 +228,33 @@ await step("меню кнопки открывается", async () => {
   return `пунктов: ${n}`;
 });
 
+// Видео стояло на паузе, страницу обновили — само не стартует; своё нажатие запускает. Настройка
+// «Не запускать видео само» выключена. Играло — после обновления сайту запускать можно.
+await step("F5 на паузе: видео само не стартует", async () => {
+  const { sid, targetId } = await openTab(watchUrl);
+  const Vid = "document.querySelector('#movie_player video')";
+  // как сам YouTube: плеер загрузился — просит играть; без звука браузер это разрешает
+  const auto = async () => {
+    must(await until(sid, `${Vid}?.readyState > 0`, 10000), "видео не загрузилось");
+    return evalIn(sid, `(async () => { const v = ${Vid}; v.muted = true; await v.play().catch(() => {}); await new Promise((r) => setTimeout(r, 200)); return !v.paused; })()`);
+  };
+  const reload = async () => {
+    await evalIn(sid, "window.__old = 1");
+    await b.send("Page.reload", {}, sid);
+    must(await until(sid, "!window.__old && document.readyState === 'complete'", 10000), "страница не обновилась");
+  };
+  must(await auto(), "первое открытие: видео должно запускаться");
+  await reload();
+  must(await auto(), "играло до обновления — и дальше может");
+  await evalIn(sid, `${Vid}.pause()`);
+  await reload();
+  must(!(await auto()), "стояло на паузе, а после обновления стартовало");
+  await mouse(sid, "mousePressed", await centerOf(sid, Vid));
+  await mouse(sid, "mouseReleased", await centerOf(sid, Vid));
+  must(await auto(), "своё нажатие не запускает видео");
+  await b.send("Target.closeTarget", { targetId });
+});
+
 // Быстрая кнопка «Скрыть полосу прогресса» — слева от кнопки расширения; два нажатия
 // прячут и возвращают полосу (стиль #ytcs-hide-progress ставит early.js по storage).
 await step("кнопка скрытия полосы прогресса", async () => {
@@ -467,6 +494,8 @@ await step("с того же места после обновления (resume.
   await sleep(1500);
   const t = await evalIn(W, "document.querySelector('#movie_player video').currentTime");
   must(Math.abs(t - T) < 1.5, `видео откатилось на ${t.toFixed(1)} с`);
+  // YouTube просится играть — видео стояло на паузе, получает отказ; дальше любое нажатие это снимает
+  must(await evalIn(W, "document.querySelector('#movie_player video').play().then(() => false, () => true)"), "после F5 на паузе видео стартовало само");
   // откат сразу после пробела (раньше принимался за перемотку пользователя), место «из истории» — на 20 с раньше
   await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 }, W);
   await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 }, W);
@@ -601,12 +630,71 @@ await step("свёрнутая плашка «Пропустить» не ска
   return `высота ${ys[0]} при любой панели, «Пропустить» → 4:40`;
 });
 
+// ---------- родное окно YouTube «Выберите плейлист» ----------
+// окно — как у YouTube (номера плейлистов в данных элементов), каталог — из двух плейлистов с видео канала
+await step("«Выберите плейлист»: подходящие — сверху, при поиске — обычный список", async () => {
+  await swEval(`new Promise((ok, no) => { const r = indexedDB.open("ytcs-library", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = () => no(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction("kv", "readwrite"); const v = (id, title, channel, pl) => ({ id, title, channel, in: [[pl, 0, ""]] });
+      tx.objectStore("kv").put({ at: 1, playlists: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: "PLe2e" + n, title: "Список " + n })), videos: [
+        ...["a", "b", "c", "d"].map((x) => v("fit5" + x, "Видео " + x, ${JSON.stringify(VIDEO.channel)}, "PLe2e5")), v("fit1a", "Другое", "Чужой канал", "PLe2e1"), v("fit2a", "Ещё", "Чужой канал", "PLe2e2")] }, "catalog");
+      tx.oncomplete = () => { r.result.close(); ok(1); }; tx.onerror = () => no(tx.error); }; })`);
+  await evalIn(W, `(() => {
+    const pop = document.createElement("ytd-popup-container"); pop.id = "e2e-pop"; pop.style.cssText = "display:block;position:fixed;left:20px;top:80px;width:400px;z-index:9999;background:#222";
+    pop.innerHTML = '<yt-contextual-sheet-layout style="display:flex;flex-direction:column"><div class="ytContextualSheetLayoutContentContainer" style="height:220px;overflow:auto"><yt-list-view-model style="display:flex;flex-direction:column"></yt-list-view-model></div></yt-contextual-sheet-layout>';
+    const list = pop.querySelector("yt-list-view-model");
+    for (let n = 1; n <= 7; n++) {
+      const it = document.createElement("toggleable-list-item-view-model"); it.style.display = "block";
+      it.innerHTML = '<yt-collection-thumbnail-view-model></yt-collection-thumbnail-view-model><span class="ytListItemViewModelTitle">Список ' + n + '</span><br><span class="ytListItemViewModelSubtitle">Ограниченный доступ</span>';
+      const side = (k) => ({ listItemViewModel: { rendererContext: { commandContext: { onTap: { parallelCommand: { commands: [{ innertubeCommand: { playlistEditEndpoint: { playlistId: "PLe2e" + n, actions: [{ [k]: ${JSON.stringify(VIDEO.id)} }] } } }] } } } } } });
+      it.data = { defaultListItem: side("addedVideoId"), toggledListItem: side("removedVideoId") };
+      list.append(it);
+    }
+    document.body.append(pop);
+    const b = document.createElement("button"); document.body.append(b); b.click(); b.remove();
+  })()`);
+  const order = "[...document.querySelectorAll('#e2e-pop toggleable-list-item-view-model')].filter((x) => x.getClientRects().length).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((x) => x.getAttribute('data-ytcs-pl').slice(-1)).join('')";
+  must(await until(W, "document.querySelector('#e2e-pop .ytcs-plq-fit [data-ytcs-fit]')", 6000), "«Подходит» не появилось");
+  const first = await evalIn(W, order);
+  must(first === "5123467", `порядок строк: ${first}`);
+  const why = await evalIn(W, "[...document.querySelectorAll('#e2e-pop [data-ytcs-sec]')].map((x) => x.getAttribute('data-ytcs-sec') + ' ' + x.style.getPropertyValue('--ytcs-why')).sort().join(' | ')");
+  must(/Подходит "4 видео этого канала"/.test(why) && /Все плейлисты/.test(why), `подписи: ${why}`);
+  const type = (t) => evalIn(W, `(() => { const i = document.querySelector('#e2e-pop .ytcs-plq input'); i.value = ${JSON.stringify(t)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await type("список");
+  const found = await evalIn(W, order);
+  must(found === "1234567", `при поиске порядок: ${found}`);
+  await type("");
+  must((await evalIn(W, order)) === "5123467", "поиск стёрли — «Подходит» не вернулось");
+  // Shorts: номера плейлиста в данных нет — узнаём по названию; два одинаковых названия — не угадываем
+  const again = async (twin) => {
+    await evalIn(W, `(() => { const p = document.getElementById("e2e-pop"); p.style.display = "none"; })()`);
+    await until(W, "!document.querySelector('#e2e-pop .ytcs-plq')", 3000);
+    await evalIn(W, `(() => { const p = document.getElementById("e2e-pop"); p.style.display = "block";
+      [...p.querySelectorAll("toggleable-list-item-view-model")].forEach((it, i) => {
+        it.data = { defaultListItem: { listItemViewModel: { rendererContext: { commandContext: { onTap: { parallelCommand: { commands: [{ innertubeCommand: { feedbackEndpoint: { contentId: ${JSON.stringify(VIDEO.id)} } } }] } } } } } } };
+        it.querySelector(".ytListItemViewModelTitle").textContent = "Список " + (${twin} && i === 6 ? 5 : i + 1); });
+      const b = document.createElement("button"); document.body.append(b); b.click(); b.remove(); })()`);
+    await until(W, "document.querySelector('#e2e-pop .ytcs-plq')", 5000);
+  };
+  await again(false);
+  must(await until(W, "document.querySelector('#e2e-pop .ytcs-plq-fit [data-ytcs-fit] .ytListItemViewModelTitle')?.textContent === 'Список 5'", 4000), "Shorts: плейлист не узнан по названию");
+  await again(true);
+  await sleep(600);
+  must((await evalIn(W, "document.querySelectorAll('#e2e-pop [data-ytcs-fit]').length")) === 0, "два одинаковых названия — а плейлист выбран");
+  await evalIn(W, "document.getElementById('e2e-pop').remove()");
+  return why;
+});
+
 // ---------- Shorts ----------
-// кнопка «Плейлисты» в колонке, и колонка — справа от ролика, а не на нём (в обеих раскладках YouTube)
+// наша «Сохранить» — вместо родной (та сразу кладёт в «Saved Shorts»), и колонка — справа от ролика, а не на нём (в обеих раскладках YouTube)
 const shortsTab = await openTab(`https://www.youtube.com/shorts/${VIDEO.id}`);
 await step("Shorts: колонка кнопок рядом с роликом, а не на нём", async () => {
   const Z = shortsTab.sid;
-  must(await until(Z, "document.querySelector('reel-action-bar-view-model .ytcs-sbtn')", 8000), "нет кнопки «Плейлисты»");
+  must(await until(Z, "document.querySelector('reel-action-bar-view-model .ytcs-sbtn')", 8000), "нет нашей кнопки «Сохранить»");
+  const seen = () => evalIn(Z, "['toggle-button-view-model', '.ytcs-sbtn'].map((s) => (document.querySelector('reel-action-bar-view-model > ' + s).getClientRects().length ? 1 : 0)).join('')");
+  must((await seen()) === "01", `не сохранён — должна быть только наша кнопка: ${await seen()}`);
+  await evalIn(Z, "document.querySelector('toggle-button-view-model button').setAttribute('aria-pressed', 'true')");
+  must((await seen()) === "10", `сохранён родной кнопкой — должна быть только она: ${await seen()}`);
+  await evalIn(Z, "document.querySelector('toggle-button-view-model button').setAttribute('aria-pressed', 'false')");
   const gap = () => evalIn(Z, "Math.round(document.querySelector('reel-action-bar-view-model').getBoundingClientRect().left - document.querySelector('ytd-shorts > i').getBoundingClientRect().right)");
   const wide = await gap();
   must(wide >= 0, `широкое окно: колонка на ролике (${wide} px)`);

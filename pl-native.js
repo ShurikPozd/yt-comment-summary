@@ -1,8 +1,10 @@
 "use strict";
 
-// Поиск в родном окне YouTube «Выберите плейлист» (кнопка «Добавить в плейлист», «⋮ → Сохранить»):
-// строка поиска между заголовком и списком. Понимает другую раскладку («ащщв» → «food»).
-// Ничего не нажимает и не сохраняет — только прячет неподходящие строки.
+// Родное окно YouTube «Выберите плейлист» (кнопка «Добавить в плейлист», «⋮ → Сохранить», «Сохранить» у Shorts):
+//  - строка поиска между заголовком и списком. Понимает другую раскладку («ащщв» → «food»);
+//  - «Подходит»: до трёх плейлистов, куда это видео просится, — первыми, с причиной. Подбор тот же, что
+//    в нашем окне (suggest-bg.js). Строки не переставляем — только меняем порядок показа стилем.
+// Ничего не нажимает и не сохраняет.
 (() => {
   if (globalThis.__ytcsPlNative) return;
   globalThis.__ytcsPlNative = true;
@@ -20,8 +22,18 @@
     html[dark] .ytcs-plq input:focus { box-shadow: inset 0 0 0 2px #ff3b5c; }
     .ytcs-plq-none { display: none; padding: 20px 16px; text-align: center; font: 400 14px/1.4 Roboto, Arial, sans-serif; color: #606060; }
     html[dark] .ytcs-plq-none { color: #aaa; }
-    .ytcs-plq-off { display: none !important; }`;
+    .ytcs-plq-off { display: none !important; }
+    .ytcs-plq-fit [data-ytcs-fit] { order: -1; }
+    .ytcs-plq-fit [data-ytcs-fit="0"] { order: -3; }
+    .ytcs-plq-fit [data-ytcs-fit="1"] { order: -2; }
+    .ytcs-plq-fit [data-ytcs-sec] { height: auto; }
+    .ytcs-plq-fit [data-ytcs-sec]::before { content: attr(data-ytcs-sec); display: block; padding: 8px 16px 6px; cursor: default;
+      font: 500 13px/18px Roboto, Arial, sans-serif; color: #606060; }
+    html[dark] .ytcs-plq-fit [data-ytcs-sec]::before { color: #aaa; }
+    .ytcs-plq-fit [data-ytcs-fit] .ytListItemViewModelSubtitle { font-size: 0; }
+    .ytcs-plq-fit [data-ytcs-fit] .ytListItemViewModelSubtitle::before { content: var(--ytcs-why); font-size: var(--ytcs-fs, 12px); }`;
 
+  const nameOf = (it) => (it.querySelector(".ytListItemViewModelTitle")?.textContent || "").replace(/\s+/g, " ").trim();
   const norm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
   function sheet() {
@@ -40,11 +52,84 @@
       const w = norm(t).split(" ").filter(Boolean);
       return new Set(sh.items.filter((it) => w.every((x) => titleOf(it).includes(x))));
     };
+    sh.items[0]?.parentElement.classList.toggle("ytcs-plq-fit", !q.trim()); // ищут — подсказка не мешает
     let hit = run(q);
     if (q.trim() && !hit.size) hit = run(globalThis.__ytcsPage?.swapLayout(q) || q);
     for (const it of sh.items) it.classList.toggle("ytcs-plq-off", !hit.has(it));
     none.style.display = hit.size ? "none" : "block";
     sh.box.scrollTop = 0;
+  }
+
+  const alive = () => {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  };
+
+  function clearFit(s) {
+    for (const it of s.querySelectorAll("[data-ytcs-fit], [data-ytcs-sec]")) {
+      it.removeAttribute("data-ytcs-fit");
+      it.removeAttribute("data-ytcs-sec");
+      it.style.removeProperty("--ytcs-why");
+      it.style.removeProperty("--ytcs-fs");
+    }
+  }
+
+  // «Подходит»: своё видео страницы — название с неё, чужое (карточка в ленте) — у YouTube
+  async function fit(sh, row) {
+    const { s, box } = sh;
+    if (!alive()) return;
+    // pl-native-main.js подпишет строки; в первый миг данных у них ещё нет — спрашиваем до полутора секунд
+    const mark = () => {
+      s.dispatchEvent(new CustomEvent("ytcs-plq:1", { bubbles: true }));
+      return s.getAttribute("data-ytcs-video");
+    };
+    let id = mark();
+    for (let k = 0; !id && k < 10; k++) {
+      await new Promise((ok) => setTimeout(ok, 150));
+      if (!row.isConnected) return;
+      id = mark();
+    }
+    if (!id) return;
+    // мышь уже над списком — строки из-под неё не убираем, подождём, пока уйдёт
+    let busy = false;
+    const over = (e) => (e.type !== "pointermove" || e.movementX || e.movementY) && (busy = true);
+    const EVS = ["pointermove", "pointerdown", "wheel"];
+    for (const t of EVS) box.addEventListener(t, over, { passive: true });
+    let r = null;
+    try {
+      const v = await globalThis.__ytcsPage?.about(id);
+      if (v?.title) r = await chrome.runtime.sendMessage({ type: "pl:suggest", videos: [v] });
+    } catch {}
+    const show = () => {
+      for (const t of EVS) box.removeEventListener(t, over);
+      if (!row.isConnected || mark() !== id) return; // окно закрыли или в нём уже другое видео
+      const items = [...s.querySelectorAll("toggleable-list-item-view-model")];
+      // у Shorts номеров нет — по названию, если оно в списке одно (два одинаковых — не угадываем)
+      const rowOf = (f) => {
+        const byId = items.find((x) => x.getAttribute("data-ytcs-pl") === f.id);
+        if (byId) return byId;
+        const name = String(f.title || "").replace(/\s+/g, " ").trim();
+        const same = items.filter((x) => !x.hasAttribute("data-ytcs-pl") && nameOf(x) === name);
+        return name && same.length === 1 ? same[0] : null;
+      };
+      const top = (r?.items || []).map((f) => ({ f, it: rowOf(f) })).filter((x) => x.it);
+      if (!top.length) return;
+      const sub = items[0].querySelector(".ytListItemViewModelSubtitle");
+      const fs = sub ? getComputedStyle(sub).fontSize : ""; // подпись — того же размера, что у соседних строк
+      top.forEach(({ f, it }, i) => {
+        if (parseFloat(fs)) it.style.setProperty("--ytcs-fs", fs);
+        it.setAttribute("data-ytcs-fit", i);
+        it.style.setProperty("--ytcs-why", JSON.stringify(String(f.why || "")));
+      });
+      top[0].it.setAttribute("data-ytcs-sec", "Подходит");
+      items.find((x) => !x.hasAttribute("data-ytcs-fit"))?.setAttribute("data-ytcs-sec", "Все плейлисты");
+      if (!row.querySelector("input").value.trim()) items[0].parentElement.classList.add("ytcs-plq-fit");
+    };
+    if (busy && box.matches(":hover")) box.addEventListener("pointerleave", show, { once: true });
+    else show();
   }
 
   function mount(sh) {
@@ -83,6 +168,7 @@
       if (sh.s.getClientRects().length && row.isConnected) return;
       seen.disconnect();
       for (const it of sh.s.querySelectorAll(".ytcs-plq-off")) it.classList.remove("ytcs-plq-off");
+      clearFit(sh.s);
       sh.box.style.height = "";
       row.remove();
       none.remove();
@@ -90,6 +176,8 @@
     seen.observe(row);
     window.dispatchEvent(new Event("resize")); // окно стало выше — YouTube поставит его заново
     input.focus({ preventScroll: true });
+    clearFit(sh.s);
+    void fit(sh, row);
     return true;
   }
 
