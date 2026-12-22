@@ -905,7 +905,7 @@ mark {
     flex: 1;
     width: 100%;
   }
-  /* очередь в узком окне: статистика — строкой над видео, подсказка клавиш не нужна */
+  /* очередь в узком окне: статистика — строкой над видео */
   .q-side .q-stats {
     display: none;
   }
@@ -1228,6 +1228,15 @@ body.l-none #list-bar {
   font-size: 0.85rem;
 }
 
+/* целой высоты: кнопка под карточкой не встаёт на полпикселя */
+.q-side .q-num {
+  line-height: round(1.76rem, 1px);
+}
+
+.q-side .q-lbl {
+  line-height: round(1.28rem, 1px);
+}
+
 details.q-set > summary {
   display: flex;
   align-items: center;
@@ -1435,27 +1444,6 @@ details.q-set[open] > summary.q-h {
   border-color: var(--accent);
 }
 
-.keys {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px 12px;
-  align-items: center;
-  font-size: 0.9rem;
-  color: var(--fg-2);
-}
-
-.keys kbd {
-  justify-self: start;
-  min-width: 1.8rem;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-3);
-  font: 600 0.82rem/1.2 "Segoe UI", Roboto, sans-serif;
-  text-align: center;
-  white-space: nowrap;
-}
-
 button.ghost.danger {
   color: var(--accent-ink);
   justify-content: center;
@@ -1521,11 +1509,7 @@ button.ghost.danger {
     grid-column: 1 / -1;
     order: 10;
   }
-  .q-side .danger {
-    order: 11;
-  }
-  /* на узком окне подсказка по клавишам и счётчик вкладок — лишние */
-  .q-side .keys,
+  /* на узком окне счётчик вкладок — лишний */
   #tabs-text,
   #sync-text {
     display: none;

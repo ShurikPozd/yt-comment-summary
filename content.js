@@ -1266,7 +1266,6 @@
     brand: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 4.5h10a4 4 0 0 1 4 4V13a4 4 0 0 1-4 4h-5.6l-4.3 3.2a.6.6 0 0 1-.96-.48V17H7a4 4 0 0 1-4-4V8.5a4 4 0 0 1 4-4Zm3.4 3.9v5.2c0 .4.43.64.77.43l4.15-2.6a.5.5 0 0 0 0-.86l-4.15-2.6a.5.5 0 0 0-.77.43Z"/></svg>`,
     panel: SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M17.5 8.5h1M17.5 11.5h1"/>'),
     eye: SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-    download: SVG('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
     pause: SVG('<rect x="5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14.5" y="4" width="4.5" height="16" rx="1.2"/>'),
     bar: SVG('<path d="M3 12h18"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2" opacity=".5"/><path d="M4 4l16 16"/>'),
     // кнопка в панели плеера: полоса с бегунком — видна; перечёркнута — скрыта
@@ -1385,7 +1384,6 @@
         <button class="ytcs-item" role="menuitem" data-act="clip">${UI_ICONS.clip}<span class="ytcs-label">Вырезать клип</span></button>
         <button class="ytcs-item" role="menuitem" data-act="frameshot" title="Кадр в буфер обмена как PNG — Shift+S">${UI_ICONS.camera}<span class="ytcs-label">Снимок кадра</span></button>
         <button class="ytcs-item" role="menuitem" data-act="preview">${UI_ICONS.eye}<span class="ytcs-label">Превью видео</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="download">${UI_ICONS.download}<span class="ytcs-label">Скачать превью</span></button>
         </div>
       </div>
       <div class="ytcs-pane" data-pane="tools" hidden>
@@ -1446,7 +1444,7 @@
   // скорость, громкость, заметка, снимок кадра, таймер сна и «Плеер ›».
   //  - «Открыть сводку» — у библиотеки своя кнопка «Комментарии и сводка» под плеером;
   //  - «Моя библиотека» — мы уже в ней; «Отложить» закрыло бы саму библиотеку;
-  //  - «Сохранить ›» и клип, превью и «Скачать превью» из «Видео и превью ›» — окна
+  //  - «Сохранить ›» и клип и превью из «Видео и превью ›» — окна
   //    плейлистов, клипа и превью грузятся только в верхней рамке YouTube (lazy.js), в архив —
   //    кнопкой на обложке библиотеки. В «Видео и превью» остаётся один «Снимок кадра»
   //    (frame-shot.js работает и здесь) — он переезжает на первый экран, а экран — долой;
@@ -1458,7 +1456,7 @@
     const after = m.querySelector('[data-pane="main"] [data-act="note"]');
     if (shot && after) after.after(shot); // рядом с «Заметкой» — тоже про этот момент видео
     const drop = [
-      ...["panel", "library", "defer", "playlists", "quicksave", "clip", "archive", "preview", "download"].map((a) => `[data-act="${a}"]`),
+      ...["panel", "library", "defer", "playlists", "quicksave", "clip", "archive", "preview"].map((a) => `[data-act="${a}"]`),
       ...["noAutoplay", "silenceSkip", "dualSubs"].map((t) => `[data-toggle="${t}"]`),
       ...["save", "video"].flatMap((p) => [`[data-pane="${p}"]`, `[data-pane-open="${p}"]`]),
     ];
@@ -1952,8 +1950,7 @@
       setNote("Откройте панель кнопкой расширения на панели Chrome.");
       return;
     }
-    if (act === "download") setNote(r?.ok ? "Превью сохранено в загрузки." : "Не получилось скачать превью.");
-    else openMenu(false);
+    openMenu(false);
   }
 
   // Плашка-подтверждение в стиле плеера: в плеере — сверху по центру,

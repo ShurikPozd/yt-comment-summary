@@ -203,8 +203,6 @@ export function renderQueueSummary() {
 export function renderQueueSide() {
   const q = state.queue;
   const leftAll = q.reduce((a, r) => a + qLeft(r), 0);
-  const started = q.filter((r) => (state.qpos[r.id] || 0) > 5).length;
-  const shorts = q.filter((r) => r.short || (r.len && r.len <= 61)).length;
   const undo = state.qundo && Date.now() - state.qundo.at < 24 * 3600 * 1000 && state.qundo.tabs?.length ? state.qundo : null;
   const fresh = undo && (state.justCollected || Date.now() - undo.at < 2 * 60 * 1000);
   const sw = (key, title, hint) => `<label class="switch"><span>${title}<small>${hint}</small></span><input type="checkbox" data-opt="${key}" ${state.qopts[key] ? "checked" : ""} /></label>`;
@@ -221,8 +219,6 @@ export function renderQueueSide() {
     ${q.length ? `<div class="q-card q-stats">
       <div><div class="q-num">${nf.format(q.length)}</div><div class="q-lbl">${plural(q.length, "видео", "видео", "видео")} в очереди</div></div>
       <div><div class="q-num">${leftAll ? fmtHours(leftAll) : "—"}</div><div class="q-lbl">осталось смотреть</div></div>
-      <div><div class="q-num">${nf.format(started)}</div><div class="q-lbl">начато</div></div>
-      <div><div class="q-num">${nf.format(shorts)}</div><div class="q-lbl">Shorts и до 1 мин</div></div>
     </div>` : ""}
     ${q.length > 1 ? `<button type="button" class="ghost q-triage" data-act="triage" title="Видео по одному, крупно: ← убрать, → оставить, ↑ наверх">${icon("library", { size: 16 })}Разобрать завалы · ${nf.format(q.length)}</button>` : ""}
     <details class="q-card q-set" ${state.qSetOpen ?? !narrow() ? "open" : ""}>
@@ -248,13 +244,7 @@ export function renderQueueSide() {
             .join("")}</select>
         </div>
       </div>
-    </details>
-    <div class="q-card keys">
-      <div class="q-h" style="grid-column:1/-1;margin:0">Клавиши на странице видео</div>
-      <kbd>]</kbd><span>следующее в очереди</span>
-      <kbd>[</kbd><span>предыдущее</span>
-      <kbd>Shift + ]</kbd><span>досмотрел — убрать и дальше</span>
-    </div>`;
+    </details>`;
   syncMore();
 }
 
