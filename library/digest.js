@@ -618,6 +618,7 @@ function readAll() {
 }
 
 function setChannel(id) {
+  document.dispatchEvent(new Event("ytcs-lib:digest-shown")); // закрыть «Проверку подписок»
   dg.ch = dg.ch === id ? "" : id;
   updateDigest();
   window.scrollTo({ top: 0 });
@@ -661,6 +662,7 @@ function onClick(e) {
 }
 
 function setPref(k, v) {
+  document.dispatchEvent(new Event("ytcs-lib:digest-shown")); // закрыть «Проверку подписок»
   if (dg.prefs[k] === v) return;
   dg.prefs[k] = v;
   dg.sticky.clear();

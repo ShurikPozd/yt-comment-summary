@@ -1447,6 +1447,15 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(ST.channelKey(A, "x") === A && ST.channelKey("bad", " Канал ") === "n:Канал" && ST.channelKey("", "") === "", "ключ канала");
 }
 
+// ---------- «Без отвлечений»: слова просмотров в подписях (focus.js) ----------
+{
+  const src = readFileSync(new URL("../focus.js", import.meta.url), "utf8");
+  const m = /const COUNT_RE = \/(.+)\/i;/.exec(src);
+  const re = new RegExp(m[1], "i");
+  const yes = ["828 тыс. просмотров", "828 тысяч просмотров", "3,2 миллиона просмотров", "1 миллиард просмотров", "950 просмотров", "Нет просмотров", "828 thousand views", "1.2M views"];
+  ok(yes.every((x) => re.test(x)) && !["Просмотры", "1 день назад", "828 тысяч подписчиков"].some((x) => re.test(x)), "счётчики: просмотры словами и сокращённо, канал и дата — нет");
+}
+
 // ---------- свои клавиши (keys-core.js) и «Чистая главная» (feed-core.js) ----------
 {
   await import("../keys-core.js");

@@ -325,7 +325,7 @@
   // Просмотры там — просто текст в строке «1,2 млн просмотров • 3 года назад»;
   // прячем этот кусок и соседнюю точку-разделитель, дата остаётся.
   // число (или «нет») и слово про просмотры — канал «Просмотры» не тронем
-  const COUNT_RE = /^(нет\s+|\d[\d\s\u00a0.,]*(тыс\.?|млн|млрд|[KMB])?\s*)(просмотр|зрител|смотрят|views?\b|watching)/i;
+  const COUNT_RE = /^(нет\s+|\d[\d\s\u00a0.,]*(тыс\.?|тысяч[аи]?|млн\.?|миллион(?:а|ов)?|млрд\.?|миллиард(?:а|ов)?|thousand|million|billion|[KMB])?\s*)(просмотр|зрител|смотрят|views?\b|watching)/i;
   const DELIM_RE = /^[•·|]$/;
   const COUNT_SCOPES = "ytd-watch-info-text #info, yt-content-metadata-view-model, ytd-video-meta-block #metadata-line, ytd-grid-video-renderer #metadata-line";
   function markCounts() {

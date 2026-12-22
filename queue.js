@@ -610,6 +610,16 @@
 
   let host = null;
   let renderTimer = 0;
+  const sortOpen = () => {
+    const s = host?.shadowRoot.activeElement;
+    if (s?.tagName !== "SELECT") return false;
+    try {
+      return s.matches(":open");
+    } catch (e) {
+      return true; // старый браузер не знает :open — считаем, что открыт, пока в фокусе
+    }
+  };
+  let listDirty = false; // пока был открыт «Порядок», очередь изменилась
   function schedule() {
     clearTimeout(renderTimer);
     renderTimer = setTimeout(render, 60);
@@ -625,7 +635,8 @@
     if (drag?.on) return void (drag.dirty = true);
     const id = curId();
     // открыт список «Порядок» — перерисовка его бы захлопнула; дорисуем, когда закроют
-    if (host?.shadowRoot.activeElement?.tagName === "SELECT" && host.dataset.cur === id) return;
+    if (sortOpen() && host.dataset.cur === id) return void (listDirty = true);
+    listDirty = false;
     const show = id && (inQueue(id) || doneId === id) && queue.length + (doneId === id ? 1 : 0) > 0;
     if (!show) {
       host?.remove();
@@ -646,7 +657,7 @@
       host.shadowRoot.addEventListener("change", (e) => {
         if (e.target.tagName === "SELECT") setSort(e.target.value);
       });
-      host.shadowRoot.addEventListener("focusout", (e) => e.target.tagName === "SELECT" && schedule());
+      host.shadowRoot.addEventListener("focusout", (e) => e.target.tagName === "SELECT" && listDirty && setTimeout(schedule, 350)); // не раньше, чем пройдёт щелчок, закрывший список
       host.shadowRoot.addEventListener("dragstart", (e) => e.preventDefault());
       place.prepend(host);
     }
@@ -1219,10 +1230,7 @@
   async function defer() {
     const id = curId() || (location.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{11})/) || [])[1];
     if (!id) return false;
-    const v = video();
-    const title =
-      text(document.querySelector("ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata")) || document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
-    const channel = text(document.querySelector("ytd-watch-metadata #channel-name a, #owner #channel-name a"));
+    const { title, channel, video: v } = globalThis.__ytcsPage.openNow();
     v?.pause();
     const r = await send({
       type: "queue:defer",

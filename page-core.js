@@ -126,12 +126,15 @@
     let box = null;
     let img = null;
     let timer = 0;
+    let turn = 0; // ушли с обложки и вернулись, пока кадры грузились, — старая загрузка не в счёт
     const stop = () => {
+      turn++;
       clearTimeout(timer);
       img?.remove();
       box = img = null;
     };
     async function start(b, base) {
+      const mine = turn;
       const pics = await Promise.all(
         [1, 2, 3].map((n) => {
           const i = new Image();
@@ -140,7 +143,7 @@
         })
       );
       const ok = pics.filter(Boolean);
-      if (box !== b || !b.isConnected || ok.length < 2) return;
+      if (turn !== mine || box !== b || !b.isConnected || ok.length < 2) return;
       img = document.createElement("img");
       img.alt = "";
       img.className = "fr-peek";
@@ -167,5 +170,21 @@
     root.addEventListener("pointerout", (e) => box && !box.contains(e.relatedTarget) && stop());
   }
 
-  globalThis.__ytcsPage = { peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  // Что открыто — видео или Shorts. YouTube держит страницу видео живой и под Shorts (и наоборот),
+  // поэтому название, канал и плеер берём только с той, что на экране.
+  function openNow() {
+    const text = (sel) => (document.querySelector(sel)?.textContent || "").replace(/\s+/g, " ").trim();
+    const tab = document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
+    if (location.pathname.startsWith("/shorts/")) {
+      const who = (root) => text(`${root} yt-reel-channel-bar-view-model a, ${root} .ytReelChannelBarViewModelChannelName a, ${root} ytd-channel-name a`);
+      return { title: tab, channel: who("ytd-reel-video-renderer[is-active]") || who("ytd-shorts"), video: document.querySelector("#shorts-player video") };
+    }
+    return {
+      title: text("ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata") || tab,
+      channel: text("ytd-watch-metadata #channel-name a, #owner #channel-name a"),
+      video: document.querySelector("#movie_player video") || document.querySelector("video.html5-main-video"),
+    };
+  }
+
+  globalThis.__ytcsPage = { openNow, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
 })();

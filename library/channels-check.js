@@ -29,24 +29,25 @@ const WHY = {
 // ---------- отписаться / вернуть ----------
 // Первое нажатие спрашивает прямо на кнопке, второе — отписывает
 export async function unsubscribe(btn, id, name) {
+  const calm = () => {
+    delete btn.dataset.sure;
+    btn.classList.remove("danger");
+    btn.innerHTML = `${IC.unsub(16)}Отписаться`;
+  };
   if (!btn.dataset.sure) {
-    btn.dataset.sure = "1";
-    const was = btn.innerHTML;
+    btn.dataset.sure = String(Date.now());
     btn.classList.add("danger");
     btn.innerHTML = `${icon("close", { size: 16 })}Точно отписаться?`;
-    setTimeout(() => {
-      if (!btn.isConnected || btn.disabled) return;
-      delete btn.dataset.sure;
-      btn.classList.remove("danger");
-      btn.innerHTML = was;
-    }, 4000);
+    setTimeout(() => btn.isConnected && !btn.disabled && calm(), 4000);
     return;
   }
+  if (Date.now() - Number(btn.dataset.sure) < 600) return; // двойной щелчок — ещё не «да»
   btn.disabled = true;
   try {
     await yt("subscription", { channelId: id, on: false });
   } catch (e) {
     btn.disabled = false;
+    calm();
     return toast(esc(WHY[e?.code] || "YouTube не ответил — подписка осталась. Попробуйте ещё раз"));
   } finally {
     void free();
@@ -130,11 +131,11 @@ async function run(fresh) {
         if (!r?.next || sc.stop) break;
         token = r.next;
       }
-      sc.list = [...seen.values()];
-      if (fresh) sc.feeds = {};
+      // остановили, не дочитав список, — остаётся прежний (в первый раз — никакого)
+      if (!sc.stop) sc.list = [...seen.values()];
     }
     const now = Date.now();
-    const need = sc.list.filter((c) => !(now - (sc.feeds[c.id]?.t || 0) < KEEP));
+    const need = sc.list.filter((c) => fresh || !(now - (sc.feeds[c.id]?.t || 0) < KEEP)); // прежний ответ живёт, пока не придёт новый
     sc.done = sc.list.length - need.length;
     render();
     let i = 0;
@@ -150,7 +151,11 @@ async function run(fresh) {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
-    sc.at = Date.now();
+    if (!sc.stop) {
+      sc.at = Date.now();
+      const ids = new Set(sc.list.map((c) => c.id));
+      sc.feeds = Object.fromEntries(Object.entries(sc.feeds).filter(([id]) => ids.has(id)));
+    }
     await save();
   } catch (e) {
     sc.err = WHY[e?.code] || "YouTube не ответил. Попробуйте ещё раз чуть позже.";
@@ -224,7 +229,7 @@ function render() {
         ? `<div class="qt-check sc-prog" role="status"><div class="qt-check-t"><b>${n ? "Смотрю, когда каналы выпускали видео" : "Читаю список подписок"}</b><span>${n ? `${nf.format(sc.done)} из ${nf.format(n)}` : ""}</span></div><div class="wl-bar"><div style="width:${n ? Math.round((sc.done / n) * 100) : 0}%"></div></div><button type="button" class="ghost" data-sc="stop">${icon("close", { size: 16 })}Остановить</button></div>`
         : n
           ? `<div class="sc-sum"><span>${nf.format(n)} ${plural(n, "подписка", "подписки", "подписок")}${sc.at ? ` · проверено ${ago(sc.at)}` : ""}${mute ? ` · без ответа ${nf.format(mute)}` : ""}</span><button type="button" class="ghost" data-sc="again">${icon("refresh", { size: 16 })}Проверить заново</button></div>`
-          : ""
+          : `<div class="sc-sum"><span>Подписки ещё не проверены</span><button type="button" class="ghost" data-sc="again">${icon("refresh", { size: 16 })}Проверить</button></div>`
     }
     ${
       n && (!sc.busy || sc.at)
@@ -249,6 +254,11 @@ export function closeCheck() {
   sc.open = false;
   render();
 }
+
+// выбрали канал слева, «Новые / Вся неделя», ищете или ушли в другой раздел — снова лента
+const away = () => sc.open && closeCheck();
+document.addEventListener("ytcs-lib:digest-shown", away);
+$("#q").addEventListener("input", away);
 
 $("#dcheck").addEventListener("click", (e) => {
   const t = e.target;

@@ -92,6 +92,7 @@
   let firstVisit = true;
   let ourSeek = false;
   const GUARD_MS = 20000; // столько после F5 следим, не откатил ли YouTube видео назад
+  let seekDrag = false; // держит полосу прогресса мышью
   let seekAt = 0; // последнее действие, которым пользователь сам перематывает
   let savedAt = 0;
   let longAt = 0;
@@ -201,7 +202,7 @@
     const v = visit;
     if (!v || v.pending || v.kind !== "reload" || curId() !== v.id || Date.now() > v.guardUntil || v.reapplied >= 3) return;
     if (el !== video() || el.readyState < 1 || adShowing() || !core.sameVideo(v, el.duration)) return;
-    if (Date.now() - seekAt < 1500) return;
+    if (seekDrag || Date.now() - seekAt < 1500) return;
     const want = Math.max(v.target, v.lastT || 0);
     if (el.currentTime >= want - DRIFT || want > el.duration - END_GAP) return;
     v.reapplied += 1;
@@ -282,7 +283,7 @@
         ourSeek = false;
         return;
       }
-      const byUser = Date.now() - seekAt < 1500;
+      const byUser = seekDrag || Date.now() - seekAt < 1500;
       if (byUser) {
         if (v.pending) finish(v); // перемотал сам — его выбор
         v.guardUntil = 0;
@@ -307,10 +308,18 @@
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.target.closest?.(SEEK_SEL)) seekAt = Date.now();
+      if (!e.target.closest?.(SEEK_SEL)) return;
+      seekAt = Date.now();
+      seekDrag = true;
     },
     true
   );
+  // отпустил — перемотка придёт вот-вот, сколько бы он ни держал
+  const dropSeek = () => {
+    if (seekDrag) seekAt = Date.now();
+    seekDrag = false;
+  };
+  for (const t of ["pointerup", "pointercancel", "blur"]) window.addEventListener(t, dropSeek, true);
   document.addEventListener(
     "keydown",
     (e) => {

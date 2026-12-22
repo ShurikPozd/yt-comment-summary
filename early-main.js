@@ -149,15 +149,20 @@
 
   // Ваше действие отпускает первый шортс. Не начатый ролик плеер Shorts по щелчку и
   // пробелу сам не запускает — просим его. Листание (колесо, ↑ ↓) просто снимает паузу.
+  let idleShort = null; // отпущен кнопкой или колесом, но так и не начат: щелчок по видео его запустит
   function releaseShort(start) {
-    if (!heldShort) return;
+    const was = heldShort || idleShort;
+    if (!was) return;
+    const held = Boolean(heldShort);
     heldShort = null;
+    idleShort = start ? null : was;
+    if (!held && location.pathname !== was) return;
     document.dispatchEvent(new CustomEvent("ytcs-short-free")); // и early.js больше не ждёт
     if (!start || !on) return;
     setTimeout(() => {
       const p = document.getElementById("shorts-player");
       const v = p?.querySelector("video");
-      if (v?.paused && location.pathname.startsWith("/shorts/")) p.playVideo?.();
+      if (v?.paused && (held || !v.played.length) && location.pathname.startsWith("/shorts/")) p.playVideo?.();
     }, 120);
   }
   let downShort = null; // null — не там, true — по самому видео, false — по кнопке или ссылке рядом
@@ -165,7 +170,7 @@
     "pointerdown",
     (e) => {
       downShort = null;
-      if (!heldShort || !e.isTrusted || e.button !== 0 || !e.target.closest) return;
+      if (!(heldShort || idleShort) || !e.isTrusted || e.button !== 0 || !e.target.closest) return;
       const btn = e.target.closest("a, button, input, [role='button'], [class*='ytcs-']");
       const r = document.getElementById("shorts-player")?.getBoundingClientRect();
       const over = r && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
@@ -175,11 +180,11 @@
     true
   );
   window.addEventListener("pointerup", () => downShort !== null && releaseShort(downShort), true);
-  window.addEventListener("wheel", (e) => e.isTrusted && Math.abs(e.deltaY) > 3 && releaseShort(false), { capture: true, passive: true });
+  window.addEventListener("wheel", (e) => e.isTrusted && heldShort && !e.ctrlKey && Math.abs(e.deltaY) > 3 && releaseShort(false), { capture: true, passive: true });
   window.addEventListener(
     "keydown",
     (e) => {
-      if (!heldShort || !e.isTrusted || e.composedPath()[0]?.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
+      if (!(heldShort || idleShort) || !e.isTrusted || e.composedPath()[0]?.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
       if (["Space", "KeyK", "MediaPlayPause"].includes(e.code)) releaseShort(true);
       else if (["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(e.code)) releaseShort(false);
     },

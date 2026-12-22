@@ -4038,9 +4038,11 @@ body.sc-open #digest {
   line-height: 20px;
 }
 
-.st-more {
+button.ghost.st-more {
   align-self: center;
   height: 40px;
+  padding-top: 1px;
+  padding-bottom: 0;
 }
 
 /* настройки: выключатель и «Очистить» в одну строку */
@@ -5847,4 +5849,9 @@ body.embed .pl-pick-btn {
   #sync-text {
     display: none;
   }
+}
+
+/* популярное на канале: просмотры и дата видны целиком */
+.sc-top .st-v-tx > span {
+  white-space: normal;
 }

@@ -3880,8 +3880,10 @@ button.primary.collecting:disabled {
 }
 
 .settings-block textarea[data-xv] {
+  display: block;
   width: 100%;
   min-height: 84px;
+  margin-top: 6px;
   padding: 10px 12px;
   box-sizing: border-box;
   resize: vertical;
@@ -3959,5 +3961,6 @@ button.primary.collecting:disabled {
 }
 
 .keys-list .key-msg {
+  line-height: 20px;
   margin: 0 0 8px;
 }

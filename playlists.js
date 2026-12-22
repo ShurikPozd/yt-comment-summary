@@ -369,6 +369,7 @@
       const text = n > 1 ? `Создан плейлист «${title}», в нём ${n} видео` : `Создан плейлист «${title}», видео в нём`;
       // больше ничего не отмечено — дело сделано, окно закрываем; есть отметки — ждём «Сохранить»
       if (!changes().length) {
+        mine.onSaved?.(mine.videoIds.slice()); // отмеченные в ленте видео — снять выбор
         close();
         return pageToast(text);
       }
@@ -769,7 +770,7 @@
       .catch(() => {});
   }
 
-  const pageChannel = () => (document.querySelector("ytd-watch-metadata #channel-name a, #owner #channel-name a, ytd-shorts yt-reel-channel-bar-view-model a, ytd-shorts .ytReelChannelBarViewModelChannelName a")?.textContent || "").trim();
+  const pageChannel = () => globalThis.__ytcsPage?.openNow().channel || "";
   function ask(msg) {
     try {
       return chrome.runtime.sendMessage(msg).catch(() => null);

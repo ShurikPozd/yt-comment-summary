@@ -96,6 +96,10 @@
     return s == null ? null : core.total(s, gainNow);
   }
 
+  // То же, но ползунок в самом низу — это 0, а не «неизвестно»
+  const levelNow = () => (askVol()?.volume === 0 ? 0 : totalNow());
+  const stepFrom = (now, dir, by) => (now === 0 ? (dir > 0 ? by || core.stepSize : null) : core.step(now, dir, by));
+
   // Усиление и выравнивание — в общий граф (на рекламе — как есть, без них)
   let audioState = "ok";
   function syncAudio() {
@@ -261,11 +265,11 @@
       if (!e.target?.closest?.(VOL_UI) || !e.target.closest("#movie_player") || e.ctrlKey || !e.deltaY) return;
       const v = mainVideo();
       if (!v || adShowing() || !alive()) return;
-      const now = totalNow();
+      const now = levelNow();
       if (now == null) return;
       e.preventDefault(); // страница не прокручивается
       e.stopPropagation();
-      userVol(core.step(now, e.deltaY < 0 ? 1 : -1, core.wheel));
+      userVol(stepFrom(now, e.deltaY < 0 ? 1 : -1, core.wheel));
     },
     { capture: true, passive: false }
   );
@@ -316,18 +320,19 @@
       pill.append(btn(-1, "M6 12h12", "Тише"), document.createElement("span"), btn(1, "M6 12h12M12 6v12", "Громче — можно выше 100 %, до 300 %"));
       pill.addEventListener("click", (e) => {
         const b = e.target.closest("button");
-        const now = totalNow();
-        if (b && now != null && !adShowing()) userVol(core.step(now, Number(b.dataset.dir)));
+        const now = levelNow();
+        if (b && now != null && !adShowing()) userVol(stepFrom(now, Number(b.dataset.dir)));
         drawPill();
       });
       // не двигать ползунок YouTube и не ставить видео на паузу
       for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) pill.addEventListener(t, (e) => e.stopPropagation());
+      pill.addEventListener("mousedown", (e) => e.preventDefault()); // фокус остаётся у плеера: пробел — пауза
     }
     if (pill.parentElement !== area) area.append(pill);
     drawPill();
   }
   function drawPill() {
-    const now = pill && totalNow();
+    const now = pill && levelNow();
     if (now == null) return;
     const [less, label, more] = pill.children;
     const text = core.fmtVol(now) || "0 %";
@@ -611,12 +616,12 @@
     },
     reset,
     // громкость открытого видео (ползунок × усиление) и шаг − / + (меню расширения)
-    vol: () => totalNow() ?? 100,
-    label: () => core.fmtVol(totalNow() ?? 100),
+    vol: () => levelNow() ?? 100,
+    label: () => core.fmtVol(levelNow() ?? 100) || "0 %",
     step(dir) {
-      const now = totalNow();
+      const now = levelNow();
       if (now == null) return;
-      userVol(core.step(now, dir));
+      userVol(stepFrom(now, dir));
     },
     // для проверок: усиление и состояние графа
     debug: () => ({ gainNow, audioState, vstate: { ...vstate }, cur: { ...cur }, graph: audio()?.status?.(mainVideo()) }),

@@ -83,6 +83,8 @@
   // «Двойные субтитры»: список дорожек от «главного мира» (dualsubs-main.js) и json3
   if (q.get("dual")) {
     store.settings.dualSubs = true;
+    // показываются только при включённых субтитрах YouTube (кнопка CC)
+    document.querySelector(".ytp-subtitles-button")?.setAttribute("aria-pressed", "true");
     const ev = (s, d, t) => ({ tStartMs: s, dDurationMs: d, segs: [{ utf8: t }] });
     const orig = { events: [ev(60000, 4000, "Hello, this is a cozy wooden house")] };
     const tr = { events: q.get("dual") === "2" ? [ev(60000, 4000, "Привет, это уютный деревянный дом")] : [] };

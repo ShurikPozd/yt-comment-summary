@@ -97,6 +97,8 @@
     if (info?.videoId === vid && info.title) metaCache.set(vid, { title: String(info.title), len: Number(info.len) || 0 });
     let ch = null;
     if (info && info.videoId === vid && (info.channelId || info.name)) ch = { id: info.channelId || "", name: String(info.name || "").trim() };
+    // плеер ещё отвечает про прошлое видео — и канал на странице прошлый: спросим через секунду
+    else if (!short && info?.videoId && info.videoId !== vid) return null;
     else ch = channelFromDom(short);
     if (ch) chanCache.set(vid, ch);
     return ch;

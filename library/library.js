@@ -51,6 +51,7 @@ const TITLES = {
 export function setView(v, { silent = false } = {}) {
   const changed = state.view !== v;
   if (changed && !silent) closeWatch();
+  if (changed) document.dispatchEvent(new Event("ytcs-lib:digest-shown")); // закрыть «Проверку подписок»
   state.view = v;
   document.body.dataset.view = v;
   for (const b of document.querySelectorAll(".views [data-view]")) b.setAttribute("aria-selected", String(b.dataset.view === v));
