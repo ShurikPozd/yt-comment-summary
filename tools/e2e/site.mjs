@@ -105,6 +105,22 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const json = (o, status = 200) => ({ status, headers: { "content-type": "application/json; charset=utf-8" }, body: Buffer.from(JSON.stringify(o)) });
 const text = (s, type, status = 200) => ({ status, headers: { "content-type": type }, body: Buffer.from(s) });
 
+// Shorts: слой поверх ролика и правила YouTube для него (декабрь 2026) — в широком окне название слева
+// от ролика, а колонку кнопок за ролик выносит отступ названия (ExtractOverlay); в узком — как раньше
+const SHORTS = `<!doctype html><html dark><head><title>Short - YouTube</title><style>
+body { margin: 0; background: #0f0f0f; } ytd-shorts { display: block; position: relative; width: 1176px; height: 662px; --ytd-shorts-player-width: 372px; }
+ytd-shorts > i { position: absolute; left: 402px; width: 372px; height: 662px; background: #456; }
+yt-reel-player-overlay-view-model { position: absolute; left: 0; width: 1176px; height: 662px; display: flex; justify-content: space-between; }
+.ytReelPlayerOverlayViewModelMetadataContainer { width: 100%; min-width: 0; }
+.ytReelPlayerOverlayViewModelActionsContainer { display: flex; align-items: flex-end; padding: 0 12px; }
+.ytReelPlayerOverlayViewModelHostExtractOverlay .ytReelPlayerOverlayViewModelMetadataContainer { width: calc((100% - 372px) / 2); margin-right: 372px; }
+.ytReelPlayerOverlayViewModelHostExtractOverlay .ytReelPlayerOverlayViewModelActionsContainer { flex-grow: 1; }
+.old { left: 402px !important; width: 440px !important; }
+reel-action-bar-view-model { display: flex; flex-direction: column; height: 400px; }</style></head><body><ytd-shorts><i></i>
+<yt-reel-player-overlay-view-model class="ytReelPlayerOverlayViewModelHostExtractOverlay ytReelPlayerOverlayViewModelHostExtractActionBar">
+<div class="ytReelPlayerOverlayViewModelMetadataContainer"></div><div class="ytReelPlayerOverlayViewModelActionsContainer"><reel-action-bar-view-model></reel-action-bar-view-model></div>
+</yt-reel-player-overlay-view-model></ytd-shorts></body></html>`;
+
 /**
  * Ответ на запрос или null — «чужой» запрос (тест его отклонит и запишет).
  * log — журнал запросов к ИИ: { url, body }.
@@ -115,6 +131,7 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
   if (host === "www.youtube.com") {
     const p = u.pathname;
     if (p === "/watch") return text(page(FX("watch-flexy.html"), { title: `${VIDEO.title} - YouTube` }), "text/html; charset=utf-8");
+    if (p.startsWith("/shorts/")) return text(SHORTS, "text/html; charset=utf-8");
     if (p === "/") return text(page(FX("home-browse.html")), "text/html; charset=utf-8");
     if (p === "/e2e/player.js") return { status: 200, headers: { "content-type": "text/javascript; charset=utf-8" }, body: PLAYER_JS };
     if (p === "/e2e/media.wav") {

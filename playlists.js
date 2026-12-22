@@ -817,10 +817,13 @@
     .ytcs-sbtn svg { width: 24px; height: 24px; }
     .ytcs-sbtn span { margin-top: 4px; font: 400 12px/18px Roboto, Arial, sans-serif; color: #0f0f0f; }
     html[dark] .ytcs-sbtn span { color: #f1f1f1; }
-    /* подписи колонки («Поделиться») стояли впритык к видео — отодвигаем её на 12 px;
-       затемнение под названием у YouTube на те же 12 px уже ролика — справа оставалась светлая полоса */
-    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
-    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
+    /* подписи колонки («Поделиться») стояли впритык к видео — отодвигаем её;
+       затемнение под названием у YouTube на те же 12 px уже ролика — справа оставалась светлая полоса.
+       В раскладке ExtractOverlay (декабрь 2026) название — слева от ролика, и этим же отступом YouTube
+       обводит колонку вокруг видео: там его не трогаем, иначе кнопки ложатся на ролик */
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(10px); /* больше — слой YouTube срежет край «Поделиться» */ }
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractOverlay > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar:not(.ytReelPlayerOverlayViewModelHostExtractOverlay) > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
   // список, а не закладка: закладка рядом — родная кнопка YouTube «Сохранить»
   const SAVE_ICON = SVG('<path d="M4 5.5h12"/><path d="M4 11h12"/><path d="M4 16.5h6"/><path d="M17 13.75v6"/><path d="M14 16.75h6"/>');
   // уже сохранён хоть в один плейлист — галочка вместо плюса

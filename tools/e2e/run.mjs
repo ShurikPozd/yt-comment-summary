@@ -601,6 +601,22 @@ await step("свёрнутая плашка «Пропустить» не ска
   return `высота ${ys[0]} при любой панели, «Пропустить» → 4:40`;
 });
 
+// ---------- Shorts ----------
+// кнопка «Плейлисты» в колонке, и колонка — справа от ролика, а не на нём (в обеих раскладках YouTube)
+const shortsTab = await openTab(`https://www.youtube.com/shorts/${VIDEO.id}`);
+await step("Shorts: колонка кнопок рядом с роликом, а не на нём", async () => {
+  const Z = shortsTab.sid;
+  must(await until(Z, "document.querySelector('reel-action-bar-view-model .ytcs-sbtn')", 8000), "нет кнопки «Плейлисты»");
+  const gap = () => evalIn(Z, "Math.round(document.querySelector('reel-action-bar-view-model').getBoundingClientRect().left - document.querySelector('ytd-shorts > i').getBoundingClientRect().right)");
+  const wide = await gap();
+  must(wide >= 0, `широкое окно: колонка на ролике (${wide} px)`);
+  await evalIn(Z, "document.querySelector('yt-reel-player-overlay-view-model').className = 'ytReelPlayerOverlayViewModelHostExtractActionBar old'");
+  const narrow = await gap();
+  must(narrow >= 0, `узкое окно: колонка на ролике (${narrow} px)`);
+  return `отступ ${wide} и ${narrow} px`;
+});
+await b.send("Target.closeTarget", { targetId: shortsTab.targetId });
+
 // ---------- главная ----------
 const home = await openTab("https://www.youtube.com/");
 const H = home.sid;
