@@ -11,6 +11,8 @@
 // "ytcs-ds:ask" → синхронно "ytcs-ds:info" (JSON в detail);
 // "ytcs-ds:prime" (detail {lang, kind}) — включить дорожку, чтобы плеер её запросил;
 // "ytcs-ds:restore" — вернуть субтитры плеера, как было до prime;
+// "ytcs-ds:show" (detail {lang, kind}) — двойные выключили: оставить обычные субтитры плеера, но
+//   только на этом видео — YouTube запоминает CC для всех, поэтому, уходя с видео, выключаем обратно;
 // "ytcs-ds:url" (от нас) — плеер запросил субтитры, detail — адрес.
 (() => {
   if (window.__ytcsDualMain || window.top !== window) return;
@@ -18,7 +20,8 @@
 
   const player = () => document.getElementById("movie_player");
   const urls = new Map(); // id видео → последний рабочий адрес timedtext
-  let saved = null; // { vid, track } — субтитры плеера до нашего prime
+  let saved = null; // { vid, on, track } — субтитры плеера до нашего prime
+  let shown = false; // обычные субтитры включили мы (show), а не вы
 
   const videoOf = ({ name, decodedBodySize }) => {
     try {
@@ -53,6 +56,13 @@
     }
   };
 
+  const ccOn = (p) => p.querySelector(".ytp-subtitles-button")?.getAttribute("aria-pressed") === "true";
+  const setTrack = (p, { lang, kind }) => p.setOption("captions", "track", kind ? { languageCode: lang, kind } : { languageCode: lang });
+  const turnOff = (p) => {
+    p.setOption("captions", "track", {});
+    p.unloadModule?.("captions"); // и запомненное YouTube «выкл.» тоже
+  };
+
   document.addEventListener("ytcs-ds:ask", () => {
     let info = null;
     try {
@@ -85,13 +95,13 @@
       const p = player();
       const vid = p?.getVideoData?.()?.video_id;
       if (!p || !vid || !want.lang) return;
-      if (!saved || saved.vid !== vid) saved = { vid, track: { ...curTrack(p) } };
+      if (!saved || saved.vid !== vid) saved = { vid, on: ccOn(p), track: { ...curTrack(p) } };
       p.loadModule?.("captions");
       const cur = curTrack(p);
       if (cur.languageCode === want.lang && (cur.kind || "") === (want.kind || "") && !cur.translationLanguage) {
         p.setOption("captions", "reload", true); // та же дорожка уже загружена — пусть запросит снова
       } else {
-        p.setOption("captions", "track", want.kind ? { languageCode: want.lang, kind: want.kind } : { languageCode: want.lang });
+        setTrack(p, want);
       }
     } catch (err) {
       /* плеер не готов — dualsubs.js попробует позже */
@@ -107,12 +117,38 @@
       if (!p || p.getVideoData?.()?.video_id !== s.vid) return;
       if (s.track?.languageCode) {
         p.setOption("captions", "track", s.track);
-      } else {
-        p.setOption("captions", "track", {});
-        p.unloadModule?.("captions"); // субтитры были выключены — выключаем (и запомненное YouTube «выкл.» тоже)
-      }
+      } else if (!s.on) {
+        turnOff(p); // субтитры были выключены — выключаем
+      } // CC была нажата, а дорожку плеер ещё не назвал — оставляем включёнными
     } catch (err) {
       /* не вышло — останутся включёнными, но спрятаны нашей плашкой */
     }
   });
+
+  document.addEventListener("ytcs-ds:show", (e) => {
+    try {
+      const want = JSON.parse(e.detail || "{}");
+      const p = player();
+      if (!p || !want.lang || ccOn(p)) return;
+      p.loadModule?.("captions");
+      setTrack(p, want);
+      shown = true;
+    } catch (err) {
+      /* плеер не готов — субтитры включит кнопка CC */
+    }
+  });
+  const leave = () => {
+    if (!shown) return;
+    shown = false;
+    try {
+      turnOff(player());
+    } catch (err) {
+      /* плеера уже нет */
+    }
+  };
+  document.addEventListener("yt-navigate-start", leave);
+  window.addEventListener("pagehide", leave);
+  // нажали CC или клавишу C сами — дальше решаете вы
+  document.addEventListener("click", (e) => e.isTrusted && e.target.closest?.(".ytp-subtitles-button") && (shown = false), true);
+  document.addEventListener("keydown", (e) => e.isTrusted && e.code === "KeyC" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (shown = false), true);
 })();

@@ -2476,6 +2476,55 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   delete globalThis.chrome;
 }
 
+// ---------- двойные субтитры: субтитры плеера включаем и возвращаем (dualsubs-main.js) ----------
+{
+  const src = readFileSync(new URL("../dualsubs-main.js", import.meta.url), "utf8");
+  // плеер-заглушка: cc — кнопка нажата, track — что отвечает плеер
+  const stand = (cc, track) => {
+    const p = { cc, track };
+    const player = {
+      getVideoData: () => ({ video_id: "v1" }),
+      querySelector: () => ({ getAttribute: () => String(p.cc) }),
+      getOption: () => p.track,
+      setOption: (_, name, t) => name === "track" && ((p.track = t), (p.cc = Boolean(t.languageCode))),
+      loadModule() {},
+      unloadModule: () => ((p.cc = false), (p.track = {})),
+    };
+    const document = Object.assign(new EventTarget(), { getElementById: () => player });
+    const window = new EventTarget();
+    window.top = window;
+    vm.runInContext(src, vm.createContext({ window, document, URL, CustomEvent, PerformanceObserver: class { observe() {} } }));
+    const send = (name, d) => document.dispatchEvent(new CustomEvent("ytcs-ds:" + name, { detail: d ? JSON.stringify(d) : "" }));
+    return { p, send, nav: () => document.dispatchEvent(new Event("yt-navigate-start")), hide: () => window.dispatchEvent(new Event("pagehide")) };
+  };
+  const en = { lang: "en", kind: "asr" };
+  let s = stand(false, {});
+  s.send("prime", en);
+  s.send("restore");
+  ok(!s.p.cc, "субтитры были выключены — после запроса адреса снова выключены");
+  s = stand(true, { languageCode: "de" });
+  s.send("prime", en);
+  s.send("restore");
+  ok(s.p.cc && s.p.track.languageCode === "de", "были включены — возвращается ваша дорожка");
+  s = stand(true, {});
+  s.send("prime", en);
+  s.send("restore");
+  ok(s.p.cc, "CC нажата, а дорожку плеер ещё не назвал — субтитры не выключаем");
+  s = stand(false, {});
+  s.send("show", en);
+  ok(s.p.cc && s.p.track.languageCode === "en" && s.p.track.kind === "asr", "двойные выключили — оригинал остаётся обычными субтитрами");
+  s.nav();
+  ok(!s.p.cc, "ушли на другое видео — CC снова выключена, как была у вас");
+  s = stand(false, {});
+  s.send("show", en);
+  s.hide();
+  ok(!s.p.cc, "обновили или закрыли страницу — CC тоже как была");
+  s = stand(true, { languageCode: "de" });
+  s.send("show", en);
+  s.nav();
+  ok(s.p.cc && s.p.track.languageCode === "de", "CC включали вы — не трогаем");
+}
+
 // ---------- двойные субтитры (dualsubs-core.js) ----------
 {
   const ctx = vm.createContext({ URL });

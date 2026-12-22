@@ -387,6 +387,8 @@
   function setEnabled(on, lang, byUser) {
     const nextLang = core.langOf(lang);
     if (on && !enabled && byUser && document.visibilityState === "visible") forcedVid = "*";
+    // CC у вас выключена, а строки показывали мы: выключили двойные — оригинал остаётся обычными субтитрами
+    const keep = !on && enabled && byUser && st?.state === "ready" && forcedVid === st.vid && !ccOn() ? st.plan.src : null;
     if (!on) forcedVid = "";
     const changed = on !== enabled || nextLang !== target;
     enabled = on;
@@ -397,6 +399,7 @@
     reset();
     if (!enabled) {
       dropUi();
+      if (keep) toMain("ytcs-ds:show", keep);
       return;
     }
     tick = setInterval(() => {
