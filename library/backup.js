@@ -153,7 +153,7 @@ function autoLine() {
   const a = bk.auto || {};
   const last = a.at ? `Последняя — ${ago(a.at)}${a.size ? ` (${Math.max(1, Math.round(a.size / 1024))} КБ)` : ""}.` : "Ещё не отправлялась.";
   const err = a.err ? ` Не получилось: ${a.err}` : "";
-  return `Файл с той же копией — в ваш чат с ботом, раз в неделю или по кнопке. ${last}${err}`;
+  return `Файл с той же копией — в ваш закрытый канал с копиями, раз в неделю или по кнопке. ${last}${err}`;
 }
 
 async function loadAuto() {
@@ -168,7 +168,7 @@ async function sendNow() {
   bk.sending = false;
   await loadAuto();
   if (r?.err) bk.err = `Копия не отправилась: ${r.err}`;
-  else bk.msg = "Копия отправлена — файл в вашем чате с ботом.";
+  else bk.msg = "Копия отправлена — файл в вашем закрытом канале с копиями.";
   render();
 }
 
