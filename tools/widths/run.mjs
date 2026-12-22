@@ -106,7 +106,7 @@ async function openTab() {
   return { send, js, close: () => (ws.close(), fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`).catch(() => {})) };
 }
 
-async function check(tab, j) {
+async function check(tab, j, last) {
   const size = (h) => tab.send("Emulation.setDeviceMetricsOverride", { width: j.w, height: h, deviceScaleFactor: DPR, mobile: false });
   await size(j.h || 860);
   await tab.send("Page.navigate", { url: "about:blank" });
@@ -136,6 +136,9 @@ async function check(tab, j) {
     })`);
     low = await look();
     if (low.length) await sleep(1000), (low = await look()); // стенд мог ещё дорисовываться
+    // кнопки нет вовсе: под нагрузкой щелчок стенда приходит раньше, чем страница готова, — открываем
+    // её заново; нет и во второй раз — это ошибка
+    if (!last && low.some((s) => s.endsWith("нет на экране"))) throw new Error("главной кнопки нет на экране");
     if (j.full) await size(j.h || 860), await sleep(100);
   }
   if (j.full) {
@@ -168,7 +171,7 @@ await Promise.all(
       let bad;
       for (let i = 0; i < 2 && !bad; i++) {
         try {
-          bad = await check(tab, j);
+          bad = await check(tab, j, i > 0);
         } catch (e) {
           if (i) bad = [`стенд: ${e.message}`];
         }
