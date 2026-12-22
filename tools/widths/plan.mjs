@@ -32,7 +32,22 @@ const yt = (key, extra = {}) => ({ ...by(key), h: 860, widths: PAGE, ...extra, b
 const queued = "document.querySelectorAll('#cont .card').length > 1 && performance.now() > 1500";
 const has = (sel) => `document.querySelector(${JSON.stringify(sel)}) && performance.now() > 1500`;
 
-export const PLAN = [
+// главные кнопки стенда — должны быть видны без прокрутки (run.mjs, must); у первой карточки
+// меряем обложку: до первого видео не должно быть горы кнопок
+const MUST = {
+  "lib-queue": ["#q-play", "[data-act=triage]", "#more-btn"],
+  "lib-digest": ["#d-read", "#d-show button", "#digest .card:first-child img", "#more-btn"],
+  "lib-pl-360": ["#grid .card:first-child img", "#more-btn"],
+  "lib-triage": [".t-acts.main .t-btn"],
+  "lib-notes-edit": [".nt-eb button"],
+  "lib-backup": ["[data-bk=export]"],
+  "lib-more": ["#more-menu .ctx-item"],
+  "lib-more-digest": ["#more-menu .ctx-item"],
+  "yt-menu": [".ytcs-pane:not([hidden]) .ytcs-item"],
+  "yt-menu-tools": [".ytcs-pane:not([hidden]) .ytcs-item"],
+  "yt-menu-video": [".ytcs-pane:not([hidden]) .ytcs-item"],
+};
+const PLANS = [
   { ...by("panel"), h: 860, full: true, widths: PANEL },
   { ...by("panel-lists"), h: 860, full: true, widths: PANEL },
   { ...by("panel-limit"), h: 860, full: true, widths: PANEL },
@@ -64,3 +79,4 @@ export const PLAN = [
   { ...by("yt-embed-player"), widths: [320, 480, 988], h: 420 },
   { ...by("yt-embed-ctx"), widths: [320, 480, 988], h: 420 },
 ];
+export const PLAN = PLANS.map((p) => ({ ...p, must: MUST[p.key.replace(/-(panel|page)$/, "")] }));

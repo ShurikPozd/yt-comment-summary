@@ -20,6 +20,8 @@ box.innerHTML = `
     ${row('data-more="qset"', "settings", "Как работает очередь", "Убирать досмотренное, следующее — само, что предлагать в конце", "queue-only mm-qset")}
     ${row('data-act="qclear"', "close", "Очистить очередь", "", "queue-only mm-q danger")}
     ${row('data-dact="check"', "check", "Проверить подписки", "Кто давно ничего не выпускал и какие каналы похожи на перепроданные", "digest-only sc-start")}
+    ${row('data-more="dgrp" aria-checked="false"', "library", "Группировать по каналам", "", "digest-only mm-dnarrow").replace('"menuitem"', '"menuitemcheckbox"')}
+    ${row('data-more="dshorts" aria-checked="false"', "eye", "Скрывать Shorts", "", "digest-only mm-dnarrow").replace('"menuitem"', '"menuitemcheckbox"')}
   </div>
   <div class="mm-group">
     ${EMBED ? row('data-more="stats"', "chart", "Статистика", "Сколько смотрели и сколько сэкономили") : ""}
@@ -42,6 +44,15 @@ export function syncMore() {
   if (Date.now() - armed > 4000) box.querySelector("[data-act=qclear]").innerHTML = `${icon("close", { size: 18 })}<span>Очистить очередь</span>`;
 }
 
+// «Подписки»: галочки повторяют переключатели раздела (в узком окне самих переключателей нет)
+const byChannel = () => document.querySelector('#d-grp [data-dgrp="channel"]');
+function syncDigest() {
+  const grp = box.querySelector("[data-more=dgrp]");
+  grp.setAttribute("aria-checked", byChannel().getAttribute("aria-checked"));
+  grp.disabled = byChannel().disabled; // открыт один канал — группировать нечего
+  box.querySelector("[data-more=dshorts]").setAttribute("aria-checked", String($("#d-shorts").value === "hide"));
+}
+
 export function closeMore(focus = false) {
   if (box.hidden) return;
   box.hidden = true;
@@ -51,6 +62,7 @@ export function closeMore(focus = false) {
 
 function openMore() {
   syncMore();
+  syncDigest();
   box.hidden = false;
   btn.setAttribute("aria-expanded", "true");
   items()[0]?.focus({ preventScroll: true });
@@ -85,7 +97,7 @@ box.addEventListener(
   "click",
   (e) => {
     const it = e.target.closest(".ctx-item");
-    if (!it || it.matches("[data-more=stats], [data-welcome], #where, [data-act=qclear]")) return;
+    if (!it || it.matches("[data-more=stats], [data-welcome], #where, [data-act=qclear], [data-more^=d]")) return;
     const view = it.matches("[data-td]") ? "lib" : state.view;
     const { stats, notes } = document.body.dataset;
     if (stats || notes || view !== state.view || !$("#watch").hidden) {
@@ -102,6 +114,11 @@ box.addEventListener("click", (e) => {
   if (it.dataset.act === "qclear" && Date.now() - armed > 4000) return void (armed = Date.now()); // ждём подтверждения
   armed = 0;
   if (it.dataset.dact === "check") void import("./channels-check.js").then((m) => m.openCheck());
+  if (it.dataset.more === "dgrp") (it.getAttribute("aria-checked") === "true" ? document.querySelector('#d-grp [data-dgrp="day"]') : byChannel()).click();
+  if (it.dataset.more === "dshorts") {
+    $("#d-shorts").value = it.getAttribute("aria-checked") === "true" ? "shelf" : "hide";
+    $("#d-shorts").dispatchEvent(new Event("change"));
+  }
   if (it.dataset.more === "stats") $("#st-tab").click();
   if (it.dataset.more === "qset") {
     // узкое окно: настройки очереди не стоят перед видео — показываются отсюда

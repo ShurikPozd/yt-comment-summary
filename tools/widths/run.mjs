@@ -20,6 +20,8 @@ const OUT = process.env.WIDTHS_OUT || "";
 const DPR = Number(process.env.WIDTHS_DPR || 2);
 const only = (process.env.WIDTHS_ONLY || "").split(",").filter(Boolean).map(Number);
 const keys = process.argv.slice(2);
+// окно Chrome на MacBook 14" — 949 вместе с шапкой Chrome и панелью закладок
+const MUST_H = Number(process.env.WIDTHS_MUST_H || 800);
 const TABS = Number(process.env.WIDTHS_TABS || 4);
 const probe = readFileSync(join(HERE, "probe.js"), "utf8");
 const allow = readFileSync(join(HERE, "allow.txt"), "utf8")
@@ -120,6 +122,22 @@ async function check(tab, j) {
   if (j.act) await tab.js(j.act);
   await sleep(j.settle ?? 600);
   await tab.js("document.fonts.ready.then(() => 1)");
+  // главные кнопки (must) — на экране сразу, без прокрутки: и по высоте окна MacBook 14"
+  let low = [];
+  if (j.must) {
+    if (j.full) await size(MUST_H), await sleep(200);
+    const look = () => tab.js(`(${JSON.stringify(j.must)}).flatMap((q) => {
+      const list = [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length);
+      if (!list.length) return ["не видно: " + q + " — нет на экране"];
+      return (q.endsWith(" img") ? list.slice(0, 1) : list).flatMap((e) => { const r = e.getBoundingClientRect(); let b = innerHeight, t = 0;
+        for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== "visible") { const c = p.getBoundingClientRect(); b = Math.min(b, c.bottom); t = Math.max(t, c.top); }
+        const d = Math.max(r.bottom - b, t - r.top);
+        return d > 1 ? ["не видно: " + q + " «" + (e.textContent || "").trim().slice(0, 24) + "» — за краем по высоте на " + Math.round(d) + " px"] : []; });
+    })`);
+    low = await look();
+    if (low.length) await sleep(1000), (low = await look()); // стенд мог ещё дорисовываться
+    if (j.full) await size(j.h || 860), await sleep(100);
+  }
   if (j.full) {
     // вся страница целиком: то, что ниже окна, тоже проверяем
     const doc = await tab.js("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)");
@@ -137,7 +155,7 @@ async function check(tab, j) {
     const s = await tab.send("Page.captureScreenshot", { format: "png" });
     if (s.result?.data) writeFileSync(join(OUT, `${j.tag}.png`), Buffer.from(s.result.data, "base64"));
   }
-  return bad;
+  return [...low, ...bad];
 }
 
 const results = [];

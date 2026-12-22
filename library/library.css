@@ -4821,6 +4821,38 @@ body.embed #st-tab {
   }
 }
 
+/* «Подписки» в узком окне: над видео — только «Всё просмотрено», «Новые / Вся неделя» и каналы;
+   группировка и Shorts (их меняют редко) — галочками в «⋯ Ещё» */
+@media (min-width: 641px) {
+  .more-menu .mm-dnarrow {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  body[data-view="digest"] .filters :is(.d-grp, .sort.digest-only) {
+    display: none;
+  }
+  body[data-view="digest"] .filters {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "read" "seg";
+  }
+}
+
+.ctx-item[role="menuitemcheckbox"]::after {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 5px;
+  margin: -4px 2px 0 auto;
+}
+
+.ctx-item[aria-checked="true"]::after {
+  border-left: 2px solid var(--accent-ink);
+  border-bottom: 2px solid var(--accent-ink);
+  rotate: -45deg;
+}
+
 @media (max-width: 1100px) {
   body:not(.qset-on) .q-side .q-set {
     display: none;
@@ -5964,30 +5996,46 @@ body.embed .pl-pick-btn {
     grid-template-columns: 1fr 1fr;
     width: 100%;
   }
+  /* заголовок — строкой, под ним «Порядок» и «Закончить» рядом и поровну */
+  body.embed .t-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  body.embed .t-ttl {
+    grid-column: 1 / -1;
+  }
+  body.embed .t-top select {
+    width: 100%;
+  }
+  body.embed .t-top button.ghost {
+    justify-content: center;
+  }
+  /* шапка и кнопки — в два ряда: видео меньше, чтобы все четыре действия были видны без прокрутки */
+  .t-stage {
+    --tw: clamp(14rem, calc((100vh - 500px) * 16 / 9), 1100px);
+  }
 }
 
 @media (max-width: 420px) {
-  /* вкладки целиком: счётчик — уголком над вкладкой, а не рядом со словом */
+  /* вкладки целиком: счётчик — цифрой вплотную за своим словом, внутри своей вкладки
+     (кружок не помещается, а уголком между вкладками непонятно, чей он) */
   body.embed .views {
-    gap: 0;
-    margin-top: -7px;
-    padding: 7px 8px 0 0;
+    gap: 2px;
   }
   body.embed .views button {
-    position: relative;
     flex: 1 0 auto;
     justify-content: center;
-    padding: 0 10px;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 14px;
   }
   body.embed .views .badge {
-    position: absolute;
-    top: -7px;
-    right: -8px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    font-size: 11px;
-    line-height: 18px;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    color: var(--accent-ink);
+    font-size: 12px;
   }
   /* поиск: значки рядом меньше, лупа не отнимает место у слова «Поиск» */
   body.embed .where {
@@ -6006,13 +6054,9 @@ body.embed .pl-pick-btn {
   /* «Подписки»: «Всё просмотрено» — во всю строку, а не в две, полка Shorts — под переключателями */
   body[data-view="digest"] .filters {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "read" "seg" "shorts";
+    grid-template-areas: "read" "seg";
   }
-  body[data-view="digest"] .filters .sort.digest-only {
-    justify-self: stretch;
-  }
-  body[data-view="digest"] .filters .sort.digest-only select {
-    width: 100%;
+  body[data-view="digest"] .d-show button {
     height: round(2.3rem, 1px); /* целой высоты: кнопки ниже не встают на полпикселя */
   }
   /* шапка канала: названию — место, кнопка «Все каналы» уходит на свою строку */
