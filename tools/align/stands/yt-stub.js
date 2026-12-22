@@ -216,7 +216,7 @@
       await new Promise((r) => setTimeout(r, 300));
       document.querySelector('.ytcs-menu [data-pane-open="video"]')?.click();
     },
-    // меню, экран «Плеер ›» (переключатели, «Сбросить громкость канала»)
+    // меню, экран «Плеер ›» (переключатели, «Сбросить громкость»)
     playerPane: async () => {
       document.querySelector(".ytcs-btn")?.click();
       await new Promise((r) => setTimeout(r, 300));

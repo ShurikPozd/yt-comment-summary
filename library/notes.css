@@ -550,13 +550,34 @@ body.embed .notes {
   .nt-vacts {
     margin-left: -8px;
   }
+  /* правка: поле и кнопки — под временем, во всю ширину карточки */
+  .nt-row.editing {
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+  .nt-row.editing .nt-edit {
+    flex: 1 1 100%;
+  }
   .nt-eb {
     flex: 1 1 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .nt-eb button {
+  .nt-eb button.primary,
+  .nt-eb button.ghost {
     justify-content: center;
+    padding-inline: 8px;
+  }
+  .nt-btns button.ghost {
+    justify-content: center;
+    padding-inline: 10px;
+  }
+}
+
+/* панель 320: две подписи помещаются только без значков */
+@container (max-width: 330px) {
+  .nt-btns button.ghost svg {
+    display: none;
   }
 }
 

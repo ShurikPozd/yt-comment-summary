@@ -7,6 +7,8 @@
 #                 Windows: панель и библиотека рисуются шрифтом Segoe UI Variable, а его есть
 #                 только в Windows — на Linux вместо него встал бы другой шрифт с другими
 #                 отклонениями, и тест мерил бы не то, что видит пользователь. ~6–8 мин.
+#   «Узкие окна» — node tools/widths/run.mjs: на ширинах 320–1512 ничего не вылезает, не
+#                 обрезано и не налезает друг на друга (tools/widths). Windows, ~3 мин.
 # Секреты не нужны: local-config.js в репозиторий не попадает, проверкам он не нужен.
 name: Проверки
 
@@ -151,3 +153,32 @@ jobs:
           name: align-${{ github.run_number }}
           path: ${{ runner.temp }}/align
           retention-days: 14
+
+  widths:
+    name: Узкие окна
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Ничего не ломается на узких ширинах
+        id: widths
+        run: |
+          set -o pipefail
+          export WIDTHS_OUT="$(cygpath -m "$RUNNER_TEMP")/widths"
+          node tools/widths/run.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Снимки в артефакты
+        if: ${{ !cancelled() && steps.widths.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: widths-${{ github.run_number }}
+          path: ${{ runner.temp }}/widths
+          retention-days: 7

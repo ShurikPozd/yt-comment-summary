@@ -149,7 +149,7 @@
         <div class="ed" role="dialog" aria-label="Заметка" hidden>
           <div class="row">
             <span class="tc"></span>
-            <input type="text" maxlength="${C.MAX_TEXT}" autocomplete="off" spellcheck="true" placeholder="Заметка к этому моменту — Enter сохранит" aria-label="Текст заметки" />
+            <input type="text" maxlength="${C.MAX_TEXT}" autocomplete="off" spellcheck="true" placeholder="Заметка к этому моменту" aria-label="Текст заметки" />
             <span class="btns">
               <button type="button" class="save" title="Сохранить и продолжить — Enter">${OK_SVG}<span>Сохранить</span></button>
               <button type="button" class="cancel" title="Отмена — Esc"><span>Отмена</span></button>

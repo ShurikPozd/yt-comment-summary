@@ -1407,7 +1407,7 @@
         <div class="ytcs-group">
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="channelVolume">${UI_ICONS.volume}<span class="ytcs-label">Громкость по каналам</span><span class="ytcs-switch"></span></button>
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="volumeLeveler" title="Тихие места громче, громкие тише — удобно для подкастов и фильмов">${UI_ICONS.leveler}<span class="ytcs-label">Выравнивать громкость</span><span class="ytcs-switch"></span></button>
-        <button class="ytcs-item" role="menuitem" data-act="volreset" hidden>${UI_ICONS.speedreset}<span class="ytcs-label ytcs-ellipsis">Сбросить громкость канала</span><span class="ytcs-aside">100&nbsp;%</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="volreset" hidden>${UI_ICONS.speedreset}<span class="ytcs-label ytcs-ellipsis">Сбросить громкость</span><span class="ytcs-aside">100&nbsp;%</span></button>
         </div>
         <div class="ytcs-group">
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="introSkip" title="Отметьте, где кончается вступление, — в следующих видео канала оно пропустится само">${UI_ICONS.intro}<span class="ytcs-label">Пропускать вступления по каналам</span><span class="ytcs-switch"></span></button>

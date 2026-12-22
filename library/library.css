@@ -3518,17 +3518,19 @@ body.embed .where {
   flex-wrap: wrap;
 }
 
+/* строки целой высоты: кнопки ниже не встают на доли пикселя */
 .st-card-h h3 {
   margin: 0;
   font-size: 1.18rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: round(1.25em, 1px);
 }
 
 .st-card-h p {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 0.92rem;
+  line-height: round(1.4em, 1px);
 }
 
 .st-legend {
@@ -5878,6 +5880,118 @@ body.embed .pl-pick-btn {
 @media (max-width: 1360px) {
   #tabs-text,
   #sync-text {
+    display: none;
+  }
+}
+
+/* ---------- узкие места: боковая панель 320–420 и окно рядом с ней (проверка — tools/widths) ----------
+   На Mac шрифт шире, чем Segoe UI, поэтому запас нужен больше, чем кажется на Windows. */
+@media (max-width: 1360px) {
+  #d-sync-text {
+    display: none;
+  }
+}
+
+/* до 1580 px (MacBook 14" — 1512) шапке тесно: место — подсказке поиска, а не клавише «/»
+   и не статусу вкладок (их число есть в кнопке «Собрать открытые вкладки») */
+@media (max-width: 1580px) {
+  #tabs-text,
+  .search .hint {
+    display: none;
+  }
+}
+
+/* «Разобрать завалы»: четыре кнопки в ряд — только когда правда помещаются */
+@media (max-width: 860px) {
+  .t-acts.main {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  /* вкладки целиком: счётчик — уголком над вкладкой, а не рядом со словом */
+  body.embed .views {
+    gap: 0;
+    margin-top: -7px;
+    padding: 7px 8px 0 0;
+  }
+  body.embed .views button {
+    position: relative;
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 0 10px;
+  }
+  body.embed .views .badge {
+    position: absolute;
+    top: -7px;
+    right: -8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  /* поиск: значки рядом меньше, лупа не отнимает место у слова «Поиск» */
+  body.embed .where {
+    gap: 4px;
+  }
+  body.embed .where button.icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  body.embed .search {
+    padding: 0 12px;
+  }
+  body.embed .search-icon {
+    display: none;
+  }
+  /* «Подписки»: «Всё просмотрено» — во всю строку, а не в две, полка Shorts — под переключателями */
+  body[data-view="digest"] .filters {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "read" "seg" "shorts";
+  }
+  body[data-view="digest"] .filters .sort.digest-only {
+    justify-self: stretch;
+  }
+  body[data-view="digest"] .filters .sort.digest-only select {
+    width: 100%;
+    height: round(2.3rem, 1px); /* целой высоты: кнопки ниже не встают на полпикселя */
+  }
+  /* шапка канала: названию — место, кнопка «Все каналы» уходит на свою строку */
+  .d-chead {
+    padding: 14px;
+  }
+  .d-chead .d-gt {
+    flex: 1 1 9rem;
+  }
+  .sc .st-range {
+    display: flex;
+    width: 100%;
+  }
+  .sc .st-range button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+  /* списки видео: обложка меньше, строки под названием переносятся, а не обрываются */
+  .st-v {
+    /* 16:9 в целых пикселях — иначе кнопки ниже встают на доли */
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .st-v-tx b {
+    overflow-wrap: break-word;
+    line-height: round(1.3em, 1px);
+  }
+  .st-v-tx span {
+    line-height: round(1.4em, 1px);
+    white-space: normal;
+  }
+}
+
+@media (max-width: 380px) {
+  .t-btn .key {
     display: none;
   }
 }
