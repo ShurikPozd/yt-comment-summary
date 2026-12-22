@@ -2587,7 +2587,7 @@ body.embed .t-acts.main {
 
 .td-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 14px;
 }
 
@@ -3944,6 +3944,16 @@ body.sc-open #digest {
   }
 }
 
+/* совсем узко три подписи в строку не входят — третья кнопка строкой ниже */
+@media (max-width: 380px) {
+  .sc-line .d-gacts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sc-line .d-gacts button.ghost:nth-of-type(3) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* просмотренные видео */
 .st-vs {
   display: grid;
@@ -5200,13 +5210,32 @@ button.primary .key {
   padding-bottom: 0;
 }
 
-@media (max-width: 760px) {
+/* по ширине самого окна «Резервная копия», а не экрана: боковая панель бывает и 340 px */
+.bk .td-grid {
+  container: bk / inline-size;
+  /* одна колонка или две, не три: верхних карточек две, третья клетка пустовала бы */
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 280px), calc(50% - 7px)), 1fr));
+}
+
+@container bk (max-width: 46rem) {
   .bk .td-sec.bk-tg {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+/* рядом не помещаются — кнопка во всю ширину, галочка строкой ниже по центру */
+@container bk (max-width: 29rem) {
   .bk-tg .row {
-    grid-template-columns: minmax(0, 13.5rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bk-tg .bk-check {
+    justify-self: center;
+  }
+
+  /* строка здесь на дробной координате — значок был на 1px ниже подписи (lib-backup-narrow) */
+  .bk-tg .row button.ghost > svg {
+    top: 0.2px;
   }
 }
 

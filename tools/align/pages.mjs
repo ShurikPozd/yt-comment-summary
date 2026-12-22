@@ -77,6 +77,8 @@ export const PAGES = [
   // окна разбора очереди и резервной копии
   { key: "lib-triage", url: LIB + "#v=queue", w: 1200, h: 1400, wait: libReady, act: click("[data-act=triage]"), roots: "[document.getElementById('triage')]" },
   { key: "lib-backup", url: LIB + "#v=queue", w: 1200, h: 1400, wait: libReady, act: click("[data-bk=open]"), roots: "[document.getElementById('backup')]" },
+  // она же в боковой панели: кнопка во всю ширину, галочка под ней
+  { key: "lib-backup-narrow", url: LIB + "&panel=1#v=queue", w: 350, h: 4600, wait: libReady + " && document.querySelector('[data-bk=open]')", act: click("[data-bk=open]"), roots: "[document.getElementById('backup')]" },
   // «Уборка очереди»: ждём конца проверки доступности (подделка oEmbed в lib-stub.js, 5 запросов в секунду)
   { key: "lib-qtidy", url: LIB + "#v=queue", w: 1200, h: 2000, wait: libReady, act: qtidyDone, roots: "[document.getElementById('qtidy')]" },
   // она же, пока идёт проверка («Остановить»), в узком окне
