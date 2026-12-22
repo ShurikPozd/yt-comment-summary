@@ -2153,6 +2153,214 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   delete globalThis.chrome;
 }
 
+// ---------- одна очередь и заметки на нескольких компьютерах (pcsync-core.js, pcsync-bg.js) ----------
+{
+  const P = await import("../pcsync-core.js");
+  const zlib = await import("node:zlib");
+  const vid = (n) => `v${String(n).padStart(10, "0")}`;
+  const rec = (n, at) => ({ id: vid(n), title: `Видео ${n}`, channel: "К", len: 100, short: false, addedAt: at });
+  const T0 = 1798000000000;
+
+  // «компьютер» и «бот» в памяти: правки идут через журнал, как в расширении
+  const makeBot = () => ({ rev: 0, state: null });
+  const makePc = () => ({ d: { queue: [], queuePos: {}, tcNotes: {} }, state: null, dirty: {}, rev: 0 });
+  const edit = (pc, now, fn) => {
+    const old = structuredClone(pc.d);
+    fn(pc.d);
+    const ch = {};
+    for (const k of Object.keys(pc.d)) if (JSON.stringify(old[k]) !== JSON.stringify(pc.d[k])) ch[k] = { oldValue: old[k], newValue: structuredClone(pc.d[k]) };
+    pc.dirty = P.noteChanges(pc.dirty, ch, now);
+  };
+  const sync = (pc, bot, now) => {
+    const remote = bot.state ? P.cleanState(JSON.parse(bot.state)) : null;
+    const mine = P.stamp(pc.state, pc.d, pc.dirty, now);
+    const s = P.prune(remote ? P.merge(mine, remote) : mine, now);
+    Object.assign(pc.d, structuredClone(P.applyState(s, pc.d)));
+    pc.state = structuredClone(s);
+    pc.dirty = {};
+    if (!remote || !P.sameState(s, remote)) {
+      bot.state = JSON.stringify(s);
+      bot.rev++;
+      return true;
+    }
+    return false;
+  };
+  const ids = (pc) => pc.d.queue.map((x) => Number(x.id.slice(1))).join();
+
+  {
+    const bot = makeBot(), a = makePc(), b = makePc();
+    edit(a, T0, (d) => { d.queue = [rec(1, T0 - 9), rec(2, T0 - 8), rec(3, T0 - 7)]; d.queuePos = { [vid(1)]: 50 }; });
+    edit(b, T0, (d) => { d.queue = [rec(3, T0 - 6), rec(4, T0 - 5)]; });
+    sync(a, bot, T0 + 1); sync(b, bot, T0 + 2); sync(a, bot, T0 + 3);
+    ok(ids(a) === "1,2,3,4" && ids(b) === ids(a) && b.d.queuePos[vid(1)] === 50, "два компьютера: первый обмен — очереди сложились, ничего не пропало");
+    ok(!sync(b, bot, T0 + 4) && !sync(a, bot, T0 + 5), "нечего менять — боту ничего не шлём");
+    edit(a, T0 + 100, (d) => { d.queue = d.queue.filter((x) => x.id !== vid(2)); });
+    edit(b, T0 + 90, (d) => { d.queue.push(rec(5, T0 + 90)); });
+    sync(b, bot, T0 + 110); sync(a, bot, T0 + 120); sync(b, bot, T0 + 130);
+    ok(ids(a) === "1,3,4,5" && ids(b) === ids(a), "убрали на одном, добавили на другом — на обоих одно и то же");
+    edit(b, T0 + 200, (d) => { d.queue.splice(1, 0, rec(2, T0 - 8)); }); // «Вернуть»: старая дата добавления
+    sync(b, bot, T0 + 210); sync(a, bot, T0 + 220);
+    ok(ids(a) === "1,2,3,4,5", "«Вернуть» возвращает видео на место и на втором компьютере");
+    edit(a, T0 + 300, (d) => { d.queue.reverse(); });
+    edit(b, T0 + 310, (d) => { d.queue.push(rec(6, T0 + 310)); });
+    sync(a, bot, T0 + 320); sync(b, bot, T0 + 330); sync(a, bot, T0 + 340);
+    ok(ids(a) === "5,6,4,3,2,1" && ids(b) === ids(a), "переставили на одном, добавили на другом — новый порядок и новое видео за своим соседом");
+    edit(a, T0 + 400, (d) => { d.queuePos[vid(1)] = 70; });
+    edit(b, T0 + 500, (d) => { d.queuePos[vid(1)] = 60; });
+    sync(b, bot, T0 + 600); sync(a, bot, T0 + 900); sync(b, bot, T0 + 910);
+    ok(a.d.queuePos[vid(1)] === 60 && b.d.queuePos[vid(1)] === 60, "место просмотра — то, что позже, даже если тот компьютер вышел на связь раньше");
+    // бот откатился к старой копии и потерял всё
+    const oldState = bot.state;
+    edit(a, T0 + 1000, (d) => { d.queue = d.queue.filter((x) => x.id !== vid(5)); d.queue.push(rec(7, T0 + 1000)); });
+    sync(a, bot, T0 + 1010);
+    bot.state = oldState;
+    sync(b, bot, T0 + 1020); sync(a, bot, T0 + 1030); sync(b, bot, T0 + 1040);
+    ok(ids(b) === "6,4,3,2,1,7" && ids(a) === ids(b), "бот откатился к старой копии — изменения не потерялись");
+    bot.state = null;
+    sync(b, bot, T0 + 1050); sync(a, bot, T0 + 1060);
+    ok(ids(a) === "6,4,3,2,1,7" && bot.state, "бот потерял всё — компьютер прислал своё");
+    const lost = P.stamp(a.state, { queuePos: {}, tcNotes: undefined }, {}, T0 + 2000);
+    ok(Object.values(lost.q).filter((r) => r.i).length === 6, "очереди нет в хранилище вовсе — это не «всё убрали»");
+  }
+  {
+    const bot = makeBot(), a = makePc(), b = makePc();
+    const note = (t, text, at) => ({ t, text, at });
+    edit(a, T0, (d) => { d.tcNotes = { [vid(1)]: { title: "Т", channel: "К", len: 9, at: T0, items: [note(5, "раз", T0)] } }; });
+    sync(a, bot, T0 + 1); sync(b, bot, T0 + 2);
+    ok(b.d.tcNotes[vid(1)].items[0].text === "раз", "заметка появилась на втором компьютере");
+    edit(a, T0 + 10, (d) => { d.tcNotes[vid(1)].items[0].text = "раз, исправлено"; });
+    edit(b, T0 + 20, (d) => { d.tcNotes[vid(1)].items.push(note(8, "два", T0 + 20)); });
+    sync(b, bot, T0 + 30); sync(a, bot, T0 + 40); sync(b, bot, T0 + 50);
+    ok(b.d.tcNotes[vid(1)].items.map((x) => x.text).join("|") === "раз, исправлено|два" && P.sameState(a.d.tcNotes, b.d.tcNotes), "правка на одном и новая заметка на другом — остались обе");
+    edit(b, T0 + 60, (d) => { delete d.tcNotes[vid(1)]; });
+    sync(b, bot, T0 + 70); sync(a, bot, T0 + 80);
+    ok(!a.d.tcNotes[vid(1)], "удалили заметки — удалились и на втором");
+    const later = P.prune(a.state, T0 + 200 * 86400000);
+    ok(!Object.keys(later.n).length, "старые отметки «убрано» через полгода забываются");
+  }
+  {
+    // случайные правки на трёх компьютерах: всегда сходятся и не теряют видео, которое никто не убирал
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const bad = [];
+    for (let round = 0; round < 60; round++) {
+      const bot = makeBot(), pcs = [makePc(), makePc(), makePc()];
+      const removed = new Set(), added = new Set();
+      let now = T0, next = 1;
+      for (let i = 0; i < 80; i++) {
+        now += 1000;
+        const pc = pcs[rnd(3)];
+        const q = pc.d.queue;
+        const what = rnd(7);
+        if (what <= 1) { const n = next++; added.add(vid(n)); const at = rnd(q.length + 1); edit(pc, now, (d) => d.queue.splice(at, 0, rec(n, now))); }
+        else if (what === 2 && q.length) { const at = rnd(q.length); removed.add(q[at].id); edit(pc, now, (d) => delete d.queuePos[d.queue.splice(at, 1)[0].id]); } // как qRemove
+        else if (what === 3 && q.length > 1) { const at = rnd(q.length); edit(pc, now, (d) => d.queue.unshift(...d.queue.splice(at, 1))); }
+        else if (what === 4 && q.length) { const id = q[rnd(q.length)].id; const t = 10 + rnd(80); edit(pc, now, (d) => (d.queuePos[id] = t)); }
+        else sync(pc, bot, now);
+      }
+      for (let i = 0; i < 2; i++) for (const pc of pcs) sync(pc, bot, ++now);
+      const same = pcs.every((pc) => JSON.stringify(pc.d.queue) === JSON.stringify(pcs[0].d.queue) && P.sameState(pc.d.queuePos, pcs[0].d.queuePos));
+      const have = new Set(pcs[0].d.queue.map((x) => x.id));
+      const right = [...added].every((id) => have.has(id) !== removed.has(id)) && have.size === pcs[0].d.queue.length;
+      const quiet = !pcs.some((pc) => sync(pc, bot, ++now));
+      if (!same || !right || !quiet) bad.push(`${round}:${same ? "" : " разные"}${right ? "" : " потеря"}${quiet ? "" : " без конца"}`);
+    }
+    ok(!bad.length, `случайные правки на трёх компьютерах сходятся${bad.length ? ` — нет: ${bad.slice(0, 6).join(";")}` : ""}`);
+    ok(P.cleanState({ v: 2, q: {} }) === null && P.cleanState(null) === null, "чужой вид состояния не принимаем");
+  }
+
+  // фон: поддельные chrome.* и бот с проверкой base
+  const store = { settings: { baseUrl: "https://bot.example/", token: "test-token" }, queue: [rec(1, T0)], queuePos: {}, tcNotes: {} };
+  const alarms = new Map();
+  const changed = [];
+  const msgs = [];
+  const set = async (o) => {
+    const ch = {};
+    for (const [k, v] of Object.entries(o)) if (JSON.stringify(store[k]) !== JSON.stringify(v)) ch[k] = { oldValue: store[k], newValue: structuredClone(v) };
+    Object.assign(store, structuredClone(o));
+    if (Object.keys(ch).length) setTimeout(() => changed.forEach((fn) => fn(ch, "local")), 0);
+  };
+  globalThis.chrome = {
+    runtime: { getURL: (p2) => `chrome-extension://abc/${p2}`, onMessage: { addListener: (fn) => msgs.push(fn) } },
+    storage: {
+      local: { get: async (k) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => store[x] !== undefined).map((x) => [x, structuredClone(store[x])])), set },
+      onChanged: { addListener: (fn) => changed.push(fn) },
+    },
+    alarms: {
+      get: async (n) => alarms.get(n) || null,
+      create: async (n, o) => void alarms.set(n, { name: n, scheduledTime: o.when }),
+      onAlarm: { addListener: () => {} },
+    },
+  };
+  const realFetch = globalThis.fetch;
+  const bot = { rev: "", data: null, status: 200, log: [], before: null };
+  const put = (s) => { bot.data = zlib.gzipSync(JSON.stringify(s)); bot.rev = `r${bot.log.length}-${Math.floor(performance.now() * 1000)}`; };
+  const botState = () => P.cleanState(JSON.parse(zlib.gunzipSync(bot.data)));
+  globalThis.fetch = async (url, opt = {}) => {
+    if (String(url).endsWith("local-config.js")) return { ok: false };
+    const u = new URL(url);
+    const base = u.searchParams.get("base");
+    bot.log.push(base === null ? "pull" : "push");
+    if (bot.status !== 200) return { status: bot.status, ok: false, json: async () => ({}) };
+    if (base !== null) {
+      await bot.before?.();
+      bot.before = null;
+    }
+    const state = bot.data ? { state: bot.data.toString("base64") } : {};
+    if (base !== null && base !== bot.rev) return { status: 409, ok: false, json: async () => ({ code: "conflict", rev: bot.rev, ...state }) };
+    if (base !== null) {
+      put(JSON.parse(zlib.gunzipSync(opt.body)));
+      return { status: 200, ok: true, json: async () => ({ ok: true, rev: bot.rev }) };
+    }
+    return { status: 200, ok: true, json: async () => ({ ok: true, rev: bot.rev, ...(u.searchParams.get("have") === bot.rev ? {} : state) }) };
+  };
+  const bg = await import("../pcsync-bg.js?t=" + Date.now());
+  bg.initPcSync({ serial: (fn) => fn() });
+  const tick = (ms = 15) => new Promise((r) => setTimeout(r, ms));
+  let r = await bg.syncPc();
+  await tick();
+  ok(r.ok && bot.log.join() === "pull,push" && botState().ord.length === 1 && store.pcSync.at && !store.pcSync.err, "первый обмен — спросили и отправили своё");
+  ok(!alarms.has("ytcs-pcsync"), "собственная запись обмена не считается вашей правкой");
+  bot.log.length = 0;
+  await bg.syncPc();
+  ok(bot.log.join() === "pull", "ничего не менялось — только вопрос");
+  await set({ queue: [rec(1, T0), rec(2, T0 + 5)] });
+  await tick();
+  ok(store.pcSyncDirty.q[vid(2)] && alarms.get("ytcs-pcsync").scheduledTime <= Date.now() + 60000, "добавили видео — в журнале время, обмен через минуту");
+  // другой компьютер записал своё между нашим вопросом и отправкой
+  bot.log.length = 0;
+  bot.before = () => {
+    const other = { queue: [rec(1, T0), rec(9, T0 + 6)], queuePos: {}, tcNotes: { [vid(9)]: { title: "Д", channel: "", len: 0, at: T0, items: [{ t: 3, text: "с Mac", at: T0 }] } } };
+    put(P.merge(P.stamp(null, other, {}, Date.now()), botState()));
+  };
+  r = await bg.syncPc();
+  ok(r.ok && bot.log.join() === "pull,push,push", "бот занят другим компьютером — слили и повторили");
+  ok(store.queue.map((x) => x.id).sort().join() === [vid(1), vid(2), vid(9)].join() && botState().ord.length === 3 && store.tcNotes[vid(9)].items[0].text === "с Mac", "ничьё видео и заметка не потерялись");
+  // страница YouTube записала старые заметки поверх только что пришедших
+  {
+    const s = botState();
+    s.n[vid(8)] = { t: "Е", c: "", l: 0, x: { [T0 + 7]: { s: 1, x: "свежая", m: Date.now() } } };
+    put(s);
+    const old = structuredClone(store.tcNotes);
+    const p = bg.syncPc();
+    for (let i = 0; i < 100 && !store.tcNotes[vid(8)]; i++) await tick(5);
+    await set({ tcNotes: old });
+    await p;
+    ok(store.tcNotes[vid(8)]?.items[0].text === "свежая", "заметку с другого компьютера, затёртую открытой вкладкой, возвращаем");
+  }
+  bot.status = 500;
+  alarms.clear();
+  r = await bg.syncPc();
+  ok(r.err && store.pcSync.err && alarms.get("ytcs-pcsync").scheduledTime >= Date.now() + 590000, "бот не ответил — ошибка запомнена, повтор через 10 минут");
+  bot.status = 200;
+  await new Promise((res) => msgs.forEach((fn) => fn({ type: "pcsync:toggle", on: false }, {}, res)));
+  bot.log.length = 0;
+  r = await bg.syncPc();
+  ok(r.skip === "off" && !bot.log.length, "выключено — к боту не ходим");
+  globalThis.fetch = realFetch;
+  delete globalThis.chrome;
+}
+
 // ---------- мягкий лимит времени (limit-core.js, limit-bg.js) ----------
 {
   const at = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime(); // ноябрь 2026, местное время

@@ -5187,15 +5187,17 @@ button.primary .key {
 }
 
 .bk-tg .row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 13.5rem 11.5rem; /* кнопки и галочки двух строк — на одних вертикалях */
   align-items: center;
-  justify-content: flex-end;
   gap: 10px 18px;
 }
 
 .bk-tg .row button.ghost {
-  height: 2.6rem;
+  justify-content: center;
+  height: round(2.6rem, 2px);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 @media (max-width: 760px) {
@@ -5204,7 +5206,7 @@ button.primary .key {
   }
 
   .bk-tg .row {
-    justify-content: flex-start;
+    grid-template-columns: minmax(0, 13.5rem) minmax(0, 1fr);
   }
 }
 

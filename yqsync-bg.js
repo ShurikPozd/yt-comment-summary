@@ -20,12 +20,14 @@ const FIRST_DELAY = 60 * 1000;
 const TIMEOUT = 60 * 1000; // бот на бесплатном Render просыпается до ~50 с
 
 let removeFn = null;
+let beforeFn = null; // обмен между компьютерами (pcsync-bg.js) — раньше отправки на телефон
 let running = null;
 let alarmUntil = 0; // будильник уже стоит до этого времени — не дёргаем chrome.alarms на каждую секунду просмотра
 
 /** background.js отдаёт сюда qRemove (ids, why) — единственный, кто пишет очередь. */
-export function initYqSync({ remove }) {
+export function initYqSync({ remove, before = null }) {
   removeFn = remove;
+  beforeFn = before;
 }
 
 async function readState() {
@@ -71,6 +73,8 @@ async function post(s, body) {
 async function exchange({ force = false, resend = false, depth = 0 } = {}) {
   const s = await serverSettings();
   if (!s.baseUrl || !s.token) return { skip: "setup" };
+  // сначала забрать изменения с другого компьютера: иначе на телефон ушла бы старая очередь
+  if (beforeFn && !depth) await beforeFn().catch(() => {});
   const st = await readState();
   const { queue = [], queuePos = {} } = await chrome.storage.local.get(["queue", "queuePos"]);
   const items = queuePayload(queue, queuePos);

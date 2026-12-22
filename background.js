@@ -10,6 +10,7 @@ import { moveSteps } from "./queue-core.js"; // перетаскивание в 
 import "./suggest-bg.js"; // «Подходит» в окне «Сохранить в плейлисты»
 import "./page-core.js"; // чистые названия (globalThis.__ytcsPage)
 import { setupAutoBackup } from "./backup-bg.js"; // автокопия в Telegram раз в неделю
+import { initPcSync, setupPcSync, syncPc } from "./pcsync-bg.js"; // одна очередь и заметки на нескольких компьютерах
 import { initYqSync, setupYqSync } from "./yqsync-bg.js"; // очередь на телефоне (/yq у бота): туда и отметки обратно
 import { createLoader } from "./lazy-bg.js"; // клип, плейлисты, превью — во вкладку по требованию
 import { hasSidePanel, openPanel, openPanelWindow } from "./panel-window.js"; // без chrome.sidePanel — панель окном
@@ -91,6 +92,7 @@ function setup() {
   void setupSelfCheck();
   void setupAutoBackup();
   void setupYqSync();
+  void setupPcSync();
 }
 
 chrome.runtime.onInstalled.addListener(setup);
@@ -765,7 +767,8 @@ function qRemove(ids, why = "") {
   });
 }
 
-initYqSync({ remove: qRemove }); // «Досмотрел» / «Убрать» с телефона — тем же путём, что кнопки расширения
+initPcSync({ serial: qSerial });
+initYqSync({ remove: qRemove, before: syncPc }); // «Досмотрел» / «Убрать» с телефона — тем же путём, что кнопки расширения
 
 // «Наверх» / «В конец» — одно видео или сразу несколько (в их нынешнем порядке)
 function qMove(ids, where = "top") {

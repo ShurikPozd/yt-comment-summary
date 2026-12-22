@@ -17,6 +17,7 @@ import { ago } from "./view-lib.js";
 
 const FORMAT = "ytcs-backup";
 const AUTO_KEY = "autoBackup"; // backup-bg.js: { on, at, err, tried, size }
+const PC_KEY = "pcSync"; // pcsync-bg.js: { on, at, err, tried, … }
 export const bk = { open: false, msg: "", err: "", file: null };
 
 // что в копии — общее с автокопией в Telegram (backup-core.js)
@@ -143,6 +144,13 @@ function html() {
           <label class="bk-check"><input type="checkbox" data-bk-auto ${bk.auto?.on === false ? "" : "checked"} /><span>Раз в неделю сама</span></label>
         </div>
       </div>
+      <div class="td-sec bk-tg">
+        <div class="td-h"><b>Одна очередь на всех компьютерах</b><span>${pcLine()}</span></div>
+        <div class="row">
+          <button type="button" class="ghost" data-bk="pc" ${bk.pcBusy || bk.pc?.on === false ? "disabled" : ""}>${icon("history", { size: 16 })}${bk.pcBusy ? "Обмениваюсь…" : "Обменяться сейчас"}</button>
+          <label class="bk-check"><input type="checkbox" data-bk-pc ${bk.pc?.on === false ? "" : "checked"} /><span>Обмениваться самой</span></label>
+        </div>
+      </div>
     </div>
     ${bk.msg ? `<div class="td-msg ok">${esc(bk.msg)}</div>` : ""}${bk.err ? `<div class="td-msg wl-err">${esc(bk.err)}</div>` : ""}
   </section>`;
@@ -156,8 +164,31 @@ function autoLine() {
   return `Файл с той же копией — в ваш закрытый канал с копиями, раз в неделю или по кнопке. ${last}${err}`;
 }
 
+// «Одна очередь на всех компьютерах»: когда был последний обмен, что не так
+function pcLine() {
+  const p = bk.pc || {};
+  const what = "Очередь, место просмотра и заметки — общие для ПК и Mac.";
+  if (p.on === false) return `${what} Сейчас выключено на этом компьютере.`;
+  const last = p.at ? `Последний обмен — ${ago(p.at)}.` : "Обмена ещё не было.";
+  return `${what} ${last}${p.err ? ` Не получилось: ${esc(p.err)}` : ""}`;
+}
+
 async function loadAuto() {
-  bk.auto = (await chrome.storage.local.get(AUTO_KEY))[AUTO_KEY] || {};
+  const r = await chrome.storage.local.get([AUTO_KEY, PC_KEY]);
+  bk.auto = r[AUTO_KEY] || {};
+  bk.pc = r[PC_KEY] || {};
+}
+
+async function syncNow() {
+  bk.pcBusy = true;
+  bk.msg = bk.err = "";
+  render();
+  const r = await chrome.runtime.sendMessage({ type: "pcsync:now" }).catch((e) => ({ err: String(e?.message || e) }));
+  bk.pcBusy = false;
+  await loadAuto();
+  if (r?.ok) bk.msg = "Обмен прошёл — здесь всё, что было на других компьютерах.";
+  else bk.err = r?.skip === "setup" ? "Бот не настроен: нужен адрес и секрет в настройках панели." : `Обмен не прошёл: ${r?.err || "нет ответа"}`;
+  render();
 }
 
 async function sendNow() {
@@ -195,6 +226,7 @@ document.addEventListener("click", (e) => {
   else if (a === "close") toggleBackup(false);
   else if (a === "export") void exportFile();
   else if (a === "tg") void sendNow();
+  else if (a === "pc") void syncNow();
   else if (a === "cancel") {
     bk.file = null;
     render();
@@ -203,6 +235,10 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.matches?.("[data-bk-auto]")) {
     void chrome.runtime.sendMessage({ type: "backup:toggle", on: e.target.checked }).then(loadAuto).then(render);
+    return;
+  }
+  if (e.target.matches?.("[data-bk-pc]")) {
+    void chrome.runtime.sendMessage({ type: "pcsync:toggle", on: e.target.checked }).then(loadAuto).then(render);
     return;
   }
   if (e.target.matches?.("[data-bk-file]") && e.target.files?.[0]) void pickFile(e.target.files[0]);
