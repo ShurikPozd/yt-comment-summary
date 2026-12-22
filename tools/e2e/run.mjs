@@ -566,6 +566,41 @@ await step("повтор отрезка A–B (abloop.js)", async () => {
   return `кругов за 5 с: ${wraps}, плашка «${pill}»`;
 });
 
+// Свёрнутое предложение «Пропустить» (стрелка у левого края) стоит на месте, когда YouTube
+// прячет и показывает панель плеера, — иначе оно убегает из-под курсора
+await step("свёрнутая плашка «Пропустить» не скачет и нажимается", async () => {
+  const V = "document.querySelector('#movie_player video')";
+  const R = "document.getElementById('ytcs-sb-notice')?.shadowRoot";
+  // у плеера стенда внутренность прокручивается, когда тест ищет в нём кнопку; у настоящего — нет
+  const noScroll = (on) => evalIn(W, `(() => { const p = document.getElementById('movie_player'); p.scrollTop = 0; p.style.overflow = ${on} ? 'clip' : ''; })()`);
+  await noScroll(true);
+  await evalIn(W, `(() => { const v = ${V}; v.currentTime = 255; return v.play().then(() => true, () => false); })()`);
+  must(await until(W, `${R}?.querySelector('.n.show .act')?.textContent === 'Пропустить'`, 5000), "предложение не появилось");
+  await evalIn(W, `${V}.pause()`);
+  await sleep(400);
+  await click(W, `${R}.querySelector('.x')`);
+  must(await until(W, `${R}.querySelector('.tab.show')`, 2000), "✕ не свернул предложение в стрелку");
+  await sleep(700);
+  const top = () => evalIn(W, `${R}.querySelector('.tab').getBoundingClientRect().top`);
+  const hide = (on) => evalIn(W, `document.getElementById('movie_player').classList.toggle('ytp-autohide', ${on})`);
+  const ys = [];
+  for (const on of [true, false, true]) {
+    await hide(on);
+    await sleep(400);
+    ys.push(await top());
+  }
+  must(new Set(ys).size === 1, `стрелка скачет: ${ys.join(" → ")}`);
+  await click(W, `${R}.querySelector('.tab')`);
+  must(await until(W, `!${R}.querySelector('.n.away') && ${R}.querySelector('.n.show')`, 2000), "щелчок по стрелке не вернул предложение");
+  await sleep(400);
+  await click(W, `${R}.querySelector('.act')`);
+  must(await until(W, `Math.abs(${V}.currentTime - 280) < 1.5`, 3000), `«Пропустить» не перемотал: ${await evalIn(W, V + ".currentTime")}`);
+  await hide(false);
+  await noScroll(false);
+  await evalIn(W, `${V}.pause()`);
+  return `высота ${ys[0]} при любой панели, «Пропустить» → 4:40`;
+});
+
 // ---------- главная ----------
 const home = await openTab("https://www.youtube.com/");
 const H = home.sid;

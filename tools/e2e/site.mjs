@@ -164,7 +164,9 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
     log.ai.push({ url, body: postData });
     return json({});
   }
-  if (host === "sponsor.ajay.app") return text("[]", "application/json", 404);
+  // SponsorBlock: у тестового видео размечена заставка 4:10–4:40 (её предлагают пропустить, сама не пропускается)
+  if (host === "sponsor.ajay.app")
+    return json([{ videoID: VIDEO.id, segments: [{ category: "intro", actionType: "skip", segment: [250, 280], UUID: "e2eSegment1", videoDuration: VIDEO.duration }] }]);
   if (host === "fonts.googleapis.com" || host === "fonts.gstatic.com") return text("", "text/css", 404);
   return null;
 }

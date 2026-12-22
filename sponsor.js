@@ -196,9 +196,9 @@
   // ---------- Сообщение поверх плеера (shadow DOM) ----------
   const NOTICE_CSS = `
     :host { all: initial; position: absolute; left: 12px; bottom: var(--lift, 76px); z-index: 61;
-      max-width: calc(100% - 24px); pointer-events: none;
-      transition: bottom .25s cubic-bezier(0, 0, .2, 1); }
-    :host-context(.ytp-autohide) { bottom: 16px; }
+      max-width: calc(100% - 24px); pointer-events: none; }
+    /* высота одна и та же, видна панель плеера или спрятана: если опускаться за ней, плашка
+       убегает из-под курсора (навели — панель появилась — плашка уехала вверх — и по кругу) */
     .n { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px 6px 6px 16px;
       border-radius: 999px; background: rgba(28, 28, 30, .86);
       -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
@@ -231,7 +231,7 @@
     .tab.show { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition-delay: .2s, .2s, 0s, 0s; }
     .tab:hover, .tab:focus-visible { background: rgba(60, 60, 64, .92); outline: none; }
     .tab svg { width: 18px; height: 18px; }
-    @media (prefers-reduced-motion: reduce) { :host, .n, .n.away, button, .tab, .tab.show { transition: none; } }`;
+    @media (prefers-reduced-motion: reduce) { .n, .n.away, button, .tab, .tab.show { transition: none; } }`;
 
   const notice = { host: null, root: null, kind: "", seg: null, ids: [], timer: 0, hover: false, saved: 0 };
 
@@ -271,8 +271,21 @@
     // в новом встроенном плеере — слой над его панелью управления (content.js), иначе «Вернуть»/«Сбросить» не нажать
     const into = globalThis.__ytcsPlayerLayer?.(p) || p;
     if (notice.host.parentElement !== into) into.appendChild(notice.host);
+    if (sizedFor !== p) {
+      sizes.disconnect();
+      sizes.observe((sizedFor = p));
+    }
     return notice.host;
   }
+
+  // кинорежим или полный экран, пока плашка видна, — панель другой высоты, меряем заново
+  // (второй раз — когда YouTube её переставит)
+  const place = () => notice.kind && notice.host.style.setProperty("--lift", liftFor(player() || sizedFor) + "px");
+  let sizedFor = null;
+  const sizes = new ResizeObserver(() => {
+    place();
+    setTimeout(place, 400);
+  });
 
   // Высота над панелью управления: у плеера разные размеры (обычный,
   // кинорежим, полный экран), поэтому меряем, а не угадываем.
@@ -295,8 +308,7 @@
   function showNotice(kind, seg, ids = []) {
     const host = noticeHost();
     if (!host) return;
-    const p = player();
-    host.style.setProperty("--lift", liftFor(p) + "px");
+    host.style.setProperty("--lift", liftFor(player()) + "px");
     const name = CATS[seg.cat]?.name || "Вставка";
     const r = notice.root;
     r.querySelector(".dot").style.background = CATS[seg.cat]?.color || "#fff";
