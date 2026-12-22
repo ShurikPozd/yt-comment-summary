@@ -36,9 +36,21 @@ const limitPanel = `(async () => { const L = await import("/limit-core.js");
     onChanged: { addListener() {} } } };
   await import("/sidepanel/limit-settings.js"); await new Promise((r) => setTimeout(r, 200)); return document.querySelectorAll(".lim-chip").length; })()`;
 
+// «Чистая главная» и «Клавиши на странице видео» в панели: остальные блоки спрятаны
+const keysPanel = `(async () => { const s = { xKeys: { note: "Shift+KeyM", loopA: "" }, xFeedShorts: true, xFeedMin: 3, xFeedWords: "кликбейт\\nИван Иванов" };
+  window.chrome = { storage: { local: { get: async () => ({ settings: s }), set: async () => {} }, onChanged: { addListener() {} } } };
+  await import("/keys-core.js"); await import("/sidepanel/extra-settings.js"); await import("/sidepanel/keys-settings.js"); await new Promise((r) => setTimeout(r, 200));
+  const two = [document.getElementById("keys-list").closest(".settings-block"), document.querySelector("[data-xv]").closest(".settings-block")];
+  for (const b of document.querySelectorAll(".settings-block")) if (!two.includes(b)) b.style.display = "none";
+  const v = document.getElementById("view-settings");
+  for (let n = v; n && n.id !== "app"; n = n.parentElement) for (const x of n.parentElement.children) if (x !== n) x.style.setProperty("display", "none", "important");
+  document.querySelector('[data-key="shot"]').click(); return document.querySelectorAll(".key-row").length; })()`;
+const keysRoots = `["#keys-list", "[data-xv]"].map((q) => document.querySelector(q).closest(".settings-block"))`;
+
 export const PAGES = [
   // боковая панель — вся разметка сразу (все вкладки видны)
   { key: "panel", url: "/sidepanel/stand.html", w: 420, h: 7000, wait: "window.ok === 1" },
+  { key: "panel-keys", url: "/sidepanel/stand.html", w: 420, h: 1300, wait: "window.ok === 1", act: keysPanel, settle: 300, roots: keysRoots },
   // «Моя библиотека» (заглушка с вымышленным каталогом)
   { key: "lib", url: LIB + "#", w: 1200, h: 2000, wait: libReady },
   { key: "lib-queue", url: LIB + "#v=queue", w: 1200, h: 2000, wait: libReady },
@@ -110,6 +122,7 @@ export const PAGES = [
   // заметки с таймкодами (notes.js): поле поверх плеера и плашка «Заметка сохранена»
   { key: "yt-note", url: "/watch?v=dQw4w9WgXcQ&notes=1", w: 1280, h: 900, wait: ytReady + " && document.getElementById('ytcs-note-marks')", act: "__stand.note()", settle: 900, roots: shadow("ytcs-note-editor") },
   // поле заметки при «Двойных субтитрах» — над строкой перевода, а не поверх неё
+  { key: "yt-comments", url: "/watch?v=dQw4w9WgXcQ&comments=1", w: 1280, h: 1100, wait: ytReady + " && performance.now() > 3000", act: "(document.querySelector('.ytp-progress-bar-container').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), document.querySelector('.ytcs-tr')?.click(), new Promise((r) => setTimeout(() => { document.querySelector('#ytcs-note-marks')?.shadowRoot.querySelectorAll('.d')[1]?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); r(); }, 900)))", settle: 500, roots: "[document.querySelector('ytd-comments')]" },
   { key: "yt-note-dual", url: "/watch?v=dQw4w9WgXcQ&notes=1&dual=2", w: 1280, h: 900, wait: ytReady + " && document.getElementById('ytcs-note-marks') && document.getElementById('ytcs-dualsubs')?.shadowRoot?.querySelector('.box:not([hidden]) .t:not(:empty)')", act: "__stand.note()", settle: 900, roots: shadow("ytcs-note-editor") },
   // «Снимок кадра» (frame-shot.js): «Кадр 1:01 скопирован · Сохранить», узкий плеер с отказом буфера
   // (плашка переносится карточкой) и экран меню «Видео и превью ›» с новым пунктом

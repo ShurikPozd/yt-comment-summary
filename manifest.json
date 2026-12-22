@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Сводка комментариев YouTube",
-  "version": "0.29.42",
+  "version": "0.29.46",
   "description": "ИИ-сводка комментариев YouTube, поиск по всем плейлистам, очередь вместо сотен вкладок, клипы из видео и удобные режимы плеера.",
   "permissions": [
     "storage",
@@ -32,6 +32,8 @@
         "https://m.youtube.com/*"
       ],
       "js": [
+        "keys-core.js",
+        "keys.js",
         "early.js",
         "focus.js"
       ],
@@ -82,6 +84,8 @@
         "https://www.youtube.com/embed/*"
       ],
       "js": [
+        "keys-core.js",
+        "keys.js",
         "early.js",
         "focus.js"
       ],
@@ -165,7 +169,12 @@
         "abloop-core.js",
         "abloop.js",
         "ctxmenu-core.js",
-        "ctxmenu.js"
+        "ctxmenu.js",
+        "comments-core.js",
+        "comments.js",
+        "mini.js",
+        "feed-core.js",
+        "feed.js"
       ],
       "run_at": "document_idle"
     },

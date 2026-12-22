@@ -1447,6 +1447,43 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(ST.channelKey(A, "x") === A && ST.channelKey("bad", " Канал ") === "n:Канал" && ST.channelKey("", "") === "", "ключ канала");
 }
 
+// ---------- свои клавиши (keys-core.js) и «Чистая главная» (feed-core.js) ----------
+{
+  await import("../keys-core.js");
+  await import("../feed-core.js");
+  const K = globalThis.__ytcsKeysCore;
+  const ev = (code, m = {}) => ({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...m });
+  ok(K.comboOf(ev("KeyF", { shiftKey: true, ctrlKey: true })) === "Ctrl+Shift+KeyF" && K.comboOf(ev("ShiftLeft", { shiftKey: true })) === "", "клавиши: запись сочетания");
+  ok(K.parts("Shift+BracketRight").join("+") === "Shift+]" && K.parts("KeyN").join() === "N" && K.parts("Ctrl+Digit5").join("+") === "Ctrl+5", "клавиши: как показать");
+  const cu = { note: "Shift+KeyM", loopA: "" };
+  ok(K.resolve(cu, "Shift+KeyM")?.code === "KeyN" && K.resolve(cu, "Shift+KeyM").shiftKey === false, "клавиши: своё сочетание работает как клавиша по умолчанию");
+  ok(K.resolve(cu, "KeyN") === "mute" && K.resolve(cu, "KeyA") === "mute" && K.resolve(cu, "KeyB") === null && K.resolve(cu, "KeyM") === null, "клавиши: освобождённая и выключенная — не наши, остальные как были");
+  ok(K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyA").code === "KeyN" && K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyN").code === "KeyA", "клавиши: два действия поменялись местами");
+  ok(K.takenBy(cu, "KeyB", "note")?.[0] === "loopB" && !K.takenBy(cu, "KeyN", "loopA") && !K.takenBy(cu, "", "loopB"), "клавиши: занято другим действием");
+  ok(K.layout({ note: "<b>" }).note === "KeyN" && !K.valid("Shift") && !K.valid("Shift+ShiftLeft") && K.valid(""), "клавиши: мусор в настройках — по умолчанию");
+  const F = globalThis.__ytcsFeedCore;
+  const r = F.rules({ xFeedShorts: true, xFeedWatched: true, xFeedMin: 3, xFeedMax: "60", xFeedWords: "Кликбейт, ёлка\nИван Иванов" });
+  const c = { title: "Обзор", channel: "Канал", len: 600, seen: 0, short: false };
+  ok(F.why(c, r) === "" && F.why({ ...c, short: true }, r) === "shorts" && F.why({ ...c, seen: 100 }, r) === "watched", "главная: Shorts и просмотренное");
+  ok(F.why({ ...c, len: 100 }, r) === "length" && F.why({ ...c, len: 4000 }, r) === "length" && F.why({ ...c, len: 0 }, r) === "", "главная: длительность, эфир без длины остаётся");
+  ok(F.why({ ...c, title: "Наряжаем ЕЛКУ, Елка!" }, r) === "words" && F.why({ ...c, channel: "Иван  Иванов" }, r) === "words", "главная: слова и каналы");
+  ok(!F.rules({}).any && !F.rules({ xFeedWords: " , \n a" }).any, "главная: без правил фильтр выключен");
+}
+
+// ---------- комментарии под видео (comments-core.js) ----------
+{
+  await import("../comments-core.js");
+  const K = globalThis.__ytcsCommentsCore;
+  const j = JSON.stringify;
+  ok(j(K.timecodes("0:00 Начало\n1:05 - Как варить\n1:02:03 конец")) === j([{ t: 0, text: "Начало" }, { t: 65, text: "Как варить" }, { t: 3723, text: "конец" }]), "таймкоды: построчно");
+  ok(j(K.timecodes("смешно\n4:20")) === j([{ t: 260, text: "смешно" }]), "таймкод отдельной строкой — подпись из комментария");
+  ok(!K.timecodes("счёт 3:2, в 12:345 и 1:75:00, версия 1.2:30").length, "не таймкоды");
+  const m = K.marksOf([{ text: "2:00 шутка", likes: 1 }, { text: "2:03 ахаха", likes: 900 }, { text: "5:00 вывод", likes: 5 }, { text: "50:00 нет такого" }, { text: "3:30" }], 600);
+  ok(j(m) === j([{ t: 123, text: "ахаха" }, { t: 300, text: "вывод" }]), "метки: рядом стоящие — одна, без подписи и за концом видео — нет");
+  ok(K.marksOf(Array.from({ length: 60 }, (_, i) => ({ text: `${i}:30 момент` })), 3600).length === 14, "метки: не больше 14");
+  ok(K.foreign("Anyone in 2026 ?") && !K.foreign("Привет, это TED") && !K.foreign("2026 !!! 😂") && !K.foreign("ok") && K.foreign("https://ya.ru que bueno"), "комментарий на другом языке");
+}
+
 // ---------- проверка подписок (library/channels-core.js) ----------
 {
   const CC = await import("../library/channels-core.js");

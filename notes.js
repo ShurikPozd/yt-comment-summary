@@ -389,6 +389,9 @@
     .d { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; border-radius: 50%;
       background: #fff; border: 2.5px solid #ff3b5c; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55); pointer-events: auto; cursor: pointer;
       transition: transform .14s ease, background-color .14s ease; }
+    /* момент из комментария — меньше и без розового, чтобы не путать с заметкой */
+    .d.c { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 0; }
+    .d.c:hover, .d.c.on { background: #fff; }
     /* попасть мышью проще — невидимое поле вокруг точки */
     .d::before { content: ""; position: absolute; inset: -7px -4px; }
     .d:hover, .d.on { transform: scale(1.45); background: #ff3b5c; border-color: #fff; }
@@ -404,6 +407,7 @@
     @media (prefers-reduced-motion: reduce) { .d, .tip { transition: none; } }`;
   let marks = null;
   let marksKey = "";
+  let extra = { id: null, items: [] }; // таймкоды из комментариев (comments.js) — точки без заметок
   const HOVER_STYLE = "#movie_player.ytcs-note-hover .ytp-tooltip { opacity: 0 !important; visibility: hidden !important; }";
 
   function ensureHoverStyle() {
@@ -457,6 +461,7 @@
     const tip = root.querySelector(".tip");
     tip.querySelector("b").textContent = C.fmtTime(d.dataset.t);
     tip.querySelector("span").textContent = d.dataset.text || "";
+    tip.querySelector("i").textContent = d.classList.contains("c") ? "Из комментария · клик — перейти" : "Клик — перейти";
     const barW = marks.clientWidth || 1;
     const x = d.offsetLeft;
     tip.style.left = "0px";
@@ -477,7 +482,7 @@
     const id = videoIdNow();
     const bar = progressBar();
     const d = mainVideo() && !adShowing() ? duration() : NaN;
-    const items = id ? notesOf(id) : [];
+    const items = id ? [...(extra.id === id ? extra.items.map((x) => ({ ...x, c: true })) : []), ...notesOf(id)] : [];
     const show = !hideProgress && bar && items.length && Number.isFinite(d) && d > 0;
     if (!show) {
       if (marks?.isConnected) {
@@ -496,7 +501,7 @@
       .filter((n) => n.t <= d + 1)
       .map((n) => {
         const l = Math.max(0, Math.min(100, (n.t / d) * 100));
-        return `<span class="d" style="left:${l.toFixed(3)}%" data-t="${n.t}" data-text="${esc(n.text)}" aria-label="${esc(`${C.fmtTime(n.t)} — ${n.text}`)}"></span>`;
+        return `<span class="d${n.c ? " c" : ""}" style="left:${l.toFixed(3)}%" data-t="${n.t}" data-text="${esc(n.text)}" aria-label="${esc(`${C.fmtTime(n.t)} — ${n.text}`)}"></span>`;
       })
       .join("");
   }
@@ -772,6 +777,7 @@
     if (!alive()) return;
     onNavigate();
     const id = curVid;
+    if (id && extra.id === id && extra.items.length && !notesOf(id).length) renderMarks();
     if (id && notesOf(id).length) {
       if (!marks?.isConnected) {
         marksKey = "";
@@ -783,7 +789,7 @@
     }
   }, 1000);
 
-  globalThis.__ytcsNotes = { open: (at) => open(at), close: () => close(true), count: () => notesOf(videoIdNow()).length };
+  globalThis.__ytcsNotes = { open: (at) => open(at), close: () => close(true), count: () => notesOf(videoIdNow()).length, extra: (id, items) => ((extra = { id, items: items || [] }), renderMarks()) };
   // встроенный плеер: «Моя библиотека» передаёт N, нажатую на её странице (фокус был не в плеере)
   if (OUR_EMBED) {
     window.addEventListener("message", (e) => {

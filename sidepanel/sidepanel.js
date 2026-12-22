@@ -3678,7 +3678,7 @@ async function main() {
     for (const key of ["channelVolume", "volumeLeveler"]) state.settings[key] = nv[key]; // громкость — channel-volume.js
     for (const key of ["dualSubs", "dualSubsLang"]) state.settings[key] = nv[key]; // двойные субтитры — dualsubs-settings.js
     // «Без отвлечений» ведёт focus-settings.js — тоже только не затираем
-    for (const key of Object.keys(nv)) if (key.startsWith("focus")) state.settings[key] = nv[key];
+    for (const key of Object.keys(nv)) if (key.startsWith("focus") || /^x[A-Z]/.test(key)) state.settings[key] = nv[key]; // x… — extra-settings.js
     $("set-no-autoplay").checked = Boolean(nv.noAutoplay);
     $("set-hide-progress").checked = Boolean(nv.hideProgress);
   });

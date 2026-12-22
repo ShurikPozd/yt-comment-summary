@@ -3871,3 +3871,93 @@ button.primary.collecting:disabled {
   color: var(--fg-2);
   font-size: 12px;
 }
+
+/* ---------- «Чистая главная» и свои клавиши (extra-settings.js, keys-settings.js) ---------- */
+.feed-len {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.settings-block textarea[data-xv] {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+}
+
+.settings-block textarea[data-xv]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.keys-list.shortcuts {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.keys-list .key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.key-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 48px;
+  height: 34px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.key-btn:hover {
+  border-color: var(--border);
+}
+
+.key-btn.wait {
+  justify-content: center;
+  padding-bottom: 2px;
+  border-color: var(--accent);
+  color: inherit;
+}
+
+.key-reset {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.key-reset[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.keys-list .key-msg {
+  margin: 0 0 8px;
+}

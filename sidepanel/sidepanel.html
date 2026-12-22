@@ -255,6 +255,65 @@
             </div>
           </div>
 
+          <!-- переключатели data-x — extra-settings.js -->
+          <div class="settings-block">
+            <h3>Комментарии под видео</h3>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Таймкоды из комментариев на полосе</span>
+                <span class="hint">Если у видео нет глав, наведите мышь на полосу прогресса: белые точки — моменты, о которых пишут в комментариях. Клик по точке — перейти.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xCommentMarks" data-x-on />
+            </label>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Видео в углу, пока читаю комментарии</span>
+                <span class="hint">Видео играет, а вы листаете вниз — оно уменьшается в правый нижний угол и возвращается на место, когда вы поднимаетесь.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xMiniPlayer" data-x-on />
+            </label>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Перевод комментариев</span>
+                <span class="hint">Кнопка «Перевести» под комментариями не на русском и «Перевести все» над ними. Переводит сам Chrome — бесплатно и без лимитов; в первый раз он скачает словарь языка.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xCommentTranslate" data-x-on />
+            </label>
+          </div>
+
+          <!-- «Чистая главная»: feed.js, поля data-x / data-xv — extra-settings.js -->
+          <div class="settings-block">
+            <h3>Чистая главная</h3>
+            <p class="hint">Что не показывать в ленте на главной YouTube. Рекомендации YouTube от этого не меняются.</p>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Без Shorts</span>
+                <span class="hint">Полки и плитки Shorts на главной.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xFeedShorts" />
+            </label>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Без просмотренного</span>
+                <span class="hint">Видео, которые вы уже посмотрели почти до конца.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xFeedWatched" />
+            </label>
+            <div class="feed-len">
+              <label>Не короче, минут <input type="number" min="0" max="600" step="1" placeholder="любые" data-xv="xFeedMin" /></label>
+              <label>Не длиннее, минут <input type="number" min="0" max="600" step="1" placeholder="любые" data-xv="xFeedMax" /></label>
+            </div>
+            <label>Каналы и слова, которые не показывать
+              <textarea rows="3" spellcheck="false" placeholder="Каждое с новой строки или через запятую" data-xv="xFeedWords"></textarea>
+            </label>
+          </div>
+
+          <!-- свои клавиши: keys-settings.js -->
+          <div class="settings-block">
+            <h3>Клавиши на странице видео</h3>
+            <div id="keys-list" class="shortcuts keys-list"></div>
+          </div>
+
           <!-- «Без отвлечений»: пункты рисует и сохраняет focus-settings.js -->
           <div class="settings-block focus-block">
             <h3>Без отвлечений</h3>
@@ -383,6 +442,9 @@
     <script src="../volume-core.js"></script>
     <script type="module" src="channel-volume.js"></script>
     <script type="module" src="focus-settings.js"></script>
+    <script type="module" src="extra-settings.js"></script>
+    <script src="../keys-core.js"></script>
+    <script type="module" src="keys-settings.js"></script>
     <script type="module" src="limit-settings.js"></script>
     <script src="../dualsubs-core.js"></script>
     <script type="module" src="dualsubs-settings.js"></script>

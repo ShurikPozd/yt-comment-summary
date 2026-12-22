@@ -319,6 +319,27 @@ await step("«Только звук» по Shift+V", async () => {
   return `обложка «${st.title.slice(0, 30)}», качество: ${back}`;
 });
 
+// настройки «x…», как их пишет панель (extra-settings.js, keys-settings.js)
+const setX = (o) => swEval(`chrome.storage.local.get("settings").then(({ settings }) => chrome.storage.local.set({ settings: { ...(settings || {}), ...${JSON.stringify(o)} } }))`);
+await step("свои клавиши: Shift+M открывает заметку, N — уже нет", async () => {
+  const editor = "Boolean(document.getElementById('ytcs-note-editor')?.shadowRoot?.querySelector('.ed.show'))";
+  const press = async (key, code, vk, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key, code, modifiers, windowsVirtualKeyCode: vk }, W);
+  };
+  await setX({ xKeys: { note: "Shift+KeyM" } });
+  await sleep(300);
+  await press("n", "KeyN", 78);
+  await sleep(400);
+  must(!(await evalIn(W, editor)), "освобождённая N всё ещё открывает заметку");
+  await press("M", "KeyM", 77, 8);
+  must(await until(W, editor, 3000), "Shift+M не открыл заметку");
+  await press("Escape", "Escape", 27);
+  await setX({ xKeys: {} });
+  await sleep(300);
+  must(!(await evalIn(W, editor)), "Esc не закрыл заметку");
+  return "клавиша поменялась и вернулась";
+});
+
 await step("комментарии собираются через youtubei", async () => {
   const st = await until(
     sw,
@@ -561,6 +582,22 @@ await step("кнопки на обложках главной", async () => {
   // Shorts на полке — тоже карточки
   const shorts = await evalIn(H, "document.querySelectorAll('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2').length");
   return `карточек ${n}, Shorts ${shorts}, кнопки: ${va}`;
+});
+
+await step("«Чистая главная»: Shorts и каналы из списка спрятаны, дыр нет", async () => {
+  const cards = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer';
+  const ch = await evalIn(H, `(document.querySelector('${cards} .ytContentMetadataViewModelMetadataText, ${cards} .yt-content-metadata-view-model__metadata-text')?.textContent || "").trim()`);
+  must(ch, "не нашлось имя канала в карточке");
+  await setX({ xFeedShorts: true, xFeedWords: ch });
+  const hid = await until(H, "document.querySelectorAll('[data-ytcs-ff=words]').length", 4000);
+  must(hid, `видео канала «${ch}» не спрятались`);
+  const r = JSON.parse(await evalIn(H, `JSON.stringify({ shorts: [...document.querySelectorAll('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2')].filter((x) => x.offsetParent).length,
+    left: [...document.querySelectorAll('${cards}')].filter((x) => x.offsetParent).length })`));
+  must(!r.shorts, `на виду осталось Shorts: ${r.shorts}`);
+  must(r.left > 0, "спрятались все карточки");
+  await setX({ xFeedShorts: false, xFeedWords: "" });
+  must(await until(H, "!document.querySelector('[data-ytcs-ff]') && !document.documentElement.classList.contains('ytcs-ff')", 3000), "фильтр не выключился");
+  return `«${ch}»: спрятано ${hid}, осталось ${r.left}`;
 });
 
 // ---------- сводка в боковой панели ----------

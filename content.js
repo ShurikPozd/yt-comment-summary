@@ -514,6 +514,22 @@
     return r;
   }
 
+  // Первые две страницы популярных комментариев — для точек на полосе (comments.js)
+  globalThis.__ytcsFirstComments = async (videoId) => {
+    let token = commentSectionToken(await innerTubePost({ context: baseContext(), videoId }));
+    const out = [];
+    for (let i = 0; i < 2 && token; i++) {
+      const data = await innerTubePost({ context: baseContext(), continuation: token });
+      const entities = buildEntityMap(data);
+      for (const n of findThreadNodes(data)) {
+        const c = parseThreadNode(n.commentThreadRenderer, videoId, entities);
+        if (c) out.push({ text: c.text, likes: c.likes });
+      }
+      token = findNextToken(data);
+    }
+    return out;
+  };
+
   async function collectViaInnerTube(videoId, limit, onBatch, mine, order = "top") {
     const out = [];
     const seen = new Set();
