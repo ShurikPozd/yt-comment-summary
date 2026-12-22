@@ -15,6 +15,7 @@
 //   - не вылезает за край окна (открывается влево/вверх, если справа/снизу тесно);
 //   - выбрано несколько видео и щёлкнули по одному из них — действия над выбранными.
 
+import "../ctxmenu-core.js"; // globalThis.__ytcsCtxCore
 import { icon } from "../sidepanel/icons.js";
 import { infoFor } from "./cover-actions.js";
 import { toast } from "./digest.js";
@@ -315,6 +316,7 @@ export function openMenu(card, x, y, { keyboard = false } = {}) {
   menu.classList.toggle("multi", multi);
   place(x, y);
   at = { x, y, w: innerWidth };
+  roll.open();
   if (keyboard) itemsEls()[0]?.focus({ preventScroll: true });
   else menu.focus({ preventScroll: true });
   addEventListener("keydown", onKey, true);
@@ -355,8 +357,9 @@ const inside = (e) => e.target instanceof Node && menu.contains(e.target);
 function onDown(e) {
   if (!inside(e)) close(false);
 }
+const roll = globalThis.__ytcsCtxCore.scrollGuard();
 function onScroll(e) {
-  if (!inside(e)) close(false);
+  if (!inside(e) && roll.closes(e)) close(false);
 }
 
 // клавиши, которые меню не закрывают: модификаторы (Ctrl из Ctrl+K — ещё не сочетание)

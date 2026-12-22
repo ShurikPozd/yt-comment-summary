@@ -28,7 +28,7 @@
 //   openPreview({ videoId, title, channel })
 //   archive({ videoId, title, channel, len }) → итог фона (archive-bg.js), archiveReady()
 //   cardFor(path, x, y) → { card, thumb, info } — карточка под правым щелчком (ctxmenu.js)
-//   inCard(path) → внутри любой карточки (и микса, плейлиста) — ctxmenu.js
+//   inCard(path, x, y) → внутри любой карточки (и микса, плейлиста) — ctxmenu.js
 //   close(), setTheme("dark" | "light" | null), refresh()
 (() => {
   if (globalThis.__ytcsVideoActions) return;
@@ -1133,7 +1133,8 @@
       return info ? { card, thumb: thumbOf(card), info } : null;
     },
     /** Событие внутри карточки YouTube — любой, и не видео (микс, плейлист): ctxmenu.js не даёт по ссылке в ней меню видео. */
-    inCard: (path) => Boolean(cardFromPath(path)),
+    // x/y — сквозь играющее превью: оно лежит вне карточки (так у обложки курса)
+    inCard: (path, x, y) => Boolean(cardFromPath(path) || (overPreview(path) && cardAt(x, y))),
     close,
     /** Тема окон: "dark" / "light", null — авто (YouTube: html[dark]; страницы расширения: data-theme / система). */
     setTheme(t) {

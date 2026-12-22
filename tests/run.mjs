@@ -2921,6 +2921,26 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(M.nav("Home", 3, 5) === 0 && M.nav("End", 0, 5) === 4 && M.nav("x", 1, 5) === -1 && M.nav("ArrowDown", 0, 0) === -1, "Home / End");
   ok(M.nativeWanted({ shift: true }) && !M.nativeWanted({ shift: true, keyboard: true }) && M.nativeWanted({ editable: true }) && M.nativeWanted({ selected: true }) && !M.nativeWanted({}), "меню браузера: Shift (не Shift+F10), поле, выделение");
   ok(M.nativeWanted({ videoFs: true }) && M.nativeWanted({ videoFs: true, keyboard: true }), "во весь экран развёрнут сам <video> — меню браузера");
+  // прокрутка: дрожь пальцев на тачпаде меню не закрывает, настоящая прокрутка — закрывает
+  {
+    let t = 1000;
+    const g = M.scrollGuard(() => t);
+    const wheel = (deltaY, deltaMode = 0) => g.closes({ type: "wheel", deltaX: 0, deltaY, deltaMode });
+    const scroll = () => g.closes({ type: "scroll" });
+    g.open();
+    t += 300;
+    ok(!wheel(1) && !scroll() && !wheel(-2) && !scroll(), "дрожь в пару пикселей — меню остаётся");
+    ok(wheel(28) && scroll(), "в сумме 30 px — закрыть");
+    g.open();
+    ok(!wheel(3) && wheel(100), "после нового открытия счёт с нуля; щелчок колёсика — закрыть");
+    g.open();
+    ok(wheel(3, 1), "колесо в строках (deltaMode 1) — закрыть");
+    g.open();
+    t += 100;
+    ok(!scroll(), "докручивается начатое до щелчка — меню остаётся");
+    t += 1000;
+    ok(scroll(), "страница уехала сама (клавиши, полоса прокрутки) — закрыть");
+  }
   // ссылка на видео в тексте
   const here = "dQw4w9WgXcQ";
   const LT = (h, o) => M.linkTarget(M.parseLink(h), { cur: here, hasVideo: true, pageTitle: "Это видео", ...o });

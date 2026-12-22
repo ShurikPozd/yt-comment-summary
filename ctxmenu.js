@@ -20,7 +20,7 @@
 //   - Shift + правый щелчок, поле ввода или выделенный текст — обычное меню браузера;
 //   - выключается переключателем «Меню по правому клику» (меню кнопки расширения
 //     в плеере → «Плеер ›», и в меню браузера) — settings.ctxMenu, по умолчанию вкл.;
-//   - закрывается по Esc, щелчку мимо, прокрутке, смене страницы (yt-navigate) и размера окна;
+//   - закрывается по Esc, щелчку мимо, прокрутке (не от дрожи тачпада), смене страницы (yt-navigate) и размера окна;
 //   - стрелки, Home/End, Enter/пробел; клавиша меню и Shift+F10 открывают меню у фокуса,
 //     после выбора с клавиатуры или Esc фокус возвращается;
 //   - не вылезает за край окна и встаёт на чётные пиксели (ровные подписи на 150 %).
@@ -324,7 +324,7 @@
       };
     }
     // ссылка в тексте; внутри карточки-подборки (микс, плейлист — cardFor их не берёт) — меню браузера
-    const lt = C.linkTarget(link, { cur: curVid(), hasVideo: Boolean(mainVideo()), inCard: Boolean(va?.inCard?.(path)), pageTitle: link?.id === curVid() ? pageTitle() : "" });
+    const lt = C.linkTarget(link, { cur: curVid(), hasVideo: Boolean(mainVideo()), inCard: Boolean(va?.inCard?.(path, e.clientX, e.clientY)), pageTitle: link?.id === curVid() ? pageTitle() : "" });
     return lt ? { kind: "link", anchor: a, ...lt, channel: "", len: 0 } : null;
   }
 
@@ -600,6 +600,7 @@
     menu.style.left = `${p.left}px`;
     menu.style.top = `${p.top}px`;
     openW = innerWidth;
+    roll.open();
     const first = menu.querySelector(".it");
     if (keyboard && first) first.focus({ preventScroll: true });
     else menu.focus({ preventScroll: true });
@@ -627,13 +628,14 @@
     cur = null;
   }
 
+  const roll = C.scrollGuard();
   const onBlur = () => close(false);
   const inside = (e) => e.composedPath().includes(host);
   function onDown(e) {
     if (!inside(e)) close(false);
   }
   function onScroll(e) {
-    if (!inside(e)) close(false);
+    if (!inside(e) && roll.closes(e)) close(false);
   }
   // уже/шире — карточки перестроились, меню не у своей карточки; только высота — остаётся в окне
   function onResize() {

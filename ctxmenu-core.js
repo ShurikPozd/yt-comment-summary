@@ -9,6 +9,7 @@
 //   - place(...) — куда встать меню: не за краем окна, на чётных пикселях (ровные подписи на 150 %);
 //   - nav(key, i, n) — стрелки, Home/End по пунктам;
 //   - nativeWanted(...) — когда оставить обычное меню браузера;
+//   - scrollGuard() — закрывать ли меню от прокрутки: дрожь пальцев на тачпаде — нет;
 //   - linkTarget(link, …) — меню ссылки на видео в тексте (название, «это видео», подборки — нет);
 //   - cardTime(id, clicked, main) — время для меню карточки (ссылка на момент внутри неё).
 (() => {
@@ -181,6 +182,32 @@
     return (shift && !keyboard) || editable || selected || videoFs;
   }
 
+  // Правый щелчок двумя пальцами по тачпаду (Mac) почти всегда даёт и прокрутку в пару пикселей:
+  // от неё меню не закрываем, от настоящей прокрутки (в сумме от 30 px) — закрываем.
+  // open() — меню открыли; closes(e) — событие wheel или scroll: пора ли закрыть.
+  function scrollGuard(now = () => performance.now()) {
+    const ENOUGH = 30;
+    let openAt = 0;
+    let wheelAt = -1e9;
+    let rolled = 0;
+    return {
+      open() {
+        openAt = now();
+        wheelAt = -1e9;
+        rolled = 0;
+      },
+      closes(e) {
+        if (e.type === "wheel") {
+          wheelAt = now();
+          rolled += (Math.abs(e.deltaX || 0) + Math.abs(e.deltaY || 0)) * (e.deltaMode ? 40 : 1); // не в пикселях — в строках
+          return rolled >= ENOUGH;
+        }
+        // страница сдвинулась: следом за дрожью или докручивается начатое до щелчка — меню остаётся
+        return rolled >= ENOUGH || (now() - wheelAt > 400 && now() - openAt > 250);
+      },
+    };
+  }
+
   /**
    * Ссылка на видео в тексте (описание, комментарии, заставки плеера) → данные меню или null.
    * link — parseLink(); cur — id видео этой страницы; hasVideo — плеер на месте;
@@ -208,5 +235,5 @@
     return p.t;
   }
 
-  globalThis.__ytcsCtxCore = { ID_RE, parseT, fmtTime, parseLink, videoUrl, tidy, queueItems, videoItems, playerItems, place, nav, nativeWanted, linkTarget, cardTime };
+  globalThis.__ytcsCtxCore = { ID_RE, parseT, fmtTime, parseLink, videoUrl, tidy, queueItems, videoItems, playerItems, place, nav, nativeWanted, scrollGuard, linkTarget, cardTime };
 })();
