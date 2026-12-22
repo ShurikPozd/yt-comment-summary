@@ -236,6 +236,7 @@
       globalThis.__ytcsAb?.set(83, null);
       document.querySelector(".ytcs-btn")?.click();
       await new Promise((r) => setTimeout(r, 300));
+      document.querySelector('.ytcs-menu [data-pane-open="tools"]')?.click();
       document.querySelector('.ytcs-menu [data-act="ab"]')?.click();
     },
     noteTip: () => document.getElementById("ytcs-note-marks")?.shadowRoot.querySelectorAll(".d")[1]?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, composed: true })),

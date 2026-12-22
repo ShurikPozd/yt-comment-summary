@@ -30,12 +30,11 @@
         <button id="nt-tab" type="button" class="icon-btn st-tab nt-tab" aria-pressed="false" title="Заметки с таймкодами: все ваши заметки к видео, поиск по ним" aria-label="Заметки"><span class="st-tab-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g transform="translate(0 1)"><path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 8.5h7M8.5 12h4"/></g></svg></span><span class="st-tab-label">Заметки</span></button>
         <!-- «Статистика» — library/stats-view.js (грузится по нажатию); значок — здесь, чтобы не мигал -->
         <button id="st-tab" type="button" class="icon-btn st-tab" aria-pressed="false" title="Статистика просмотра: сколько смотрели и сколько сэкономили" aria-label="Статистика просмотра"><span class="st-tab-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20h16"/><path d="M7 16v-4"/><path d="M12 16V6"/><path d="M17 16v-7"/></svg></span><span class="st-tab-label">Статистика</span></button>
-        <!-- «Что умеет расширение» — welcome/link.js -->
-        <button id="welcome-btn" type="button" class="icon-btn welcome-btn" data-welcome title="Что умеет расширение: все возможности, клавиши и что нового" aria-label="Что умеет расширение"><span data-icon="help" data-size="18"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 4"/><path d="M12 17.4h.01"/></svg></span></button>
         <button id="where-back" type="button" class="icon-btn embed-only" title="Назад к сводке" aria-label="Назад к сводке"><span data-icon="chevron" data-size="18"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></span></button>
         <button id="d-sync-embed" type="button" class="icon-btn embed-only digest-only" title="Обновить дайджест" aria-label="Обновить дайджест"><span data-icon="refresh" data-size="18"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></span></button>
-        <!-- в обычной вкладке — «Открывать в боковой панели», в панели (?panel) library.js ставит «во вкладку» -->
-        <button id="where" type="button" class="icon-btn" title="" aria-label=""><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+        <!-- «⋯ Ещё» — редкие действия: уборка, порядок, резервная копия, «во вкладку» (library/more-menu.js) -->
+        <button id="more-btn" type="button" class="icon-btn more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu" title="Ещё: порядок в плейлистах, резервная копия, уборка очереди…" aria-label="Ещё"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg></button>
+        <div id="more-menu" class="ctx-menu more-menu" role="menu" aria-label="Ещё" hidden></div>
       </div>
       <div class="sync lib-only">
         <span id="sync-text" class="sync-text" role="status"></span>
@@ -95,7 +94,10 @@
       </aside>
 
       <main class="main">
+        <!-- окна из «⋯ Ещё» — первыми, над списком: открыл и сразу видно -->
         <div id="qtidy" class="queue-only" hidden></div>
+        <div id="tidy" class="lib-only" hidden></div>
+        <div id="backup" hidden></div>
         <!-- «Плейлисты» и «Очередь»: заголовок списка — сколько видео и где, порядок, режимы поиска и длина — прямо над видео -->
         <div id="list-bar" class="list-bar">
           <div class="lb-row">
@@ -111,19 +113,17 @@
               <button type="button" id="subs-btn" class="sem-btn lib-only" aria-pressed="false" aria-expanded="false" aria-controls="subs-info" title="Искать и по тому, что говорят в видео, — и открывать с нужного места"><span data-icon="subtitles" data-size="16"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4"/><path d="M14 15h3"/><path d="M7 11h10"/></svg></span>В субтитрах<span class="subs-pct" hidden></span></button>
             </span>
             <span class="durs" role="radiogroup" aria-label="Длительность" id="dur">
-              <button type="button" role="radio" data-dur="" aria-checked="true">Любая длина</button>
-              <button type="button" role="radio" data-dur="0-61">Shorts и до 1 мин</button>
-              <button type="button" role="radio" data-dur="61-600">1–10 мин</button>
-              <button type="button" role="radio" data-dur="600-1800">10–30 мин</button>
-              <button type="button" role="radio" data-dur="1800-">Больше 30 мин</button>
+              <button type="button" role="radio" data-dur="" aria-checked="true" title="Любая длина" aria-label="Любая длина"><span class="dl">Любая длина</span><span class="ds">Все</span></button>
+              <button type="button" role="radio" data-dur="0-61" title="Shorts и до 1 мин" aria-label="Shorts и до 1 мин"><span class="dl">Shorts и до 1 мин</span><span class="ds">Shorts</span></button>
+              <button type="button" role="radio" data-dur="61-600" title="1–10 мин" aria-label="1–10 мин"><span class="dl">1–10 мин</span><span class="ds">1–10</span></button>
+              <button type="button" role="radio" data-dur="600-1800" title="10–30 мин" aria-label="10–30 мин"><span class="dl">10–30 мин</span><span class="ds">10–30</span></button>
+              <button type="button" role="radio" data-dur="1800-" title="Больше 30 мин" aria-label="Больше 30 мин"><span class="dl">Больше 30 мин</span><span class="ds">30+</span></button>
             </span>
           </div>
         </div>
         <section id="cont" class="cont queue-only" hidden aria-label="Продолжить смотреть"></section>
         <div id="sem-info" class="lib-only" hidden></div>
         <div id="subs-info" class="lib-only" hidden></div>
-        <div id="tidy" class="lib-only" hidden></div>
-        <div id="backup" hidden></div>
         <div id="summary" class="summary" role="status"></div>
         <div id="grid" class="grid"></div>
         <div id="more" class="more" aria-hidden="true"></div>

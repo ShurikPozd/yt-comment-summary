@@ -4,6 +4,7 @@ import { icon } from "../sidepanel/icons.js";
 import { saveHash } from "./library.js";
 import { buildIndex, search } from "./search.js";
 import { $, esc, nf, plural, setSearchHint, state, videosWord } from "./state.js";
+import { syncMore } from "./more-menu.js";
 import { ago, durOk, fmtLen, mark, more, update } from "./view-lib.js";
 import { openWatch, refreshWatchSide, watch, watchHere } from "./watch.js";
 import { wlCardHtml } from "./wl.js";
@@ -224,7 +225,6 @@ export function renderQueueSide() {
       <div><div class="q-num">${nf.format(shorts)}</div><div class="q-lbl">Shorts и до 1 мин</div></div>
     </div>` : ""}
     ${q.length > 1 ? `<button type="button" class="ghost q-triage" data-act="triage" title="Видео по одному, крупно: ← убрать, → оставить, ↑ наверх">${icon("library", { size: 16 })}Разобрать завалы · ${nf.format(q.length)}</button>` : ""}
-    ${q.length ? `<button type="button" class="ghost q-triage" data-qt="open" title="Недоступные, дубли, почти досмотренное и давно лежащее — найти и убрать разом">${icon("sparkles", { size: 16 })}Уборка очереди</button>` : ""}
     <details class="q-card q-set" ${state.qSetOpen ?? !narrow() ? "open" : ""}>
       <summary class="q-h">Как работает очередь</summary>
       ${sw("removeWatched", "Убирать досмотренное", "Досмотрели до конца — видео само уходит из очереди")}
@@ -254,9 +254,8 @@ export function renderQueueSide() {
       <kbd>]</kbd><span>следующее в очереди</span>
       <kbd>[</kbd><span>предыдущее</span>
       <kbd>Shift + ]</kbd><span>досмотрел — убрать и дальше</span>
-    </div>
-    <button type="button" class="ghost q-triage" data-bk="open" title="Очередь, настройки и список плейлистов — в файл и обратно">${icon("file", { size: 16 })}Резервная копия</button>
-    ${q.length ? `<button type="button" class="ghost danger" data-act="qclear">${icon("close", { size: 16 })}Очистить очередь</button>` : ""}`;
+    </div>`;
+  syncMore();
 }
 
 export const narrow = () => matchMedia("(max-width: 640px)").matches;
@@ -326,7 +325,7 @@ document.addEventListener("click", async (e) => {
     // второй щелчок в течение 4 секунд — подтверждение
     if (Date.now() - clearArmed > 4000) {
       clearArmed = Date.now();
-      a.innerHTML = `${icon("close", { size: 16 })}Точно очистить? ${videosWord(state.queue.length)}`;
+      a.innerHTML = `${icon("close", { size: 18 })}<span>Точно очистить? ${videosWord(state.queue.length)}</span>`;
       setTimeout(() => state.view === "queue" && Date.now() - clearArmed >= 4000 && renderQueueSide(), 4100);
       return;
     }

@@ -3,9 +3,9 @@
 // вбок, и отдельного поля «Найти плейлист»). В широком окне слева остаётся колонка
 // плейлистов — там всё видно сразу.
 // Внутри: поиск по названиям, у каждого число видео (пока идёт поиск — сколько найдено
-// в нём), «Все плейлисты», «Смотреть позже» и «Понравившиеся» сверху; внизу —
-// «Порядок в плейлистах» и «Резервная копия» (их кнопки были в конце ленты).
-// Клавиши: ↑/↓ — по списку, Enter — выбрать, Esc — закрыть, Tab — к кнопкам внизу
+// в нём), «Все плейлисты», «Смотреть позже» и «Понравившиеся» сверху.
+// «Порядок в плейлистах» и «Резервная копия» — в «⋯ Ещё» шапки (more-menu.js).
+// Клавиши: ↑/↓ — по списку, Enter — выбрать, Esc — закрыть
 // (список закрывается, когда фокус ушёл из него совсем).
 
 import { icon } from "../sidepanel/icons.js";
@@ -83,11 +83,7 @@ function pick(i) {
 export function open() {
   if (!state.cat || !pop.hidden) return;
   pop.innerHTML = `<label class="pp-search">${icon("search", { size: 16 })}<input class="pp-q" type="search" autocomplete="off" spellcheck="false" placeholder="Найти плейлист" aria-label="Найти плейлист" role="combobox" aria-expanded="true" aria-controls="pp-list" /></label>
-    <div class="pp-list" id="pp-list" role="listbox" aria-label="Плейлисты"></div>
-    <div class="pp-foot">
-      <button type="button" class="ghost" data-td="open" title="Удалённые видео, повторы, видео во многих плейлистах">${icon("settings", { size: 16 })}Порядок в плейлистах</button>
-      <button type="button" class="ghost" data-bk="open" title="Очередь, настройки и список плейлистов — в файл и обратно">${icon("file", { size: 16 })}Резервная копия</button>
-    </div>`;
+    <div class="pp-list" id="pp-list" role="listbox" aria-label="Плейлисты"></div>`;
   pop.hidden = false;
   btn.setAttribute("aria-expanded", "true");
   rows = [];
@@ -132,7 +128,7 @@ function onKey(e) {
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     setAct(act + (e.key === "ArrowDown" ? 1 : -1));
-  } else if (e.key === "Enter" && pop.contains(e.target) && !e.target.closest(".pp-foot")) {
+  } else if (e.key === "Enter" && pop.contains(e.target)) {
     e.preventDefault();
     pick(act);
   }
@@ -154,7 +150,6 @@ pop.addEventListener("input", (e) => {
 pop.addEventListener("click", (e) => {
   const r = e.target.closest(".pp-row");
   if (r) return pick(Number(r.dataset.i));
-  if (e.target.closest(".pp-foot button")) close(); // «Порядок…» и «Резервная копия» открывают свои окна сами
 });
 pop.addEventListener("pointermove", (e) => {
   const r = e.target.closest(".pp-row");

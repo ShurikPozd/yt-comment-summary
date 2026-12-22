@@ -68,6 +68,8 @@
       const over = r.right > b.right + 1.5 || r.left < b.left - 1.5;
       if (c.overflowX !== "visible" && over) {
         clipped = true;
+        // край кнопки срезан, и прокрутить к нему нельзя
+        if (ctrl && c.overflowX === "hidden" && b.width > 40) add("вылез", e, ` — срезан краем ${name(q)}`);
         break;
       }
       if (pos !== "absolute" && over && box(c) && b.width > 8) {

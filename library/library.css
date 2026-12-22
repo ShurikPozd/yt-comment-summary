@@ -2553,11 +2553,6 @@ body.embed .t-acts.main {
 }
 
 /* ---------- «Порядок в плейлистах» ---------- */
-.td-open {
-  justify-content: center;
-  margin: 10px 6px 4px;
-}
-
 .tidy {
   margin: 0 0 22px;
   padding: 18px;
@@ -2737,6 +2732,12 @@ body.embed .t-acts.main {
 
 #backup .tidy {
   margin-bottom: 22px;
+}
+
+/* окно стоит первым над списком: полпикселя — чтобы подписи в кнопках встали ровно (замер
+   tools/align, lib-backup); в боковой панели кегль другой — там ровно без сдвига */
+body:not(.embed) #backup {
+  padding-top: 0.5px;
 }
 
 /* ---------- «Уборка очереди» (library/queue-tidy.js) ---------- */
@@ -3822,12 +3823,6 @@ body.sc-open #digest {
   display: none;
 }
 
-.sc-start {
-  width: 100%;
-  height: 40px;
-  justify-content: center;
-}
-
 .sc-sum,
 .sc-h,
 .sc-line {
@@ -4194,7 +4189,7 @@ body:not([data-view="digest"]) .digest-only {
 /* общие для «Плейлистов» и «Очереди» блоки — в «Подписках» свои */
 body[data-view="digest"] .filters > .seg:not(.d-seg),
 body[data-view="digest"] .filters > .sort:not(.digest-only),
-body[data-view="digest"] .main > :not(.digest, #dcheck) {
+body[data-view="digest"] .main > :not(.digest, #dcheck, #backup) {
   display: none !important;
 }
 
@@ -4757,12 +4752,14 @@ body.d-none[data-view="digest"] .body {
 }
 
 /* ---------- «Что умеет расширение» — кнопка «?» в шапке (welcome/link.js) ---------- */
-button.welcome-btn {
+.welcome-btn,
+.more-btn {
   position: relative;
 }
 
-/* после крупного обновления — точка «новое» */
-button.welcome-btn.has-new::after {
+/* после крупного обновления — точка «новое»: на «⋯» и на самом пункте */
+.welcome-btn.has-new::after,
+.where:has(.has-new) .more-btn::after {
   content: "";
   position: absolute;
   top: 1px;
@@ -4774,9 +4771,85 @@ button.welcome-btn.has-new::after {
   background: var(--accent);
 }
 
-/* в боковой панели ссылка есть в её настройках — шапку не загромождаем */
-body.embed button.welcome-btn {
+.welcome-btn.has-new::after {
+  top: calc(50% - 5px);
+  right: 12px;
+}
+
+/* ---------- «⋯ Ещё» (more-menu.js): выпадает под кнопкой, у правого края шапки ---------- */
+.more-menu {
+  position: absolute; /* от шапки (.top) */
+  top: calc(100% + 8px);
+  right: var(--pad);
+  max-height: calc(100vh - 130px);
+}
+
+.mm-group:not(:has(> .ctx-item:not([hidden]))) {
   display: none;
+}
+
+body[data-view="lib"] .mm-group:first-child {
+  display: none;
+}
+
+.mm-group + .mm-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.ctx-item.danger,
+.ctx-item.danger > svg {
+  color: var(--accent-ink);
+}
+
+.more-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+/* в боковой панели «Статистика» — в «Ещё»: в шапке место поиску */
+body.embed #st-tab {
+  display: none;
+}
+
+/* «Как работает очередь»: в широком окне — карточкой в колонке; где колонка стоит над видео,
+   настройки не отодвигают их вниз — открываются из «⋯ Ещё» */
+@media (min-width: 1101px) {
+  .more-menu .mm-qset {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  body:not(.qset-on) .q-side .q-set {
+    display: none;
+  }
+}
+
+/* длина видео: в узком окне — одной строкой, короткими подписями */
+.durs .ds {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .durs .dl {
+    display: none;
+  }
+  .durs .ds {
+    display: inline;
+  }
+  .list-bar .lb-seg .durs {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 6px;
+    width: 100%;
+  }
+  .lb-seg .durs button {
+    height: round(2.3rem, 1px); /* целой высоты: ниже ничего не встаёт на полпикселя */
+    min-width: 0;
+    padding-inline: 4px;
+  }
 }
 
 /* =====================================================================
@@ -5173,6 +5246,10 @@ button.primary .key {
 .bk-pick > svg {
   position: relative;
   top: 1px;
+}
+
+body.embed .bk-pick > svg {
+  top: 0;
 }
 
 /* счётчик очереди «24»: целая высота, строка на 2px ниже — цифры были на 1px ниже середины */
@@ -5842,20 +5919,6 @@ body.embed .pl-pick-btn {
   padding: 0 10px;
 }
 
-.pp-foot {
-  flex: none;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding-top: 8px;
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
-.pp-foot .ghost {
-  justify-content: center;
-}
-
 @media (max-width: 1100px) {
   body[data-view="lib"] .pl-pick {
     display: block;
@@ -5863,13 +5926,6 @@ body.embed .pl-pick-btn {
   body[data-view="lib"] .side .side-search,
   body[data-view="lib"] .pl-list {
     display: none;
-  }
-}
-
-/* совсем узко (360–420): «Порядок в плейлистах» и «Резервная копия» — друг под другом */
-@media (max-width: 420px) {
-  .pp-foot {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

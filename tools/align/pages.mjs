@@ -74,6 +74,9 @@ export const PAGES = [
   { key: "lib-ctxmenu-multi", url: LIB + "&panel=1#v=queue", w: 400, h: 1400, wait: libReady + " && document.querySelectorAll('#cont .card').length > 1", act: `(async () => { ${pickTwo}; await new Promise((r) => setTimeout(r, 200)); return ${ctxMenu("#cont .card", 0)}; })()`, roots: "[document.getElementById('ctx-menu')]" },
   // полоса выбора (multi.js) — в очереди и в плейлистах
   { key: "lib-sel-queue", url: LIB + "#v=queue", w: 1200, h: 1400, wait: libReady + " && document.querySelectorAll('#cont .card').length > 1", act: pickTwo, roots: "[document.getElementById('sel-bar')]" },
+  // «⋯ Ещё» в шапке: действия раздела и общие (more-menu.js)
+  { key: "lib-more", url: LIB + "#v=queue", w: 1512, h: 860, wait: libReady, act: click("#more-btn"), roots: "[document.getElementById('more-menu')]" },
+  { key: "lib-more-digest", url: LIB + "&digest=1#v=digest", w: 1512, h: 860, wait: "document.querySelector('#digest .card') && performance.now() > 1500", act: click("#more-btn"), roots: "[document.getElementById('more-menu')]" },
   // окна разбора очереди и резервной копии
   { key: "lib-triage", url: LIB + "#v=queue", w: 1200, h: 1400, wait: libReady, act: click("[data-act=triage]"), roots: "[document.getElementById('triage')]" },
   { key: "lib-backup", url: LIB + "#v=queue", w: 1200, h: 1400, wait: libReady, act: click("[data-bk=open]"), roots: "[document.getElementById('backup')]" },
@@ -156,6 +159,7 @@ export const PAGES = [
   { key: "yt-ctx-player", url: "/watch?v=dQw4w9WgXcQ&ctx=1", w: 1300, h: 900, wait: ctxReady, act: "__stand.ctx('#movie_player', 420, 90)", settle: 500, roots: shadow("ytcs-ctxmenu") },
   { key: "yt-ctx-narrow", url: "/watch?v=dQw4w9WgXcQ&ctx=1&light=1", w: 400, h: 1100, wait: ctxReady, act: "(document.getElementById('movie_player').style.width = '368px', document.getElementById('movie_player').style.height = '207px', __stand.ctx('#secondary yt-lockup-view-model:nth-child(3) yt-thumbnail-view-model', 140, 40))", settle: 500, roots: shadow("ytcs-ctxmenu") },
   { key: "yt-embed-ctx", url: "/embed/dQw4w9WgXcQ", w: 988, h: 556, wait: embedReady, act: "__stand.ctx('#player-controls', 300, 110)", settle: 600, roots: shadow("ytcs-ctxmenu") },
+  { key: "yt-menu-tools", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "(__stand.menu(), document.querySelector('.ytcs-menu [data-pane-open=tools]').click())", settle: 900, roots: "[document.querySelector('.ytcs-menu')]" },
   { key: "yt-menu-ab", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.abMenu()", settle: 900, roots: "[document.querySelector('.ytcs-menu')]" },
   // «Моя библиотека» → «Заметки» и заметки под встроенным плеером (notes-view.js)
   { key: "lib-notes", url: LIB.replace("?", "?notes=1&tg=1&") + "#notes", w: 1200, h: 2000, wait: "document.querySelector('.nt-card') && performance.now() > 1500", roots: "[document.getElementById('notes')]" },

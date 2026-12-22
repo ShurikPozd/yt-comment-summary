@@ -11,6 +11,7 @@
 import { openPanel } from "../panel-window.js";
 import { icon } from "../sidepanel/icons.js";
 import { sync, useCatalog } from "./catalog.js";
+import "./more-menu.js"; // «⋯ Ещё» в шапке: редкие действия (в нём и #where)
 import { loadQueue, onQueueGridClick, refreshTabsCount } from "./queue-view.js";
 import { $, EMBED, SORTS, STALE, esc, state } from "./state.js";
 import { kv } from "./store.js";
@@ -224,8 +225,6 @@ export let myWindowId = null; // окно этой вкладки — узнаё
 chrome.windows?.getCurrent().then((w) => (myWindowId = w.id)).catch(() => {});
 export function setupWhere() {
   const b = $("#where");
-  b.title = b.ariaLabel = EMBED ? "Развернуть во вкладку (и открывать так дальше)" : "Открывать в боковой панели";
-  b.innerHTML = icon(EMBED ? "external" : "panel", { size: 18 });
   b.addEventListener("click", async () => {
     void chrome.storage.local.set({ libraryWhere: EMBED ? "tab" : "panel" });
     if (EMBED) {

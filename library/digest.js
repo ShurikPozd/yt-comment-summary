@@ -421,7 +421,6 @@ function renderSide(all) {
     </button>`;
   $("#d-side").innerHTML = `
     ${statsHtml(all)}
-    <button type="button" class="ghost sc-start" data-dact="check" title="Кто давно ничего не выпускал и какие каналы похожи на перепроданные">${IC.subs(16)}Проверить подписки</button>
     <nav class="pl-list d-chlist" aria-label="Каналы">
       ${chans.length ? `<button type="button" class="pl d-chrow" data-dch="" aria-current="${!dg.ch}"><span class="d-ava none">${IC.subs(18)}</span><span class="pl-name">Все каналы</span><span class="pl-count">${nf.format(all.length)}</span></button><div class="pl-sep">Каналы · ${nf.format(chans.length)}</div>` : ""}
       ${chans.map(row).join("")}

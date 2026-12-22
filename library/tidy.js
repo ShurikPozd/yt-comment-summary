@@ -48,7 +48,12 @@ export function tidyData() {
 }
 
 export function tidyHtml() {
-  if (!tidy.open || !state.cat) return "";
+  if (!tidy.open) return "";
+  if (!state.cat)
+    return `<section class="tidy" aria-label="Порядок в плейлистах">
+    <div class="td-top"><b>Порядок в плейлистах</b><button type="button" class="ghost" data-td="close">${icon("close", { size: 16 })}Закрыть</button></div>
+    <div class="td-note">Читаю список плейлистов — это окно заполнится само.</div>
+  </section>`;
   const { gone, dups, many } = tidyData();
   const plsOf = (list) => new Set(list.map((x) => x.pid)).size;
   const sec = (title, text, body) => `<div class="td-sec"><div class="td-h"><b>${title}</b><span>${text}</span></div>${body}</div>`;
@@ -166,6 +171,10 @@ export function toggleTidy(on = !tidy.open) {
   tidy.open = on;
   tidy.msg = "";
   renderTidy();
+  if (on && !state.cat) {
+    // открыли из «Ещё» раньше, чем прочитан каталог плейлистов, — покажем, как только он будет
+    const t = setInterval(() => (state.cat || !tidy.open) && (clearInterval(t), renderTidy()), 300);
+  }
   if (on) $("#tidy")?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 

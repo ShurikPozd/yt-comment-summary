@@ -1132,12 +1132,6 @@
     :is(.ytcs-btn, .ytcs-pbtn).ytcs-btn-top svg { width: 26px; height: 26px; }
     .ytcs-menu.ytcs-top { position: fixed; bottom: auto; z-index: 2147483000; transform: translateY(-6px) scale(.97); transform-origin: 100% 0; }
     .ytcs-menu.ytcs-top.open { transform: none; }
-    /* значок и подпись шапки — на одной линии со значками и подписями пунктов (20 px + 14 px) */
-    .ytcs-head { display: flex; align-items: center; gap: 14px; padding: 6px 16px 10px; font-size: 12px; font-weight: 600;
-      letter-spacing: .02em; color: rgba(255, 255, 255, .6); }
-    .ytcs-head svg { width: 16px; height: 16px; margin: 0 2px; flex: none; color: #ff4e6a; position: relative; top: -.1em; }
-    /* шрифт YouTube: заглавные сидят выше середины строки (~1px при 14px) — подписи
-       опускаем на .07em, чтобы они были ровно по центру строки и значка (замер по пикселям) */
     .ytcs-menu :is(.ytcs-item, .ytcs-back) > span:not(.ytcs-switch) { position: relative; top: .07em; }
     .ytcs-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: var(--ytcs-ih, 40px); padding: 0 16px;
       background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
@@ -1156,8 +1150,24 @@
     .ytcs-sep { height: 1px; margin: 6px 0; background: rgba(255, 255, 255, .1); }
     /* группы пунктов: линия сверху и подпись группы; пустая группа (всё скрыто) не показывается */
     .ytcs-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .1); }
-    .ytcs-head + .ytcs-group { margin-top: 0; padding-top: 0; border-top: 0; }
     .ytcs-group:not(:has(.ytcs-item:not([hidden]))) { display: none; }
+    /* самое частое — крупными кнопками сверху: значок над подписью, всегда видны */
+    .ytcs-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 0 8px; }
+    .ytcs-quick .ytcs-item { flex-direction: column; justify-content: center; gap: 5px; min-height: 0; height: 58px; padding: 0 2px; border-radius: 10px; }
+    .ytcs-quick .ytcs-item > svg { width: 22px; height: 22px; }
+    .ytcs-quick .ytcs-label { flex: none; max-width: 100%; font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; }
+    /* совсем невысокий плеер: «Скорость» и «Громкость» — рядом, без слов (значки те же) */
+    .ytcs-menu.tight .ytcs-rates { display: grid; grid-template-columns: 1fr 1fr; }
+    .ytcs-menu.tight .ytcs-rates .ytcs-label { display: none; }
+    .ytcs-menu.tight .ytcs-rate { gap: 2px; padding: 0 6px 0 16px; justify-content: space-between; }
+    .ytcs-menu.tight .ytcs-rate + .ytcs-rate { padding: 0 14px 0 8px; }
+    .ytcs-menu.tight .ytcs-rate > svg { margin-right: 0; }
+    .ytcs-menu.tight .ytcs-rv { min-width: 0; }
+    .ytcs-menu.tight .ytcs-step { width: 28px; height: 28px; }
+    .ytcs-menu.tight { padding: 6px 0; }
+    .ytcs-menu.tight .ytcs-group { margin-top: 4px; padding-top: 4px; }
+    .ytcs-menu.tight .ytcs-pane > .ytcs-group:first-child { margin-top: 0; padding-top: 0; }
+    .ytcs-menu.tight .ytcs-quick .ytcs-item { height: 48px; gap: 3px; }
     /* «Скорость − 1,5× +»: строка-переключатель, сама не нажимается — только кнопки */
     .ytcs-item.ytcs-rate { cursor: default; gap: 6px; box-sizing: border-box; } /* div, а не button: отступы — внутри ширины */
     .ytcs-item.ytcs-rate > svg { margin-right: 8px; }
@@ -1339,36 +1349,25 @@
     m.className = "ytcs-menu";
     m.setAttribute("role", "menu");
     m.innerHTML = `
-      <div class="ytcs-head">${UI_ICONS.brand}Сводка комментариев</div>
       <!-- первый экран — частые действия; разделы открываются своим экраном с «‹ Назад» -->
       <div class="ytcs-pane" data-pane="main">
-        <div class="ytcs-group">
-        <button class="ytcs-item" role="menuitem" data-act="panel">${UI_ICONS.panel}<span class="ytcs-label">Открыть сводку и комментарии</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="library">${UI_ICONS.library}<span class="ytcs-label">Моя библиотека</span></button>
+        <div class="ytcs-group ytcs-quick">
+        <button class="ytcs-item" role="menuitem" title="Открыть сводку и комментарии" data-act="panel">${UI_ICONS.panel}<span class="ytcs-label">Сводка</span></button>
+        <button class="ytcs-item" role="menuitem" title="Моя библиотека: плейлисты, очередь, подписки" data-act="library">${UI_ICONS.library}<span class="ytcs-label">Библиотека</span></button>
+        <button class="ytcs-item" role="menuitem" title="Отложить в очередь с этого места и закрыть вкладку" data-act="defer">${UI_ICONS.defer}<span class="ytcs-label">В очередь</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
         </div>
         <div class="ytcs-group">
+        <div class="ytcs-rates">
         <div class="ytcs-item ytcs-rate" role="group" aria-label="Скорость воспроизведения">${UI_ICONS.speed}<span class="ytcs-label">Скорость</span><button type="button" class="ytcs-step" data-rate="-1" title="Медленнее — Shift+&lt;" aria-label="Медленнее">${UI_ICONS.minus}</button><span class="ytcs-rv">1×</span><button type="button" class="ytcs-step" data-rate="1" title="Быстрее — Shift+&gt;, до 4×" aria-label="Быстрее">${UI_ICONS.plus}</button></div>
         <div class="ytcs-item ytcs-rate ytcs-vol" role="group" aria-label="Громкость">${UI_ICONS.volume}<span class="ytcs-label">Громкость</span><button type="button" class="ytcs-step" data-vol="-1" title="Тише" aria-label="Тише">${UI_ICONS.minus}</button><span class="ytcs-rv">100&nbsp;%</span><button type="button" class="ytcs-step" data-vol="1" title="Громче — до 300 %" aria-label="Громче">${UI_ICONS.plus}</button></div>
-        <button class="ytcs-item" role="menuitemcheckbox" data-act="audioonly" aria-checked="false" title="Видео скрыто, играет звук и видна обложка — Shift+V" hidden>${UI_ICONS.headphones}<span class="ytcs-label">Только звук</span><span class="ytcs-switch"></span></button>
-        <button class="ytcs-item" role="menuitem" data-act="defer">${UI_ICONS.defer}<span class="ytcs-label">Отложить в очередь</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
+        </div>
         <button class="ytcs-item" role="menuitem" data-act="speech" title="Где в видео говорят слово — Ctrl+Shift+F">${UI_ICONS.speech}<span class="ytcs-label">Поиск по речи</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="ab" aria-expanded="false" title="Повтор отрезка — клавиши A (начало) и B (конец), снять — Esc" hidden>${UI_ICONS.loop}<span class="ytcs-label ytcs-ellipsis">Повтор отрезка</span><span class="ytcs-aside"></span>${UI_ICONS.chev.replace("<svg ", '<svg class="ytcs-chev" ')}</button>
-        <div class="ytcs-ab-opts" role="group" aria-label="Повтор отрезка" hidden>
-          <button type="button" class="ytcs-chip" data-ab="a" aria-pressed="false" title="Начало отрезка — это место (клавиша A)">A<small>начало</small></button>
-          <button type="button" class="ytcs-chip" data-ab="b" aria-pressed="false" title="Конец отрезка — это место (клавиша B)">B<small>конец</small></button>
-          <button type="button" class="ytcs-chip" data-ab="off" title="Снять повтор — Esc" hidden>Снять</button>
-        </div>
-        <button class="ytcs-item" role="menuitem" data-act="sleep" aria-expanded="false" hidden>${UI_ICONS.moon}<span class="ytcs-label ytcs-ellipsis">Таймер сна</span><span class="ytcs-aside"></span>${UI_ICONS.chev.replace("<svg ", '<svg class="ytcs-chev" ')}</button>
-        <div class="ytcs-sleep-opts" role="group" aria-label="Остановить видео через" hidden>
-          ${[15, 30, 45, 60, 90].map((m) => `<button type="button" class="ytcs-chip" data-sleep="${m}" aria-pressed="false" aria-label="Через ${m} минут">${m}<small>мин</small></button>`).join("")}
-        <button type="button" class="ytcs-chip wide" data-sleep="end" aria-pressed="false">В конце видео</button>
-        <button type="button" class="ytcs-chip wide" data-sleep="off">Выключить</button>
-        </div>
         </div>
         <div class="ytcs-group">
         <button class="ytcs-item ytcs-nav" type="button" data-pane-open="save" aria-haspopup="true">${UI_ICONS.save}<span class="ytcs-label">Сохранить</span><span class="ytcs-aside"></span>${UI_ICONS.chevr}</button>
         <button class="ytcs-item ytcs-nav" type="button" data-pane-open="video" aria-haspopup="true">${UI_ICONS.clip}<span class="ytcs-label">Видео и превью</span><span class="ytcs-aside"></span>${UI_ICONS.chevr}</button>
+        <button class="ytcs-item ytcs-nav" type="button" data-pane-open="tools" aria-haspopup="true">${UI_ICONS.moon}<span class="ytcs-label ytcs-ellipsis">Таймер, повтор, звук</span><span class="ytcs-aside"></span>${UI_ICONS.chevr}</button>
         <button class="ytcs-item ytcs-nav" type="button" data-pane-open="player" aria-haspopup="true">${UI_ICONS.speed}<span class="ytcs-label">Плеер</span><span class="ytcs-aside"></span>${UI_ICONS.chevr}</button>
         </div>
       </div>
@@ -1387,6 +1386,24 @@
         <button class="ytcs-item" role="menuitem" data-act="frameshot" title="Кадр в буфер обмена как PNG — Shift+S">${UI_ICONS.camera}<span class="ytcs-label">Снимок кадра</span></button>
         <button class="ytcs-item" role="menuitem" data-act="preview">${UI_ICONS.eye}<span class="ytcs-label">Превью видео</span></button>
         <button class="ytcs-item" role="menuitem" data-act="download">${UI_ICONS.download}<span class="ytcs-label">Скачать превью</span></button>
+        </div>
+      </div>
+      <div class="ytcs-pane" data-pane="tools" hidden>
+        <button class="ytcs-back" type="button" data-back aria-label="Назад">${UI_ICONS.chevl}<span>Таймер, повтор, звук</span></button>
+        <div class="ytcs-group">
+        <button class="ytcs-item" role="menuitem" data-act="sleep" aria-expanded="false" hidden>${UI_ICONS.moon}<span class="ytcs-label ytcs-ellipsis">Таймер сна</span><span class="ytcs-aside"></span>${UI_ICONS.chev.replace("<svg ", '<svg class="ytcs-chev" ')}</button>
+        <div class="ytcs-sleep-opts" role="group" aria-label="Остановить видео через" hidden>
+          ${[15, 30, 45, 60, 90].map((m) => `<button type="button" class="ytcs-chip" data-sleep="${m}" aria-pressed="false" aria-label="Через ${m} минут">${m}<small>мин</small></button>`).join("")}
+        <button type="button" class="ytcs-chip wide" data-sleep="end" aria-pressed="false">В конце видео</button>
+        <button type="button" class="ytcs-chip wide" data-sleep="off">Выключить</button>
+        </div>
+        <button class="ytcs-item" role="menuitem" data-act="ab" aria-expanded="false" title="Повтор отрезка — клавиши A (начало) и B (конец), снять — Esc" hidden>${UI_ICONS.loop}<span class="ytcs-label ytcs-ellipsis">Повтор отрезка</span><span class="ytcs-aside"></span>${UI_ICONS.chev.replace("<svg ", '<svg class="ytcs-chev" ')}</button>
+        <div class="ytcs-ab-opts" role="group" aria-label="Повтор отрезка" hidden>
+          <button type="button" class="ytcs-chip" data-ab="a" aria-pressed="false" title="Начало отрезка — это место (клавиша A)">A<small>начало</small></button>
+          <button type="button" class="ytcs-chip" data-ab="b" aria-pressed="false" title="Конец отрезка — это место (клавиша B)">B<small>конец</small></button>
+          <button type="button" class="ytcs-chip" data-ab="off" title="Снять повтор — Esc" hidden>Снять</button>
+        </div>
+        <button class="ytcs-item" role="menuitemcheckbox" data-act="audioonly" aria-checked="false" title="Видео скрыто, играет звук и видна обложка — Shift+V" hidden>${UI_ICONS.headphones}<span class="ytcs-label">Только звук</span><span class="ytcs-switch"></span></button>
         </div>
       </div>
       <div class="ytcs-pane" data-pane="player" hidden>
@@ -1462,6 +1479,7 @@
     syncAbItem();
     syncSilenceItem();
     syncAudioOnlyItem();
+    syncToolsAside();
     syncProgressButton();
   }
 
@@ -1542,6 +1560,15 @@
     if (open) uiMenu.scrollTop = Math.ceil(Math.max(uiMenu.scrollTop, opts.offsetTop + opts.offsetHeight + 8 - uiMenu.clientHeight) / 2) * 2;
   }
 
+  // «Таймер, повтор, звук ›» на первом экране: что из этого сейчас включено — видно, не заходя
+  function syncToolsAside() {
+    const el = uiMenu?.querySelector('[data-pane-open="tools"] .ytcs-aside');
+    if (!el) return;
+    const on = (act) => uiMenu.querySelector(`[data-act="${act}"]:not([hidden]) .ytcs-aside`)?.textContent || "";
+    const text = on("sleep") || on("ab") || (uiMenu.querySelector('[data-act="audioonly"][aria-checked="true"]:not([hidden])') ? "вкл" : "");
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   // «Пропускать тишину» — вторая строка: сколько сэкономлено (silence.js)
   function syncSilenceItem() {
     const sub = uiMenu?.querySelector('[data-toggle="silenceSkip"] .ytcs-sub');
@@ -1563,7 +1590,8 @@
     if (n) n.textContent = text || "";
   }
 
-  // Экраны меню: первый (частые действия) и разделы «Сохранить», «Видео и превью», «Плеер»
+  // Экраны меню: первый (частые действия) и разделы «Сохранить», «Видео и превью»,
+  // «Таймер, повтор, звук», «Плеер»
   function showPane(name, focus = false) {
     if (!uiMenu) return;
     for (const p of uiMenu.querySelectorAll(".ytcs-pane")) p.hidden = p.dataset.pane !== name;
@@ -1605,6 +1633,7 @@
     if (open)
       sleepTick = setInterval(() => {
         syncSleepItem();
+        syncToolsAside();
         syncIntroItems();
       }, 1000);
     if (open) fitMenu();
@@ -1621,13 +1650,15 @@
   function fitMenu() {
     if (!uiMenu) return;
     uiMenu.style.removeProperty("--ytcs-ih");
+    uiMenu.classList.remove("tight");
     const player = uiMenu.parentElement;
     const avail = uiMenu.classList.contains("ytcs-top") ? placeTopMenu() : (player?.clientHeight || 0) - 76;
     const extra = uiMenu.scrollHeight - avail;
     // пункты только открытого экрана (остальные скрыты); высота — кратная 4 px: середина строки
     // на целом пикселе экрана и на 150 % (подписи и значки не «плывут»)
-    const items = uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-item:not([hidden])").length;
+    const items = uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-item:not([hidden])").length - uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-quick .ytcs-item").length;
     if (avail > 0 && extra > 0 && items) uiMenu.style.setProperty("--ytcs-ih", `${Math.max(32, 40 - 4 * Math.ceil(extra / items / 4))}px`);
+    if (avail > 0 && uiMenu.scrollHeight > avail) uiMenu.classList.add("tight"); // и так не помещается — плотнее
   }
 
   // Новый встроенный плеер: кнопка сверху справа — меню раскрывается вниз, прямо под ней.
