@@ -5,12 +5,12 @@
 // (stats-bg.js) в chrome.storage.local.watchStats — только на этом компьютере.
 // Здесь: плитки «Сегодня / 7 дней / 30 дней», столбики по дням (SVG, без
 // библиотек; видео и Shorts — стопкой), топ каналов с долей, сэкономленное
-// время (скорость, рекламные вставки, тишина), видео и очередь, выключатель
+// время (скорость, рекламные вставки, тишина), видео и очередь, просмотренные видео, выключатель
 // сбора и «Очистить». Раздел открывается вкладкой «Статистика» в шапке и
 // адресом #stats; поверх остальных разделов, как «Разобрать завалы».
 
 import { icon } from "../sidepanel/icons.js";
-import { STATS_KEY, cleanStats, dayStart, fmtDur, hasData, shiftDay, summarize, totals } from "../stats-core.js";
+import { STATS_KEY, VID_DAYS, WATCHED_KEY, cleanStats, cleanWatched, dayKey, watchedList, dayStart, fmtDur, hasData, shiftDay, summarize, totals } from "../stats-core.js";
 import { saveHash } from "./library.js";
 import { $, esc, nf, plural, state } from "./state.js";
 import { closeWatch } from "./watch.js";
@@ -30,10 +30,12 @@ const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл
 const MON_FULL = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
-const sv = { on: false, range: 30, stats: null, silence: null, enabled: true, confirm: false, hover: -1, ro: null };
+const sv = { on: false, range: 30, stats: null, silence: null, enabled: true, confirm: false, hover: -1, ro: null, watched: { items: {} }, by: "last", shown: 0 };
+const VIDS_PAGE = 12; // просмотренных видео за раз, дальше — «Показать ещё»
 try {
   const r = Number(localStorage.getItem("ytcs:statsRange"));
   if (RANGES.some(([n]) => n === r)) sv.range = r;
+  if (localStorage.getItem("ytcs:statsBy") === "most") sv.by = "most";
 } catch (e) {
   /* не критично */
 }
@@ -79,8 +81,9 @@ export function closeStats() {
 }
 
 async function load() {
-  const r = await chrome.storage.local.get([STATS_KEY, "settings", "silenceSaved"]).catch(() => ({}));
+  const r = await chrome.storage.local.get([STATS_KEY, WATCHED_KEY, "settings", "silenceSaved"]).catch(() => ({}));
   sv.stats = cleanStats(r[STATS_KEY]);
+  sv.watched = cleanWatched(r[WATCHED_KEY]);
   sv.enabled = r.settings?.watchStats !== false;
   sv.silence = r.silenceSaved || null;
   await loadLimit();
@@ -191,6 +194,7 @@ function render() {
         ${videosHtml(sum)}
       </div>
     </div>
+    ${watchedHtml()}
     ${settingsHtml()}
   </div>`;
   mountLimit();
@@ -265,14 +269,46 @@ function savedHtml(sum) {
 
 function videosHtml(sum) {
   const cell = (n, l) => `<div><div class="st-num">${nf.format(n)}</div><div class="st-lbl">${l}</div></div>`;
-  return `<section class="st-card st-videos" aria-label="Видео и очередь">
-    <div class="st-card-h"><div><h3>Видео и очередь</h3></div></div>
+  return `<section class="st-card st-videos" aria-label="Видео">
+    <div class="st-card-h"><div><h3>Видео</h3><p>Всё, что смотрели на YouTube, а не только очередь</p></div></div>
     <div class="st-nums">
-      ${cell(sum.n, "видео смотрели дольше 30&nbsp;секунд")}
+      ${cell(sum.n, "смотрели дольше 30&nbsp;секунд")}
       ${cell(sum.fin, "досмотрели до конца")}
-      ${cell(sum.qd, "досмотрено из очереди")}
-      ${cell(sum.qx, "убрано из очереди без просмотра")}
     </div>
+    ${sum.qd || sum.qx ? `<div class="st-ch-more">Очередь: досмотрено ${nf.format(sum.qd)}, убрано без просмотра ${nf.format(sum.qx)}</div>` : ""}
+  </section>`;
+}
+
+const vidLen = (s) => {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+};
+// когда смотрели: сегодня — время, раньше — день
+function whenText(ts, today) {
+  const key = dayKey(ts);
+  if (key === today) return `сегодня в ${new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`;
+  if (key === shiftDay(today, -1)) return "вчера";
+  const d = new Date(ts);
+  return `${d.getDate()} ${MON_FULL[d.getMonth()]}`;
+}
+
+function watchedHtml() {
+  const list = watchedList(sv.watched, Math.min(sv.range, VID_DAYS), sv.by);
+  const today = dayKey();
+  const n = Math.max(VIDS_PAGE, sv.shown);
+  const row = (x) => `<li><a class="st-v" href="https://www.youtube.com/watch?v=${esc(x.id)}" target="_blank" rel="noopener" title="${esc(x.n || "Открыть на YouTube")}">
+      <span class="st-v-th"><img loading="lazy" decoding="async" alt="" src="https://i.ytimg.com/vi/${esc(x.id)}/mqdefault.jpg" />${x.f ? `<span class="fin">${icon("check", { size: 14 })}Досмотрено</span>` : ""}${x.l ? `<span class="dur">${vidLen(x.l)}</span>` : ""}</span>
+      <span class="st-v-tx"><b>${esc(x.n || "Видео без названия")}</b>${x.c ? `<span>${esc(x.c)}</span>` : ""}<span>${esc(fmtDur(x.s))} · ${esc(whenText(x.a, today))}</span></span>
+    </a></li>`;
+  return `<section class="st-card st-watched" aria-label="Просмотренные видео">
+    <div class="st-card-h">
+      <div><h3>Просмотренные видео</h3><p>${list.length ? `${nf.format(list.length)} ${plural(list.length, "видео", "видео", "видео")} за период — от 30 секунд просмотра, без Shorts` : "От 30 секунд просмотра, без Shorts"}</p></div>
+      ${list.length > 1 ? `<div class="st-range" role="radiogroup" aria-label="Порядок">${[["last", "Последние"], ["most", "Больше всего"]].map(([k, l]) => `<button type="button" role="radio" data-by="${k}" aria-checked="${k === sv.by}">${l}</button>`).join("")}</div>` : ""}
+    </div>
+    ${list.length ? `<ul class="st-vs">${list.slice(0, n).map(row).join("")}</ul>` : `<div class="st-none">${sv.enabled ? "Список начнёт пополняться со следующего видео." : "Сбор статистики выключен."}</div>`}
+    ${list.length > n ? `<button type="button" class="ghost st-more" data-st="more">Показать ещё ${nf.format(Math.min(VIDS_PAGE * 2, list.length - n))}</button>` : ""}
   </section>`;
 }
 
@@ -281,7 +317,7 @@ function settingsHtml() {
     <label class="switch"><span>Собирать статистику<small>Время просмотра, каналы и сэкономленное — только на этом компьютере, никуда не отправляется</small></span><input type="checkbox" data-st="toggle" ${sv.enabled ? "checked" : ""} /></label>
     <div class="st-clear">${
       sv.confirm
-        ? `<span class="st-confirm">Удалить всю статистику? Это не отменить.</span><button type="button" class="ghost danger" data-st="clear-yes">${icon("close", { size: 16 })}Удалить</button><button type="button" class="ghost" data-st="clear-no">Отмена</button>`
+        ? `<span class="st-confirm">Удалить всю статистику и список просмотренного? Это не отменить.</span><button type="button" class="ghost danger" data-st="clear-yes">${icon("close", { size: 16 })}Удалить</button><button type="button" class="ghost" data-st="clear-no">Отмена</button>`
         : `<button type="button" class="ghost danger" data-st="clear">${icon("close", { size: 16 })}Очистить статистику</button>`
     }</div>
   </section>`;
@@ -457,7 +493,23 @@ $("#stats").addEventListener("click", async (e) => {
     }
     return render();
   }
+  const by = e.target.closest("[data-by]")?.dataset.by;
+  if (by) {
+    sv.by = by;
+    sv.shown = 0;
+    try {
+      localStorage.setItem("ytcs:statsBy", by);
+    } catch (err) {
+      /* не критично */
+    }
+    render();
+    return void $(`#stats [data-by="${by}"]`)?.focus();
+  }
   const a = e.target.closest("[data-st]")?.dataset.st;
+  if (a === "more") {
+    sv.shown = Math.max(VIDS_PAGE, sv.shown) + VIDS_PAGE * 2;
+    return render();
+  }
   if (a === "enable") await setEnabled(true);
   else if (a === "clear") {
     sv.confirm = true;
@@ -468,7 +520,7 @@ $("#stats").addEventListener("click", async (e) => {
     render();
   } else if (a === "clear-yes") {
     sv.confirm = false;
-    await chrome.storage.local.remove(STATS_KEY).catch(() => {});
+    await chrome.storage.local.remove([STATS_KEY, WATCHED_KEY]).catch(() => {});
     await load();
     render();
   }

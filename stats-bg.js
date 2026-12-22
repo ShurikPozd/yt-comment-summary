@@ -3,7 +3,7 @@
 // всё складывается по одному, без гонок между вкладками, в
 // chrome.storage.local.watchStats (формат — stats-core.js). Ничего не уходит
 // с компьютера. Выключатель — settings.watchStats (по умолчанию вкл.).
-import { STATS_KEY, addDelta, cleanStats, prune } from "./stats-core.js";
+import { STATS_KEY, WATCHED_KEY, addDelta, addWatched, cleanStats, cleanWatched, prune } from "./stats-core.js";
 
 let chain = Promise.resolve();
 let lastPrune = 0;
@@ -25,7 +25,13 @@ export function statsAdd(delta) {
         prune(stats, now);
         lastPrune = now;
       }
-      await chrome.storage.local.set({ [STATS_KEY]: stats });
+      const save = { [STATS_KEY]: stats };
+      if (Array.isArray(delta?.vids) && delta.vids.length) {
+        const w = cleanWatched((await chrome.storage.local.get(WATCHED_KEY))[WATCHED_KEY]);
+        for (const v of delta.vids.slice(0, 20)) addWatched(w, v, now);
+        save[WATCHED_KEY] = w;
+      }
+      await chrome.storage.local.set(save);
     })
     .catch(() => {});
   return chain;

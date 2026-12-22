@@ -2,8 +2,9 @@
 // виден API плеера YouTube: список дорожек субтитров и включение субтитров.
 // Сам ничего не показывает и не решает: отвечает dualsubs.js (изолированный мир).
 //
-// Зачем включать субтитры плеера: timedtext без PO-токена пустой, а токен
-// делает сам плеер, когда запрашивает дорожку. Ловим адрес этого запроса
+// Зачем включать субтитры плеера: у части видео timedtext без PO-токена пустой, а токен
+// делает сам плеер, когда запрашивает дорожку (с декабря 2026 адрес часто и без токена —
+// тогда годится тот, что вернул не пустой ответ). Ловим адрес этого запроса
 // (PerformanceObserver — без подмены fetch/XHR), а включённые нами субтитры
 // сразу выключаем обратно — как было у вас.
 //
@@ -16,19 +17,20 @@
   window.__ytcsDualMain = true;
 
   const player = () => document.getElementById("movie_player");
-  const urls = new Map(); // id видео → последний адрес timedtext с токеном
+  const urls = new Map(); // id видео → последний рабочий адрес timedtext
   let saved = null; // { vid, track } — субтитры плеера до нашего prime
 
-  const videoOf = (u) => {
+  const videoOf = ({ name, decodedBodySize }) => {
     try {
-      const x = new URL(u);
-      return x.pathname === "/api/timedtext" && x.searchParams.has("pot") ? x.searchParams.get("v") || "" : "";
+      const x = new URL(name);
+      return x.pathname === "/api/timedtext" && (x.searchParams.has("pot") || decodedBodySize > 0) ? x.searchParams.get("v") || "" : "";
     } catch (e) {
       return "";
     }
   };
-  const remember = (name) => {
-    const vid = videoOf(name);
+  const remember = (entry) => {
+    const { name } = entry;
+    const vid = videoOf(entry);
     if (!vid) return;
     urls.delete(vid);
     urls.set(vid, name);
@@ -37,7 +39,7 @@
   };
   try {
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) if (e.name.includes("/api/timedtext")) remember(e.name);
+      for (const e of list.getEntries()) if (e.name.includes("/api/timedtext")) remember(e);
     }).observe({ type: "resource", buffered: true });
   } catch (e) {
     /* без наблюдателя — dualsubs.js тихо ничего не покажет */

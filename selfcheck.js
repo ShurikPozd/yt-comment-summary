@@ -19,7 +19,7 @@ export const AUTO_EVERY = 23 * 3600 * 1000; // «раз в сутки» с за�
 
 // Популярное видео с комментариями — на нём проверяем сбор
 const PROBE_VIDEO = "dQw4w9WgXcQ";
-const EV = "ytcs-pl:2"; // канал к playlists-main.js (как в library/library.js)
+const EV = "ytcs-pl:3"; // канал к playlists-main.js (как в library/library.js)
 
 // Пункты проверки — в этом порядке в списке
 export const CHECKS = [
@@ -200,7 +200,7 @@ async function checkComments(tabs) {
 
 // ---------------- 3. плейлисты ----------------
 // Тот же путь, что у «Моей библиотеки»: playlists-main.js в мире страницы,
-// событие ytcs-pl:2. Только чтение: список плейлистов и первая страница.
+// событие ytcs-pl:3. Только чтение: список плейлистов и первая страница.
 
 // Выполняется В СТРАНИЦЕ YouTube (world: MAIN) — копия bridgeCall из library.js
 function bridgeCall(ev, op, args) {

@@ -5,6 +5,7 @@
 //    («Воспроизвести короткое видео "…", 1,4 миллиона просмотров», «… 1 час 23 минуты»);
 //  - swapLayout: тот же текст в другой раскладке («ащщв» → «food»);
 //  - healThumbs: обложка не загрузилась — ещё две попытки вместо значка битой картинки;
+//  - peekFrames: навели на обложку — по очереди кадры из самого видео;
 //  - wheelThrough: колесо над кнопками, лежащими поверх страницы, крутит то, что под ними.
 (() => {
   if (globalThis.__ytcsPage) return;
@@ -118,5 +119,53 @@
     root.addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target.dataset.retry && (e.target.style.visibility = ""), true);
   }
 
-  globalThis.__ytcsPage = { cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  // Навели на обложку — по очереди три кадра из самого видео (их YouTube хранит рядом с
+  // обложкой: mq1…mq3.jpg), чтобы понять, что внутри. Без запросов к YouTube и без звука.
+  function peekFrames(root, boxes) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let box = null;
+    let img = null;
+    let timer = 0;
+    const stop = () => {
+      clearTimeout(timer);
+      img?.remove();
+      box = img = null;
+    };
+    async function start(b, base) {
+      const pics = await Promise.all(
+        [1, 2, 3].map((n) => {
+          const i = new Image();
+          i.src = `${base}/mq${n}.jpg`;
+          return i.decode().then(() => (i.naturalWidth > 120 ? i.src : ""), () => ""); // 120×90 — заглушка «нет кадра»
+        })
+      );
+      const ok = pics.filter(Boolean);
+      if (box !== b || !b.isConnected || ok.length < 2) return;
+      img = document.createElement("img");
+      img.alt = "";
+      img.className = "fr-peek";
+      img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none";
+      const main = b.querySelector("img");
+      main.after(img); // поверх обложки, но под длительностью и отметками
+      let k = 0;
+      const next = () => {
+        if (box !== b || !b.isConnected) return stop();
+        img.src = ok[k++ % ok.length];
+        timer = setTimeout(next, 900);
+      };
+      next();
+    }
+    root.addEventListener("pointerover", (e) => {
+      const b = e.pointerType === "mouse" && e.target.closest?.(boxes);
+      if (!b || b === box) return void (!b && box && stop());
+      stop();
+      const m = /^(https:\/\/i\d?\.ytimg\.com\/vi\/[\w-]{11})\/(?:mq|hq)default/.exec(b.querySelector("img")?.src || "");
+      if (!m) return;
+      box = b;
+      timer = setTimeout(() => box === b && void start(b, m[1]), 400);
+    });
+    root.addEventListener("pointerout", (e) => box && !box.contains(e.relatedTarget) && stop());
+  }
+
+  globalThis.__ytcsPage = { peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
 })();

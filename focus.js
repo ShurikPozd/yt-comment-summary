@@ -334,12 +334,15 @@
       for (const scope of document.querySelectorAll(COUNT_SCOPES)) {
         for (const span of scope.querySelectorAll("span")) {
           if (span.firstElementChild) continue; // берём самые вложенные куски текста
-          const text = span.textContent.trim();
+          // с декабря 2026 на экране только «828 тыс.», слово «просмотров» — в aria-label
+          const text = (span.getAttribute("aria-label") || span.textContent).trim();
           if (text.length > 48 || !COUNT_RE.test(text)) continue;
           // поднимаемся до куска строки, у которого есть соседи (разделители)
           let el = span;
           while (el.parentElement && el.parentElement !== scope && el.parentElement.childElementCount === 1) el = el.parentElement;
           want.add(el);
+          const ico = el.previousElementSibling; // значок «play» перед числом
+          if (ico && !ico.textContent.trim() && ico.querySelector("svg")) want.add(ico);
           const delim = [el.nextElementSibling, el.previousElementSibling].find((x) => x && DELIM_RE.test(x.textContent.trim()));
           if (delim) want.add(delim);
         }

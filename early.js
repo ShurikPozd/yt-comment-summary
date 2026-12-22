@@ -139,7 +139,7 @@
   // ---------- Кнопки поверх видео не забирают клавиатуру ----------
   // Щелчок мышью по нашей плашке («Пропустить», «Вернуть», «Продолжить»…) или кнопке в
   // панели плеера не переносит на неё фокус — стрелки и пробел дальше работают как были.
-  const OVER = '[id^="ytcs-"][id$="-notice"], #ytcs-resume-offer, #ytcs-audio-only, .ytcs-pbtn, .ytcs-btn';
+  const OVER = '[id^="ytcs-"][id$="-notice"], #ytcs-resume-offer, #ytcs-audio-only, .ytcs-volpill, .ytcs-pbtn, .ytcs-btn';
   window.addEventListener(
     "mousedown",
     (e) => {

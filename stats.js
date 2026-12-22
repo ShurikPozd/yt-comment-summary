@@ -89,10 +89,12 @@
     return name ? { id: idFromHref(a.href), name } : null;
   }
 
+  const metaCache = new Map(); // id видео → { title, len } — для списка «Просмотренные видео»
   const chanCache = new Map(); // id видео → { id, name }
   function channelOf(vid, short) {
     if (chanCache.has(vid)) return chanCache.get(vid);
     const info = askInfo();
+    if (info?.videoId === vid && info.title) metaCache.set(vid, { title: String(info.title), len: Number(info.len) || 0 });
     let ch = null;
     if (info && info.videoId === vid && (info.channelId || info.name)) ch = { id: info.channelId || "", name: String(info.name || "").trim() };
     else ch = channelFromDom(short);
@@ -106,6 +108,7 @@
   const watchedSec = new Map(); // id видео → секунд за этот заход (для «смотрели» и «досмотрено»)
   const counted = new Set(); // уже посчитаны как «смотрели дольше 30 с»
   const finished = new Set(); // уже посчитаны как досмотренные
+  const listed = new Map(); // id видео → { s, f } — что уже отправлено в «Просмотренные видео»
   let last = null; // { vid, el, ct, at }
 
   function tick() {
@@ -171,6 +174,21 @@
     else if (d.kind === "silence") pend.si += sec;
   });
 
+  // «Просмотренные видео»: те, что смотрели от 30 с, — сколько прибавилось с прошлой отправки
+  function freshVideos() {
+    const out = [];
+    for (const id of counted) {
+      const was = listed.get(id) || { s: 0, f: false };
+      const s = Math.round((watchedSec.get(id) || 0) - was.s);
+      const f = finished.has(id);
+      if (s < 1 && f === was.f) continue;
+      const m = metaCache.get(id);
+      out.push({ id, n: m?.title || "", c: chanCache.get(id)?.name || "", l: m?.len || 0, s, f });
+      listed.set(id, { s: was.s + s, f });
+    }
+    return out;
+  }
+
   // ---------- Отправка в фон ----------
   function flush() {
     if (!alive()) return;
@@ -182,6 +200,8 @@
     const chans = [...p.ch.values()].filter((c) => c.sec >= 0.5);
     // недостающие доли секунды не теряем — дождутся следующей отправки
     for (const f of ["w", "s", "sp", "sb", "si"]) if (!delta[f] && p[f] !== 0) pend[f] += p[f];
+    const vids = freshVideos();
+    if (vids.length) delta.vids = vids;
     const msgs = [];
     if (chans.length) msgs.push({ ...delta, ch: chans[0] });
     else if (Object.keys(delta).length) msgs.push(delta);

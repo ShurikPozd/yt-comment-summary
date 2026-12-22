@@ -12,9 +12,10 @@
 //   3. Поиск — search.js: опечатки, окончания, раскладка, без сети.
 
 
+globalThis.__ytcsPage?.peekFrames(document, "a.thumb, .w-th, .st-v-th, .qt-th"); // кадры видео при наведении
 globalThis.__ytcsPage?.healThumbs(document); // обложка не загрузилась — ещё попытка (../page-core.js)
 
-export const EV = "ytcs-pl:2"; // имя канала к playlists-main.js (версия протокола)
+export const EV = "ytcs-pl:3"; // имя канала к playlists-main.js (версия протокола)
 export const STALE = 12 * 3600 * 1000; // каталог старше — тихо обновляем при открытии
 export const PAGE = 48; // карточек за раз (дальше — по прокрутке)
 export const WORKERS = 3; // плейлистов читаем одновременно

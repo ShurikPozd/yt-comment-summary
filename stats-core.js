@@ -238,3 +238,51 @@ export function fmtDur(sec, { short = false } = {}) {
   if (h >= 100 || (short && h >= 10)) return `${new Intl.NumberFormat("ru-RU").format(Math.round(s / 3600))} ч`;
   return mm ? `${h} ч ${pad(mm)} мин` : `${h} ч`;
 }
+
+// ---------- просмотренные видео ----------
+// chrome.storage.local["watchedVideos"] — { v: 1, items: { "<id>": { n: название, c: канал,
+// l: длина, s: секунд смотрели, a: когда смотрели последний раз, f: 1 — досмотрено } } }.
+// До VID_DAYS дней и VID_LIMIT штук, только на этом компьютере; очищается вместе со статистикой.
+export const WATCHED_KEY = "watchedVideos";
+export const VID_DAYS = 90;
+export const VID_LIMIT = 500;
+
+export function cleanWatched(raw) {
+  const out = { v: 1, items: {} };
+  for (const [id, x] of Object.entries((raw && typeof raw.items === "object" && raw.items) || {})) {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id) || !x || !(Number(x.s) > 0) || !(Number(x.a) > 0)) continue;
+    const r = { n: String(x.n || "").slice(0, 160), c: String(x.c || "").slice(0, 80), l: Math.round(Number(x.l) || 0), s: Math.round(Number(x.s)), a: Number(x.a) };
+    if (x.f) r.f = 1;
+    out.items[id] = r;
+  }
+  return out;
+}
+
+// v: { id, n, c, l, s (прибавка), f } — меняет и возвращает w; старое и лишнее убирает
+export function addWatched(w, v, now = Date.now()) {
+  const s = Number(v?.s);
+  if (!/^[A-Za-z0-9_-]{11}$/.test(v?.id || "") || !(s > 0 || v.f)) return w;
+  const r = (w.items[v.id] ||= { n: "", c: "", l: 0, s: 0, a: now });
+  if (v.n) r.n = String(v.n).trim().slice(0, 160);
+  if (v.c) r.c = String(v.c).trim().slice(0, 80);
+  if (Number(v.l) > 0) r.l = Math.round(Number(v.l));
+  r.s = Math.round(r.s + Math.min(s || 0, 86400));
+  r.a = now;
+  if (v.f) r.f = 1;
+  const old = now - VID_DAYS * 864e5;
+  const ids = Object.keys(w.items);
+  for (const id of ids) if (w.items[id].a < old) delete w.items[id];
+  const left = Object.keys(w.items);
+  if (left.length > VID_LIMIT) {
+    left.sort((a, b) => w.items[a].a - w.items[b].a);
+    for (const id of left.slice(0, left.length - VID_LIMIT)) delete w.items[id];
+  }
+  return w;
+}
+
+// За последние days дней (сегодня — первый): by = "last" — недавние сверху, "most" — кого смотрели дольше
+export function watchedList(w, days, by = "last", now = Date.now()) {
+  const from = dayStart(shiftDay(dayKey(now), -days + 1));
+  const list = Object.entries(w.items).filter(([, x]) => x.a >= from).map(([id, x]) => ({ id, ...x }));
+  return list.sort(by === "most" ? (a, b) => b.s - a.s || b.a - a.a : (a, b) => b.a - a.a);
+}

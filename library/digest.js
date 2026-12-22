@@ -24,10 +24,11 @@ import { releaseTab, yt } from "./youtube.js";
 // иконки только для этого раздела — в том же стиле, что общий набор
 const svg = (body, size = 16) =>
   `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
-const IC = {
+export const IC = {
   plus: (s) => svg('<path d="M12 5v14"/><path d="M5 12h14"/>', s),
   hide: (s) => svg('<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', s),
   subs: (s) => svg('<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 3h10"/><path d="M10.5 10.5v5l4-2.5z"/>', s),
+  unsub: (s) => svg('<circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11.5-5.4"/><path d="M15.5 19h6"/>', s),
   done: (s) => svg('<path d="M3 12.5l4 4L15.5 8"/><path d="M11 16.5l1 0L21 8"/>', s),
 };
 
@@ -48,6 +49,25 @@ export const dg = {
   // фильтра или «Всё просмотрено» — карточка не исчезает из-под руки
   sticky: new Set(),
 };
+
+// отписались — убрать видео канала из дайджеста; возвращает функцию «вернуть как было»
+export function dropChannel(id) {
+  const gone = dg.items.filter((x) => chKey(x) === id);
+  const redraw = () => {
+    dg.index = null;
+    void save.feed();
+    renderBadge();
+    if (shown()) updateDigest({ keep: true });
+  };
+  dg.items = dg.items.filter((x) => chKey(x) !== id);
+  if (dg.ch === id) dg.ch = "";
+  redraw();
+  return () => {
+    const have = new Set(dg.items.map((x) => x.id));
+    dg.items = [...dg.items, ...gone.filter((x) => !have.has(x.id))].sort((a, b) => (b.at || b.seenAt || 0) - (a.at || a.seenAt || 0));
+    redraw();
+  };
+}
 
 const save = {
   marks: () =>
@@ -301,11 +321,19 @@ function summaryHtml(all, list, meta) {
     return `<div class="d-chead">
       ${avatarHtml(ch.avatar, ch.name, "d-ava big")}
       <div class="d-gt"><h2>${esc(ch.name)}</h2><span class="d-gc">${videosWord(ch.n)} за неделю${ch.fresh ? ` · ${nf.format(ch.fresh)} ${plural(ch.fresh, "новое", "новых", "новых")}` : ""}</span></div>
+      <button type="button" class="ghost" data-dch="">${icon("close", { size: 16 })}Все каналы</button>
       <div class="d-gacts">
         <button type="button" class="ghost" data-dchq="${esc(ch.id)}" ${canQ ? "" : "disabled"}>${IC.plus(16)}Все в очередь${canQ ? ` · ${nf.format(canQ)}` : ""}</button>
         <button type="button" class="ghost" data-dchhide="${esc(ch.id)}">${IC.hide(16)}Скрыть канал</button>
-        <button type="button" class="ghost" data-dch="">${icon("close", { size: 16 })}Все каналы</button>
+        ${
+          /^UC[\w-]{22}$/.test(ch.id)
+            ? `<button type="button" class="ghost" data-dtop="${esc(ch.id)}" aria-expanded="false" title="Самые популярные видео канала">${icon("eye", { size: 16 })}Что за канал</button>
+        <button type="button" class="ghost" data-dopen="${esc(ch.id)}" title="Открыть канал на YouTube">${icon("external", { size: 16 })}Канал</button>
+        <button type="button" class="ghost" data-dunsub="${esc(ch.id)}" data-name="${esc(ch.name)}">${IC.unsub(16)}Отписаться</button>`
+            : ""
+        }
       </div>
+      <div class="sc-topbox" data-top-box="${esc(ch.id)}" hidden></div>
     </div>`;
   }
   if (!list.length) return "";
@@ -393,6 +421,7 @@ function renderSide(all) {
     </button>`;
   $("#d-side").innerHTML = `
     ${statsHtml(all)}
+    <button type="button" class="ghost sc-start" data-dact="check" title="Кто давно ничего не выпускал и какие каналы похожи на перепроданные">${IC.subs(16)}Проверить подписки</button>
     <nav class="pl-list d-chlist" aria-label="Каналы">
       ${chans.length ? `<button type="button" class="pl d-chrow" data-dch="" aria-current="${!dg.ch}"><span class="d-ava none">${IC.subs(18)}</span><span class="pl-name">Все каналы</span><span class="pl-count">${nf.format(all.length)}</span></button><div class="pl-sep">Каналы · ${nf.format(chans.length)}</div>` : ""}
       ${chans.map(row).join("")}
@@ -597,6 +626,13 @@ function setChannel(id) {
 // клики внутри раздела: карточки, заголовки групп, колонка каналов, пустые состояния
 function onClick(e) {
   const t = e.target;
+  if (t.closest("[data-dact='check']")) return void import("./channels-check.js").then((m) => m.openCheck());
+  const dtop = t.closest("[data-dtop]");
+  if (dtop) return void import("./channels-check.js").then((m) => m.toggleTop(dtop, dtop.dataset.dtop));
+  const dopen = t.closest("[data-dopen]");
+  if (dopen) return void chrome.tabs.create({ url: `https://www.youtube.com/channel/${dopen.dataset.dopen}` });
+  const uns = t.closest("[data-dunsub]");
+  if (uns) return void import("./channels-check.js").then((m) => m.unsubscribe(uns, uns.dataset.dunsub, uns.dataset.name));
   const q = t.closest("[data-dq]");
   if (q) return void toggleQueue(q);
   const hide = t.closest("[data-dhide]");

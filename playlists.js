@@ -53,7 +53,7 @@
         reject(Object.assign(new Error("noreply"), { code: "noreply" }));
       }, timeout);
       waiting.set(id, { resolve, reject, timer });
-      document.dispatchEvent(new CustomEvent("ytcs-pl:2", { detail: JSON.stringify({ op, id, ...args }) })); // имя — как в playlists-main.js
+      document.dispatchEvent(new CustomEvent("ytcs-pl:3", { detail: JSON.stringify({ op, id, ...args }) })); // имя — как в playlists-main.js
     });
   }
 

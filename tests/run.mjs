@@ -271,6 +271,11 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(p3.data.items.length === 3 && p3.data.next === "SUBS-LIST2" && reel?.short && reel.title === "Старая плитка", "вид «Список»: полки по дням + старая плитка Shorts");
   const ag = (await callF("subsFeed", { token: "AGO" })).data.items.map((x) => (x.at ? Math.round((Date.now() - x.at) / 6e4) : 0));
   ok(JSON.stringify(ag) === JSON.stringify([2880, 300, 10080, 45, 60, 0]), "«когда»: эфиры, премьеры, английский, неделя; непонятное — без времени");
+  // вид с декабря 2026: «828 тыс.» со значком и «1 дн. назад», полный текст — для диктора
+  feed.NEW = { contents: [{ lockupViewModel: { contentId: "newlook0001", contentType: "LOCKUP_CONTENT_TYPE_VIDEO", metadata: { lockupMetadataViewModel: { title: { content: "Новый вид" }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: "Satyr" }, icon: { accessibilityLabel: "Подтверждено" } }] }, { metadataParts: [{ text: { content: "828 тыс." }, accessibilityLabel: "828 тысяч просмотров" }, { text: { content: "1 дн. назад" }, accessibilityLabel: "1 день назад" }] }] } } } } } }, agoV("newlook0002", "8 ч назад"), agoV("newlook0003", "4 мес. назад")] };
+  const nw = (await callF("subsFeed", { token: "NEW" })).data.items;
+  ok(nw[0]?.channel === "Satyr" && nw[0].views === "828 тыс. просмотров" && Math.abs(Date.now() - nw[0].at - 864e5) < 60000, "lockupViewModel: короткий вид подписи (декабрь 2026)");
+  ok(Math.abs(Date.now() - nw[1].at - 8 * 36e5) < 60000 && Math.abs(Date.now() - nw[2].at - 4 * 2592e6) < 60000, "«когда» сокращённо: ч, мес.");
   const bad = await callF("subsFeed", { token: "нет такого" });
   ok(bad.ok && bad.data.items.length === 0 && bad.data.next === null, "пустой ответ — пусто, без ошибки");
 }
@@ -1440,6 +1445,46 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(!ST.hasData(ST.emptyStats()) && ST.hasData(st), "есть ли данные");
   ok(ST.fmtDur(0) === "0 мин" && ST.fmtDur(35) === "35 с" && ST.fmtDur(720) === "12 мин" && ST.fmtDur(3900) === "1 ч 05 мин" && ST.fmtDur(7200) === "2 ч" && ST.fmtDur(460800) === "128 ч", "длительность по-человечески");
   ok(ST.channelKey(A, "x") === A && ST.channelKey("bad", " Канал ") === "n:Канал" && ST.channelKey("", "") === "", "ключ канала");
+}
+
+// ---------- проверка подписок (library/channels-core.js) ----------
+{
+  const CC = await import("../library/channels-core.js");
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  const day = 864e5;
+  const mk = (titles, from, step, views = 5000) => titles.map((title, i) => ({ id: "x", title, at: now - (from + i * step) * day, views }));
+  const ru = ["Готовим борщ дома", "Пирог с яблоками", "Как засолить огурцы", "Салат на праздник", "Блины без яиц", "Готовим плов дома", "Уха на костре", "Каша по-бабушкиному"];
+  const en = ["Crypto trading signals today", "Best trading strategy ever", "Bitcoin price explosion now", "Earn money online fast"];
+  const rss = CC.parseRss('<feed><entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>A &amp; B</title><published>2026-12-01T10:00:00+00:00</published><media:group><media:statistics views="12"/></media:group></entry><entry><title>битая</title></entry></feed>');
+  ok(rss.length === 1 && rss[0].title === "A & B" && rss[0].views === 12, "лента канала: разбор");
+  const normal = CC.judge(mk(ru, 2, 7), now);
+  ok(!normal.odd && normal.quiet === 2 && !normal.reasons.length, "обычный канал — без подозрений");
+  ok(CC.judge(mk(ru, 400, 7), now).quiet === 400 && !CC.judge(mk(ru, 400, 7), now).odd, "давно молчит, но не подозрительный");
+  const sold = CC.judge([...mk(en, 1, 1, 60), ...mk(ru, 500, 10)], now);
+  ok(sold.odd && /на русском, теперь/.test(sold.reasons.join()) && /молчал/.test(sold.reasons.join()), "сменил язык после долгой тишины — подозрительно");
+  const back = CC.judge([...mk(ru.slice(0, 4), 1, 7), ...mk(ru, 400, 7)], now);
+  ok(!back.odd, "вернулся после перерыва с той же темой — не подозрительно");
+  ok([40, 150, 400, 900, 4100].map((d) => CC.span(d * day)).join() === "месяц,5 месяцев,год,2 года,11 лет", "промежуток словами");
+  ok(!CC.judge(mk(en, 1, 1), now).odd && CC.judge([], now).quiet === null, "мало видео — не судим");
+}
+
+// ---------- просмотренные видео (stats-core.js) ----------
+{
+  const now = new Date(2026, 11, 22, 15).getTime();
+  const A = "aaaaaaaaaaa", B = "bbbbbbbbbbb";
+  const w = ST.cleanWatched(null);
+  ST.addWatched(w, { id: A, n: "Кот", c: "Канал", l: 600, s: 40 }, now - 864e5 * 10);
+  ST.addWatched(w, { id: A, s: 60, f: true }, now - 864e5 * 3);
+  ST.addWatched(w, { id: B, n: "Пёс", s: 45 }, now);
+  ST.addWatched(w, { id: "плохой", s: 45 }, now);
+  ok(w.items[A].s === 100 && w.items[A].f === 1 && w.items[A].n === "Кот", "просмотренное: складывается, название не теряется");
+  ok(ST.watchedList(w, 7, "last", now).map((x) => x.id).join() === `${B},${A}` && ST.watchedList(w, 7, "most", now)[0].id === A, "просмотренное: последние и больше всего");
+  ok(ST.watchedList(w, 1, "last", now).length === 1, "просмотренное: за сегодня");
+  ST.addWatched(w, { id: B, s: 5 }, now + 864e5 * 88);
+  ok(!w.items[A] && w.items[B], "просмотренное: старше 90 дней убирается");
+  for (let i = 0; i < ST.VID_LIMIT + 5; i++) ST.addWatched(w, { id: "v" + String(i).padStart(10, "0"), s: 31 }, now + 864e5 * 88 + i);
+  ok(Object.keys(w.items).length === ST.VID_LIMIT && !w.items[B], "просмотренное: не больше предела, вытесняются давние");
+  ok(Object.keys(ST.cleanWatched({ items: { [A]: { s: "x" }, z: { s: 5, a: 1 } } }).items).length === 0, "просмотренное: мусор отброшен");
 }
 
 // ---------- статистика: счётчик на странице (stats.js) и фон (stats-bg.js) ----------

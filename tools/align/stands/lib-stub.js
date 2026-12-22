@@ -111,6 +111,10 @@ window.__errs = []; addEventListener("error", (e) => __errs.push(String(e.messag
       }));
       return reply({ items, next: null });
     }
+    // «Проверка подписок»: &subs=1 — вымышленные каналы (часть молчит, один «сменил язык»)
+    if (op === "subsList") return reply({ items: ["Уютный дом", "Блок за блоком", "Кухня за 15 минут", "Старый канал про рыбалку", "Музыка нулевых", "Мама готовит"].map((name, i) => ({ id: "UC" + String(i).repeat(22), name, avatar: "" })), next: null });
+    if (op === "channelTop") return reply({ popular: true, items: vids.slice(5, 11).map((v) => ({ id: v.id, title: v.title, len: v.len, views: "1,2 млн просмотров", ago: "3 года назад" })) });
+    if (op === "subscription") return reply(true);
     if (op === "editMany") return reply(a.videoIds.length);
     if (op === "removeItems") return reply(a.items.length);
     if (op === "page") {
@@ -142,6 +146,7 @@ window.__errs = []; addEventListener("error", (e) => __errs.push(String(e.messag
     const days = {};
     for (let i = 0; i < 30; i++) days[key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12))] = { w: 1800 + ((i * 2654) % 6000), s: i % 3 ? 300 : 0, sp: 400, n: 4, fin: 2 };
     local.watchStats = { v: 1, since: Date.now() - 31 * 864e5, days, ch: { UCaaaaaaaaaaaaaaaaaaaaaa: { n: "Уютный дом", t: Date.now(), a: 40000, d: { [key(now)]: 3000 } } } };
+    local.watchedVideos = { v: 1, items: Object.fromEntries(vids.slice(0, 20).map((x, i) => [x.id, { n: x.title, c: x.channel, l: x.len, s: 900 - i * 37, a: Date.now() - i * 5 * 36e5, ...(i % 3 ? {} : { f: 1 }) }])) };
     local.watchLimit = { on: qp.get("limit") !== "off", min: 120 };
     local.watchLimitDay = { day: lday, sec: qp.get("limit") === "over" ? 8100 : 6000, lim: 0, next: null, done: false };
     if (qp.get("nostats")) local.settings = { ...(local.settings || {}), watchStats: false };
@@ -247,6 +252,16 @@ window.__errs = []; addEventListener("error", (e) => __errs.push(String(e.messag
   const realFetch = window.fetch.bind(window);
   window.fetch = async (url, opts = {}) => {
     const u = decodeURIComponent(String(url));
+    // открытые ленты каналов для «Проверки подписок»: 3-й давно молчит, 5-й сменил язык
+    const feed = /feeds\/videos\.xml\?channel_id=UC(\d)/.exec(u);
+    if (feed) {
+      const n = Number(feed[1]);
+      const ru = ["Ловим щуку на реке", "Рыбалка зимой на озере", "Снасти для карпа", "Музыка нулевых: подборка", "Лучшие песни детства", "Рыбалка ночью", "Концерт в парке", "Старые клипы"];
+      const en = ["Crypto trading signals today", "Best trading strategy ever", "Bitcoin price explosion now", "Earn money online fast"];
+      const one = (t, d) => `<entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>${t}</title><published>${new Date(Date.now() - d * 864e5).toISOString()}</published><media:statistics views="5000"/></entry>`;
+      const list = n === 4 ? [...en.map((t, i) => one(t, i + 1)), ...ru.map((t, i) => one(t, 700 + i * 9))] : ru.map((t, i) => one(t, (n === 3 ? 900 : n === 5 ? 420 : 2) + i * 7));
+      return new Response(`<feed>${list.join("")}</feed>`, { status: 200 });
+    }
     const oembed = u.includes("youtube.com/oembed");
     if (!oembed && !/youtube\.com\/watch\?v=/.test(u)) return realFetch(url, opts);
     const id = u.match(/[?&]v=([\w-]{11})/)?.[1] || "";

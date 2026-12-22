@@ -129,7 +129,7 @@
   // playlists-main.js: вымышленные плейлисты
   const names = ["Музыка в дорогу", "Смотреть позже", "Танцы", "Кулинария: быстро", "Котики", "Подкасты", "Ремонт своими руками", "Английский", "Лучшие клипы 2026", "Смешное", "Обзоры техники", "Путешествия", "Спорт: тренировки", "Мультфильмы", "Лекции", "Игры", "Стендап", "Фильмы: трейлеры", "Музыка для работы", "Шортсы: танцы"];
   const pls = names.map((t, i) => ({ id: "PL" + i, title: t, privacy: i % 5 === 0 ? "PUBLIC" : i % 7 === 0 ? "UNLISTED" : "PRIVATE", contains: i === 2 || i === 19 }));
-  document.addEventListener("ytcs-pl:2", (e) => {
+  document.addEventListener("ytcs-pl:3", (e) => {
     const r = JSON.parse(e.detail);
     const reply = (data) => setTimeout(() => window.postMessage({ __ytcsPl: r.id, ok: true, data }, "*"), 50);
     if (r.op === "list") reply(pls.map((p) => ({ ...p })));

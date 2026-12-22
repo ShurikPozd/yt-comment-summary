@@ -640,6 +640,7 @@
       host.id = "ytcs-queue";
       host.attachShadow({ mode: "open" });
       globalThis.__ytcsPage?.healThumbs(host.shadowRoot);
+      globalThis.__ytcsPage?.peekFrames(host.shadowRoot, ".th");
       host.shadowRoot.addEventListener("click", onClick);
       host.shadowRoot.addEventListener("pointerdown", onPointerDown);
       host.shadowRoot.addEventListener("change", (e) => {

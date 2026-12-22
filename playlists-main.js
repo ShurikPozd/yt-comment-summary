@@ -3,13 +3,13 @@
 // Скрипт живёт в мире страницы (world: MAIN): только здесь виден ytcfg с
 // настройками клиента и вашего аккаунта (в том числе канала-бренда), а
 // запросы уходят ровно так же, как у самого YouTube.
-// Управление — событие "ytcs-pl:2" на document (JSON в detail), ответы —
+// Управление — событие "ytcs-pl:3" на document (JSON в detail), ответы —
 // window.postMessage({ __ytcsPl: id, ok, data | error }).
 // Номер в имени события — версия: после обновления расширения во вкладке
 // остаётся старая копия скрипта, и она не должна отвечать на новые запросы
 // (иначе, например, видео добавилось бы в плейлист дважды).
 (() => {
-  const EV = "ytcs-pl:2";
+  const EV = "ytcs-pl:3";
   if (window[`__ytcsPlMain:${EV}`]) return;
   window[`__ytcsPlMain:${EV}`] = true;
 
@@ -174,7 +174,7 @@
   // Видео в новом формате (lockupViewModel) — так приходят «Понравившиеся»
   function fromLockup(l, n) {
     const meta = l.metadata?.lockupMetadataViewModel || {};
-    const parts = (meta.metadata?.contentMetadataViewModel?.metadataRows || []).map((r) => (r.metadataParts || []).map((p) => p.text?.content || "").filter(Boolean));
+    const parts = (meta.metadata?.contentMetadataViewModel?.metadataRows || []).map((r) => (r.metadataParts || []).map(partText).filter(Boolean));
     let badge = "";
     (function walk(o) {
       if (badge || !o || typeof o !== "object") return;
@@ -188,7 +188,7 @@
       channel: parts[0]?.[0] || "",
       channelId: (s.match(/"browseId":"(UC[\w-]{22})"/) || [])[1] || "",
       len: /^\d+(:\d+)+$/.test(badge) ? SEC(badge) : 0,
-      info: (parts[1] || []).join(" • "),
+      info: (parts[1] || []).map(shortViews).join(" • "),
       setId: "",
       pos: n,
     };
@@ -318,16 +318,16 @@
   const UNIT = [
     [/^(?:сек|second)/, 1e3],
     [/^(?:мин|minute)/, 6e4],
-    [/^(?:час|hour)/, 36e5],
+    [/^(?:ч$|час|h$|hour)/, 36e5],
     [/^(?:дн|ден|day)/, 864e5],
-    [/^(?:недел|week)/, 6048e5],
-    [/^(?:месяц|month)/, 2592e6],
-    [/^(?:год|лет|year)/, 31536e6],
+    [/^(?:нед|week)/, 6048e5],
+    [/^(?:мес|month)/, 2592e6],
+    [/^(?:г$|год|лет|year)/, 31536e6],
   ];
   function agoMs(s) {
     const m = String(s || "")
       .toLowerCase()
-      .match(/(\d+)?\s*([a-zа-яё]+)\s+(?:назад|ago)/);
+      .match(/(\d+)?\s*([a-zа-яё]+)\.?\s+(?:назад|ago)/);
     if (!m) return null;
     const unit = UNIT.find(([re]) => re.test(m[2]));
     return unit ? (Number(m[1]) || 1) * unit[1] : null;
@@ -370,11 +370,16 @@
     );
   }
 
+  // Подпись новой карточки. С декабря 2026 YouTube пишет коротко («828 тыс.» со значком,
+  // «1 дн. назад»), а полностью — только в подписи для экранного диктора: берём её.
+  const partText = (p) => p.accessibilityLabel || p.text?.content || "";
+  const shortViews = (s) => s.replace(/тысяч[аи]?(?=\s)/, "тыс.").replace(/миллион(?:а|ов)?(?=\s)/, "млн").replace(/миллиард(?:а|ов)?(?=\s)/, "млрд");
+
   // новый вид: lockupViewModel. Строки подписи — [канал] и [просмотры, «когда»];
   // на странице канала строки с каналом нет — узнаём строки по смыслу, а не по месту.
   function feedLockup(l, when) {
     const meta = l.metadata?.lockupMetadataViewModel || {};
-    const parts = (meta.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap((r) => (r.metadataParts || []).map((p) => p.text?.content || "").filter(Boolean));
+    const parts = (meta.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap((r) => (r.metadataParts || []).map(partText).filter(Boolean));
     const badges = [];
     (function walk(o) {
       if (!o || typeof o !== "object") return;
@@ -396,7 +401,7 @@
         channelId: chanIn(meta) || chanIn(l.rendererContext),
         avatar: avatarIn(meta.image),
         len: lenB ? SEC(lenB.text) : 0,
-        views,
+        views: shortViews(views),
         ago,
         short: /SHORTS?\b/.test(l.contentType || "") || /reelWatchEndpoint/.test(s),
         live,
@@ -454,7 +459,60 @@
     return feedParse(j);
   }
 
+  // ---------- каналы: список подписок, популярное, подписаться / отписаться ----------
+  const UC = /^UC[\w-]{22}$/;
+  async function subsList(token) {
+    const j = token ? await post("browse", { continuation: token }) : await post("browse", { browseId: "FEchannels" });
+    const items = [];
+    let next = null;
+    (function walk(o) {
+      if (!o || typeof o !== "object") return;
+      const c = o.channelRenderer || o.gridChannelRenderer;
+      if (c && UC.test(c.channelId || "")) return void items.push({ id: c.channelId, name: text(c.title), avatar: avatarIn(c.thumbnail) || fixAva(c.thumbnail) });
+      const l = o.lockupViewModel;
+      if (l && UC.test(l.contentId || "")) return void items.push({ id: l.contentId, name: l.metadata?.lockupMetadataViewModel?.title?.content || "", avatar: avatarIn(l) });
+      const cont = o.continuationItemRenderer || o.continuationItemViewModel;
+      if (cont) return void (next ||= contToken(cont));
+      for (const k in o) if (!SKIP.has(k)) walk(o[k]);
+    })(j);
+    return { items, next };
+  }
+  // «//yt3.ggpht.com/…» без https
+  const fixAva = (o) => {
+    const u = o?.thumbnails?.[0]?.url || "";
+    return u.startsWith("//") ? `https:${u}` : u;
+  };
+
+  // вкладка «Видео» канала, порядок «Популярные» (вторая кнопка над списком)
+  async function channelTop(id) {
+    if (!UC.test(id || "")) throw Object.assign(new Error("bad"), { code: "fail" });
+    const j = await post("browse", { browseId: id, params: "EgZ2aWRlb3PyBgQKAjoA" });
+    const chips = [];
+    (function walk(o) {
+      if (!o || typeof o !== "object") return;
+      const c = o.chipCloudChipRenderer || o.chipViewModel;
+      if (c) {
+        const token = (JSON.stringify(c).match(/"token":"([^"]+)"/) || [])[1];
+        if (token) chips.push({ name: text(c.text) || String(c.text?.content || c.text || ""), token });
+        return;
+      }
+      for (const k in o) walk(o[k]);
+    })(j);
+    const pop = chips.find((c) => /популяр|popular/i.test(c.name));
+    const r = feedParse(pop ? await post("browse", { continuation: pop.token }) : j);
+    return { items: r.items.slice(0, 12), popular: Boolean(pop) };
+  }
+
+  async function subscription(id, on) {
+    if (!UC.test(id || "")) throw Object.assign(new Error("bad"), { code: "fail" });
+    await post(on ? "subscription/subscribe" : "subscription/unsubscribe", { channelIds: [id] });
+    return true;
+  }
+
   const ops = {
+    subsList: (r) => subsList(typeof r.token === "string" ? r.token : null),
+    channelTop: (r) => channelTop(r.channelId),
+    subscription: (r) => subscription(r.channelId, r.on === true),
     list: (r) => list(r.videoIds),
     edit: (r) => edit(r.playlistId, r.videoId, r.add),
     // два вида вызова: { videoIds, add: true|false } (библиотека) и { add: [], remove: [] } (окно плейлистов)

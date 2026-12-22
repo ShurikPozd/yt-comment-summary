@@ -2740,13 +2740,13 @@ body.embed .t-acts.main {
 }
 
 /* ---------- «Уборка очереди» (library/queue-tidy.js) ---------- */
-#qtidy .tidy {
+:is(#qtidy, #dcheck) .tidy {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-#qtidy .td-top {
+:is(#qtidy, #dcheck) .td-top {
   margin-bottom: 0;
 }
 
@@ -2754,12 +2754,12 @@ body.embed .t-acts.main {
    высоты и строки — целыми пикселями, иначе подписи «прыгают» на полпикселя от того,
    где окно оказалось на странице. У .ghost целая высота — общая добавка снизу лишняя
    (как у «Закончить» в разборе). */
-#qtidy button.ghost {
+:is(#qtidy, #dcheck, .d-chead) button.ghost {
   height: round(2.6rem, 1px);
   padding-bottom: 0;
 }
 
-#qtidy button.ghost > svg {
+:is(#qtidy, #dcheck, .d-chead) button.ghost > svg {
   top: 0;
 }
 
@@ -3815,6 +3815,234 @@ body.embed .where {
   line-height: 1.3;
 }
 
+/* «Проверка подписок» */
+body.sc-open #digest {
+  display: none;
+}
+
+.sc-start {
+  width: 100%;
+  height: 40px;
+  justify-content: center;
+}
+
+.sc-sum,
+.sc-h,
+.sc-line {
+  display: flex;
+  align-items: center;
+  gap: 12px 14px;
+}
+
+.sc-sum,
+.sc-h {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.sc-sum {
+  color: var(--muted);
+}
+
+.sc-h h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+.sc-h p {
+  margin: 4px 0 0;
+  line-height: round(1.4em, 2px);
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.sc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-row {
+  padding: 10px 0;
+}
+
+.sc-row + .sc-row {
+  border-top: 1px solid var(--border);
+}
+
+.sc-tx {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.sc-tx b {
+  display: block;
+  line-height: round(1.4em, 2px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-tx small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: round(1.4em, 2px);
+}
+
+.sc-topbox {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding-top: 12px;
+}
+
+.sc-topbox[hidden] {
+  display: none;
+}
+
+.sc-note {
+  padding: 14px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 860px) {
+  .sc-line {
+    flex-wrap: wrap;
+  }
+  .sc-line .d-gacts {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* подпись на 1px выше, значок на месте (замер tools/align, lib-subcheck) */
+#dcheck .sc-line button.ghost {
+  padding-bottom: 2px;
+}
+
+#dcheck .sc-line button.ghost > svg {
+  top: 0.67px;
+}
+
+/* узко — три кнопки поровну в одну строку, без значков */
+@media (max-width: 520px) {
+  .sc-line .d-gacts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sc-line .d-gacts button.ghost {
+    justify-content: center;
+    padding-inline: 6px;
+  }
+  .sc-line .d-gacts svg {
+    display: none;
+  }
+}
+
+/* просмотренные видео */
+.st-vs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 8px 16px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.st-v {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px;
+  border-radius: var(--r-m, 12px);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--t-fast) ease;
+}
+
+.st-v:hover {
+  background: var(--bg-hover);
+}
+
+.st-v:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.st-v-th {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.st-v-th img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.st-v-th .dur {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+.st-v-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.st-v-tx b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.st-v-tx span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-v-th .fin {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.st-more {
+  align-self: center;
+  height: 40px;
+}
+
 /* настройки: выключатель и «Очистить» в одну строку */
 .st-set {
   display: grid;
@@ -3852,7 +4080,15 @@ body.embed .where {
 }
 
 @container (max-width: 720px) {
-  .st-side {
+  .st-watched .st-range {
+    display: flex;
+    width: 100%;
+  }
+  .st-watched .st-range button {
+    flex: 1;
+  }
+  .st-side,
+  .st-cols.few .st-side {
     display: flex;
   }
   .st-set {
@@ -3944,7 +4180,7 @@ body:not([data-view="digest"]) .digest-only {
 /* общие для «Плейлистов» и «Очереди» блоки — в «Подписках» свои */
 body[data-view="digest"] .filters > .seg:not(.d-seg),
 body[data-view="digest"] .filters > .sort:not(.digest-only),
-body[data-view="digest"] .main > :not(.digest) {
+body[data-view="digest"] .main > :not(.digest, #dcheck) {
   display: none !important;
 }
 
@@ -4053,11 +4289,22 @@ body[data-view="digest"] .main > :not(.digest) {
   grid-template-columns: 2.4rem minmax(0, 1fr) auto;
 }
 
+/* подпись на 1px выше: Segoe сажает заглавные низко (замер tools/align) */
+.d-chrow > .pl-name,
+.d-chrow > .pl-count:not(.fresh) {
+  position: relative;
+  top: -1px;
+}
+
+.d-ava.none:not(:has(svg)) {
+  padding-bottom: 2px;
+}
+
 .d-ava {
   display: grid;
   place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: round(2.4rem, 2px);
+  height: round(2.4rem, 2px);
   flex: none;
   border-radius: 50%;
   overflow: hidden;
@@ -4074,8 +4321,8 @@ body[data-view="digest"] .main > :not(.digest) {
 }
 
 .d-ava.big {
-  width: 3rem;
-  height: 3rem;
+  width: round(3rem, 2px);
+  height: round(3rem, 2px);
   font-size: 1.2rem;
 }
 
@@ -4117,6 +4364,11 @@ body[data-view="digest"] .main > :not(.digest) {
   background: var(--bg-2);
   border: 1px solid var(--border);
   flex-wrap: wrap;
+}
+
+.d-chead > .d-gacts {
+  flex: 1 1 100%;
+  justify-content: flex-start;
 }
 
 .d-gt {

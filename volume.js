@@ -116,6 +116,7 @@
     if (s == null || !core.same(s, slider)) document.dispatchEvent(new CustomEvent("ytcs-vol:set", { detail: String(slider) }));
     lastSlider = slider;
     syncAudio();
+    drawPill();
   }
 
   // ---------- Хранилище ----------
@@ -269,6 +270,75 @@
     { capture: true, passive: false }
   );
 
+  // ---------- «− 100 % +» рядом с ползунком YouTube ----------
+  // Продолжение родной громкости: наведите на неё — видно, сколько сейчас, и кнопкой «+» можно
+  // уйти за 100 % (до 300 %). Пока звук усилен, число стоит рядом со значком и без наведения.
+  const PILL_CSS = `
+    .ytcs-volpill { display: none; align-items: center; height: 100%; margin-right: -8px; color: #fff; font: 600 14px/1 "YouTube Noto", Roboto, Arial, sans-serif;
+      font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; cursor: default; }
+    .ytp-volume-area:hover > .ytcs-volpill, .ytp-volume-area:focus-within > .ytcs-volpill, .ytcs-volpill.boost { display: inline-flex; }
+    .ytcs-volpill span { display: block; min-width: 46px; text-align: center; line-height: 28px; }
+    .ytcs-volpill.boost span { color: #ff8fa3; }
+    .ytcs-volpill button { all: unset; box-sizing: border-box; display: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+    .ytp-volume-area:hover > .ytcs-volpill button, .ytp-volume-area:focus-within > .ytcs-volpill button { display: grid; }
+    .ytcs-volpill.boost span:first-of-type { margin-right: 4px; }
+    .ytcs-volpill button:hover, .ytcs-volpill button:focus-visible { background: rgba(255, 255, 255, .2); }
+    .ytcs-volpill button:disabled { opacity: .35; cursor: default; background: none; }
+    .ytcs-volpill svg { display: block; width: 18px; height: 18px; }
+    #movie_player.ytp-small-mode .ytcs-volpill, #movie_player.ad-showing .ytcs-volpill { display: none !important; }`;
+  let pill = null;
+  function volPill() {
+    if (OUR_EMBED || !videoIdNow()) return;
+    const area = player()?.querySelector(".ytp-left-controls .ytp-volume-area");
+    if (!area) return;
+    if (!pill) {
+      const st = document.createElement("style");
+      st.id = "ytcs-vol-css";
+      st.textContent = PILL_CSS;
+      (document.head || document.documentElement).append(st);
+      pill = document.createElement("div");
+      pill.className = "ytcs-volpill";
+      const NS = "http://www.w3.org/2000/svg";
+      const btn = (dir, d, title) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.title = title;
+        b.setAttribute("aria-label", title);
+        b.dataset.dir = dir;
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        const p = document.createElementNS(NS, "path");
+        for (const [k, v] of Object.entries({ d, fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round" })) p.setAttribute(k, v);
+        svg.append(p);
+        b.append(svg);
+        return b;
+      };
+      pill.append(btn(-1, "M6 12h12", "Тише"), document.createElement("span"), btn(1, "M6 12h12M12 6v12", "Громче — можно выше 100 %, до 300 %"));
+      pill.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        const now = totalNow();
+        if (b && now != null && !adShowing()) userVol(core.step(now, Number(b.dataset.dir)));
+        drawPill();
+      });
+      // не двигать ползунок YouTube и не ставить видео на паузу
+      for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) pill.addEventListener(t, (e) => e.stopPropagation());
+    }
+    if (pill.parentElement !== area) area.append(pill);
+    drawPill();
+  }
+  function drawPill() {
+    const now = pill && totalNow();
+    if (now == null) return;
+    const [less, label, more] = pill.children;
+    const text = core.fmtVol(now) || "0 %";
+    if (label.textContent !== text) label.textContent = text;
+    pill.classList.toggle("boost", gainNow > 1);
+    less.disabled = now <= 5;
+    more.disabled = now >= core.maxVol;
+  }
+  // навели на громкость — число сразу верное
+  document.addEventListener("pointerover", (e) => e.target?.closest?.(".ytp-volume-area") && alive() && volPill(), true);
+
   // Громкость, выбранная вами кнопками − / + в меню расширения или колесом:
   // ставим и считаем вашим выбором — для канала она запомнится, как с ползунка
   function userVol(p) {
@@ -307,6 +377,7 @@
       // вы двигаете ползунок — громкость ровно та, что на нём (без нашего усиления)
       gainNow = 1;
       syncAudio();
+      drawPill();
       cur.userChose = true;
       cur.target = null;
       if (cur.live || !enabled) return;
@@ -572,6 +643,7 @@
     }
     adWas = ad;
     tick();
+    if (document.visibilityState === "visible") volPill();
   }, 500);
 
   if (!alive()) return;
