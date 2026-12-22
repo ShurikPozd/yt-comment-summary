@@ -3,7 +3,7 @@
 // лежали в самом низу колонки, под плейлистами и видео.
 // Своих механизмов здесь нет: пункты несут те же метки (data-qt, data-act, data-dact,
 // data-td, data-bk, data-welcome, #where), что и прежние кнопки, их слушают свои модули.
-//   - Esc, щелчок мимо, выбор пункта — закрыть; ↑/↓, Home/End — по пунктам;
+//   - Esc, щелчок мимо, выбор пункта — закрыть (переключатели меню не закрывают); ↑/↓, Home/End — по пунктам;
 //   - «Очистить очередь» спрашивает вторым нажатием — меню при первом остаётся открытым.
 
 import { icon } from "../sidepanel/icons.js";
@@ -19,7 +19,7 @@ box.innerHTML = `
     ${row('data-qt="open"', "sparkles", "Уборка очереди", "Недоступные, дубли, почти досмотренное и давно лежащее — найти и убрать разом", "queue-only mm-q")}
     ${row('data-more="qset"', "settings", "Как работает очередь", "Убирать досмотренное, следующее — само, что предлагать в конце", "queue-only mm-qset")}
     ${row('data-act="qclear"', "close", "Очистить очередь", "", "queue-only mm-q danger")}
-    ${row('data-dact="check"', "check", "Проверить подписки", "Кто давно ничего не выпускал и какие каналы похожи на перепроданные", "digest-only sc-start")}
+    ${row('data-dact="check"', "search", "Проверить подписки", "Кто давно ничего не выпускал и какие каналы похожи на перепроданные", "digest-only sc-start")}
     ${row('data-more="dgrp" aria-checked="false"', "library", "Группировать по каналам", "", "digest-only mm-dnarrow").replace('"menuitem"', '"menuitemcheckbox"')}
     ${row('data-more="dshorts" aria-checked="false"', "eye", "Скрывать Shorts", "", "digest-only mm-dnarrow").replace('"menuitem"', '"menuitemcheckbox"')}
   </div>
@@ -44,7 +44,7 @@ export function syncMore() {
   if (Date.now() - armed > 4000) box.querySelector("[data-act=qclear]").innerHTML = `${icon("close", { size: 18 })}<span>Очистить очередь</span>`;
 }
 
-// «Подписки»: галочки повторяют переключатели раздела (в узком окне самих переключателей нет)
+// «Подписки»: переключатели в меню повторяют переключатели раздела (в узком окне самих переключателей нет)
 const byChannel = () => document.querySelector('#d-grp [data-dgrp="channel"]');
 function syncDigest() {
   const grp = box.querySelector("[data-more=dgrp]");
@@ -119,6 +119,7 @@ box.addEventListener("click", (e) => {
     $("#d-shorts").value = it.getAttribute("aria-checked") === "true" ? "shelf" : "hide";
     $("#d-shorts").dispatchEvent(new Event("change"));
   }
+  if (it.matches('[role="menuitemcheckbox"]')) return syncDigest(); // меню не закрываем — видно, что переключилось
   if (it.dataset.more === "stats") $("#st-tab").click();
   if (it.dataset.more === "qset") {
     // узкое окно: настройки очереди не стоят перед видео — показываются отсюда

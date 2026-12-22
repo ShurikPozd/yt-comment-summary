@@ -4806,7 +4806,7 @@ body.embed #st-tab {
 }
 
 /* «Подписки» в узком окне: над видео — только «Всё просмотрено», «Новые / Вся неделя» и каналы;
-   группировка и Shorts (их меняют редко) — галочками в «⋯ Ещё» */
+   группировка и Shorts (их меняют редко) — переключателями в «⋯ Ещё» */
 @media (min-width: 641px) {
   .more-menu .mm-dnarrow {
     display: none;
@@ -4823,18 +4823,23 @@ body.embed #st-tab {
   }
 }
 
+/* переключатель в меню — тот же вид, что в настройках: серый — выключено, красный — включено */
 .ctx-item[role="menuitemcheckbox"]::after {
   content: "";
   flex: none;
-  width: 10px;
-  height: 5px;
-  margin: -4px 2px 0 auto;
+  width: 32px;
+  height: 20px;
+  margin: 0 -4px 0 auto; /* запас: на 320 px самая длинная подпись помещается, переключатели — ровно в столбик */
+  border-radius: 999px;
+  background: radial-gradient(circle at 10px 50%, #fff 6.5px, transparent 7.5px) var(--border-strong);
 }
 
 .ctx-item[aria-checked="true"]::after {
-  border-left: 2px solid var(--accent-ink);
-  border-bottom: 2px solid var(--accent-ink);
-  rotate: -45deg;
+  background: radial-gradient(circle at 22px 50%, #fff 6.5px, transparent 7.5px) var(--accent);
+}
+
+.ctx-item[role="menuitemcheckbox"]:disabled::after {
+  opacity: 0.45;
 }
 
 @media (max-width: 1100px) {
