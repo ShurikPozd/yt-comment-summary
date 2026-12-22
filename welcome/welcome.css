@@ -546,6 +546,11 @@ button.try:active {
   margin-top: 16px;
 }
 
+/* подпись сидела почти на пиксель ниже середины (замер tools/align) */
+.news-more button.try {
+  padding-bottom: 1px;
+}
+
 .foot {
   padding: clamp(40px, 5vw, 64px) var(--pad) 36px;
   color: var(--muted);

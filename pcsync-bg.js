@@ -122,6 +122,9 @@ async function exchange() {
   if (!s.baseUrl || !s.token) return { skip: "setup" };
   const st = (await get(PC_SYNC_KEY))[PC_SYNC_KEY] || {};
   if (st.on === false) return { skip: "off" };
+  // Chrome вправе усыпить фон, пока бот просыпается (ответа нет дольше 30 с), — тогда до catch
+  // дело не дойдёт. Поэтому повтор ставим заранее, а после удачного обмена снимаем.
+  const spare = await later(RETRY);
   try {
     let got = await ask(s, { have: st.rev || "" });
     for (let i = 0; ; i++) {
@@ -137,6 +140,7 @@ async function exchange() {
       got = r;
     }
     await patchStatus({ at: Date.now(), err: "" });
+    if (spare) await cancelSpare(spare);
     return { ok: true };
   } catch (e) {
     const err = String(e?.message || e);
@@ -155,21 +159,31 @@ export function syncPc() {
   return running;
 }
 
-// будильник не позже чем через ms (уже стоящий раньше — не отодвигаем)
+// будильник не позже чем через ms (уже стоящий раньше — не отодвигаем); → когда, если поставили
 async function later(ms) {
   const when = Date.now() + ms;
   const cur = await chrome.alarms.get(ALARM).catch(() => null);
-  if (cur && cur.scheduledTime <= when) return;
+  if (cur && cur.scheduledTime <= when) return 0;
   await chrome.alarms.create(ALARM, { when }).catch(() => {});
+  return when;
 }
+
+// снять запасной повтор — если за время обмена его не заменил более ранний (ваша новая правка)
+const cancelSpare = (when) =>
+  inJournal(async () => {
+    const cur = await chrome.alarms.get(ALARM).catch(() => null);
+    if (cur && cur.scheduledTime >= when - 1000) await chrome.alarms.clear(ALARM).catch(() => {});
+  });
 
 export const setupPcSync = () => later(SOON);
 
 async function onLocalChange(ch) {
   await inJournal(async () => {
     const r = await get([DIRTY, PC_SYNC_KEY]);
-    if (r[PC_SYNC_KEY]?.on === false) return;
+    // журнал ведём и при выключенном обмене: иначе после включения старые правки сошли бы
+    // за сегодняшние и перебили более новые с другого компьютера
     await chrome.storage.local.set({ [DIRTY]: noteChanges(r[DIRTY], ch, Date.now()) });
+    if (r[PC_SYNC_KEY]?.on === false) return;
     await later(ch.queue || ch.tcNotes ? SOON : POS_SOON);
   });
 }

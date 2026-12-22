@@ -2289,6 +2289,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
     alarms: {
       get: async (n) => alarms.get(n) || null,
       create: async (n, o) => void alarms.set(n, { name: n, scheduledTime: o.when }),
+      clear: async (n) => alarms.delete(n),
       onAlarm: { addListener: () => {} },
     },
   };
@@ -2324,6 +2325,24 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   bot.log.length = 0;
   await bg.syncPc();
   ok(bot.log.join() === "pull", "ничего не менялось — только вопрос");
+  // Chrome усыпил фон посреди обмена — повтор уже стоит; правка во время обмена своего будильника не теряет
+  {
+    let during = null;
+    await set({ queue: [rec(1, T0), rec(3, T0 + 4)] });
+    await tick();
+    alarms.clear();
+    bot.before = async () => {
+      during = alarms.get("ytcs-pcsync")?.scheduledTime;
+      await set({ queue: [rec(1, T0)] });
+      await tick();
+    };
+    r = await bg.syncPc();
+    ok(r.ok && during >= Date.now() + 500000, "пока ждём бота, запасной повтор уже стоит");
+    ok(alarms.get("ytcs-pcsync")?.scheduledTime <= Date.now() + 60000, "правка во время обмена — свой будильник через минуту остался");
+    alarms.clear();
+    await bg.syncPc();
+    ok(!alarms.has("ytcs-pcsync") && botState().q[vid(3)].o, "обмен удался — запасной повтор снят");
+  }
   await set({ queue: [rec(1, T0), rec(2, T0 + 5)] });
   await tick();
   ok(store.pcSyncDirty.q[vid(2)] && alarms.get("ytcs-pcsync").scheduledTime <= Date.now() + 60000, "добавили видео — в журнале время, обмен через минуту");
@@ -2357,6 +2376,21 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   bot.log.length = 0;
   r = await bg.syncPc();
   ok(r.skip === "off" && !bot.log.length, "выключено — к боту не ходим");
+  // правка при выключенном обмене помнит своё время: более новая с другого компьютера её перебивает
+  {
+    alarms.clear();
+    await set({ queuePos: { ...store.queuePos, [vid(1)]: 40 } });
+    await tick();
+    ok(store.pcSyncDirty.p[vid(1)] <= Date.now() && !alarms.has("ytcs-pcsync"), "выключено — время правки записано, будильника нет");
+    await tick(5);
+    const s = botState();
+    Object.assign(s.q[vid(1)], { p: 77, pt: Date.now() });
+    put(s);
+    await tick(5);
+    await new Promise((res) => msgs.forEach((fn) => fn({ type: "pcsync:toggle", on: true }, {}, res)));
+    await bg.syncPc();
+    ok(store.queuePos[vid(1)] === 77 && botState().q[vid(1)].p === 77, "включили снова — старая правка не затёрла более новую");
+  }
   globalThis.fetch = realFetch;
   delete globalThis.chrome;
 }
