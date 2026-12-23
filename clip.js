@@ -260,6 +260,10 @@
       padding: 28px 10px 10px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); }
     .pv-play { height: 32px; padding: 0 12px 0 9px; border-radius: 999px; background: rgba(255, 255, 255, .2);
       -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 13px; }
+    /* обе надписи лежат друг на друге: ширина кнопки одна, полоса рядом не прыгает */
+    .pv-play { display: inline-grid; justify-items: center; }
+    .pv-play .st { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; }
+    .pv-play:not(.playing) .st.on, .pv-play.playing .st.off { visibility: hidden; }
     .pv-play:hover { background: rgba(255, 255, 255, .3); }
     .pv-play svg { width: 16px; height: 16px; }
     .pv-time { flex: none; padding: 3px 8px 4px; border-radius: 6px; background: rgba(0, 0, 0, .55);
@@ -550,7 +554,7 @@
 
   // ---------- предпросмотр ----------
   // Окно закрывает плеер, поэтому кадр рисуем в своём холсте: ручки и поля
-  // перематывают видео (на паузе), «Посмотреть отрезок» проигрывает выбранное.
+  // перематывают видео (на паузе), «Смотреть» проигрывает выбранное.
   function seekPreview(t) {
     if (!ui || ui.busy) return;
     stopPreview();
@@ -613,8 +617,7 @@
   }
 
   function setPlayBtn(playing) {
-    const b = ui.$(".pv-play");
-    b.innerHTML = playing ? `${ICON.pause}<span>Пауза</span>` : `${ICON.play}<span>Посмотреть отрезок</span>`;
+    ui.$(".pv-play").classList.toggle("playing", playing);
   }
   function stopPreview() {
     if (!ui?.previewing) return;
@@ -743,18 +746,19 @@
       if (drag) (drag === "start" ? setStart : setEnd)(timeAt(e.clientX));
     });
     track.addEventListener("pointerleave", () => {
-      if (!drag) ui.$(".hover").classList.remove("show");
+      if (!drag) ui?.$(".hover").classList.remove("show"); // окно уже закрывается — трогать нечего
     });
     const stop = () => {
-      if (drag) fitIfTiny();
+      if (drag && ui) fitIfTiny();
       drag = null;
       grab = null;
       track.classList.remove("panning");
     };
     track.addEventListener("pointerup", stop);
     track.addEventListener("pointercancel", stop);
-    // колесо — приблизить/отдалить вокруг курсора; Shift+колесо или тачпад вбок — сдвинуть
-    track.addEventListener(
+    // колесо или щипок на тачпаде — приблизить/отдалить вокруг курсора; Shift+колесо
+    // или тачпад вбок — сдвинуть. Слушаем всю шкалу с подписями, а не одну полоску.
+    ui.$(".scale").addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
@@ -770,7 +774,10 @@
         } else {
           const f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
           const tc = cur.a + f * w;
-          const nw = Math.max(minView(), Math.min(ui.duration, w * Math.pow(1.0018, e.deltaY * unit)));
+          // щипок приходит как колесо с ctrlKey и мелким шагом (100·ln масштаба пальцев):
+          // с обычной силой колеса шкала еле ползла. Ctrl + настоящее колесо — как колесо.
+          const pinch = e.ctrlKey && !e.deltaMode && Math.abs(e.deltaY) < 50;
+          const nw = Math.max(minView(), Math.min(ui.duration, w * Math.exp(e.deltaY * unit * (pinch ? 1 / 60 : 0.0018))));
           setView(tc - f * nw, tc - f * nw + nw);
         }
         showHover(e.clientX);
@@ -1105,14 +1112,14 @@
           <div class="pv">
             <canvas width="640" height="360" aria-hidden="true"></canvas>
             <div class="pv-bar">
-              <button class="pv-play" title="Проиграть выбранный отрезок (пробел)">${ICON.play}<span>Посмотреть отрезок</span></button>
+              <button class="pv-play" title="Проиграть выбранный отрезок (пробел)"><span class="st off">${ICON.play}<span>Смотреть</span></span><span class="st on">${ICON.pause}<span>Пауза</span></span></button>
               <div class="pv-seek" role="slider" tabindex="0" aria-label="Место в отрезке" title="Перемотка внутри отрезка (← →, с Shift — по 5 с)"><i class="pv-fill"></i><i class="pv-knob"></i></div>
               <span class="pv-time"></span>
             </div>
           </div>
           <div class="scale">
             <div class="hover" aria-hidden="true"></div>
-            <div class="track" title="Колесо — приблизить, Shift+колесо или пробел + мышь — листать, двойной клик — всё видео">
+            <div class="track" title="Колесо или щипок на тачпаде — приблизить, Shift+колесо или пробел + мышь — листать, двойной клик — всё видео">
               <div class="ticks"></div>
               <div class="sel"></div><div class="head"></div>
               <div class="h" data-h="start" role="slider" tabindex="0" aria-label="Начало клипа"></div>

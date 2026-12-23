@@ -305,6 +305,15 @@ await step("кнопка «Вырезать клип» в панели плее�
     const bad = seen.filter((v) => Math.abs(v - want) > 0.5);
     must(seen.length > 10 && !bad.length, `ручка ${side}: полоса дёргается, кадров не на месте ${bad.length} из ${seen.length} (${bad.slice(0, 6).join(", ")})`);
   }
+  // кнопка просмотра одной ширины в обоих состояниях — полоса рядом не прыгает
+  const widths = await evalIn(W, `(() => { const q = document.getElementById('ytcs-clip').shadowRoot, p = q.querySelector('.pv-play'), s = q.querySelector('.pv-seek');
+    const m = () => [p.innerText.trim(), p.getBoundingClientRect().width, s.getBoundingClientRect().width]; const a = m(); p.click(); const c = m(); p.click(); return [a, c]; })()`);
+  must(widths[0][0] === "Смотреть" && widths[1][0] === "Пауза" && widths[0][1] === widths[1][1] && widths[0][2] === widths[1][2], `кнопка просмотра меняет ширину: ${JSON.stringify(widths)}`);
+  // щипок на тачпаде (мелкий шаг с ctrlKey) заметно меняет масштаб шкалы, Ctrl + колесо — как обычное колесо
+  const zoom = await evalIn(W, `(async () => { const q = document.getElementById('ytcs-clip').shadowRoot, t = q.querySelector('.track'), sel = q.querySelector('.sel'), r = t.getBoundingClientRect();
+    const spin = async (n, deltaY, ctrlKey) => { for (let i = 0; i < n; i++) t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, composed: true, cancelable: true, deltaY, ctrlKey, clientX: r.x + r.width / 2, clientY: r.y + 9 })); await new Promise((f) => setTimeout(f, 700)); return sel.getBoundingClientRect().width; };
+    const w0 = await spin(0), out = await spin(20, 3, true), back = await spin(20, -3, true), wheel = await spin(1, 100, true); return [w0 / out, w0 / back, back / wheel]; })()`);
+  must(zoom[0] > 2 && Math.abs(zoom[1] - 1) < 0.1 && zoom[2] > 1.1 && zoom[2] < 1.3, `масштаб шкалы щипком: ${zoom.map((x) => x.toFixed(2)).join(", ")}`);
   await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
   await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
   const closed = await until(W, "!document.getElementById('ytcs-clip')", 3000);
