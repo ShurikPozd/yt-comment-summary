@@ -119,10 +119,21 @@ for (const dpr of DPRS) {
     await send("Emulation.setDeviceMetricsOverride", { width: p.w, height: Math.min(maxH, 1200), deviceScaleFactor: dpr, mobile: false });
     await send("Page.navigate", { url: "about:blank" });
     await sleep(100);
-    pageErrors = [];
-    await send("Page.navigate", { url: ORIGIN + p.url });
     const why = () => (pageErrors.length ? "\n  ошибки страницы: " + [...new Set(pageErrors)].slice(0, 5).join("\n  ") : "");
-    if (!(await until(p.wait, 20000))) {
+    // страница или шрифт из сети иногда не успевают (на GitHub раз в сотню страниц) —
+    // открываем её ещё раз; сама центровка меряется так же строго
+    let ready = false;
+    for (let go = 1; go <= 2 && !ready; go++) {
+      pageErrors = [];
+      await send("Page.navigate", { url: ORIGIN + p.url });
+      ready = await until(p.wait, 20000);
+      if (!ready && go === 1) {
+        console.error(`${tag}: не открылась с первого раза, открываю ещё раз${why()}`);
+        await send("Page.navigate", { url: "about:blank" });
+        await sleep(500);
+      }
+    }
+    if (!ready) {
       console.error(`${tag}: страница не дождалась готовности (${p.wait})${why()}`);
       failed++;
       continue;
