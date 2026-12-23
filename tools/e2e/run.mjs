@@ -287,11 +287,29 @@ await step("кнопка «Вырезать клип» в панели плее�
   await click(W, "document.querySelector('#movie_player .ytcs-clipbtn')");
   const opened = await until(W, "Boolean(document.getElementById('ytcs-clip')?.shadowRoot?.querySelector('.dlg'))", 6000);
   must(opened, "по кнопке окно клипа не открылось");
+  // тянем ручки мышью: кружок полосы стоит на краю отрезка, а не прыгает за отстающим видео
+  for (const [side, dx, want] of [["start", -60, 0], ["end", 60, 100]]) {
+    const p = await evalIn(W, `(() => { const r = document.getElementById('ytcs-clip').shadowRoot.querySelector('.h[data-h="${side}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const mouse = (type, x) => b.send("Input.dispatchMouseEvent", { type, x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, W);
+    await mouse("mousePressed", p.x);
+    await sleep(250);
+    await evalIn(W, `(() => { const q = document.getElementById('ytcs-clip').shadowRoot, k = q.querySelector('.pv-knob'), s = q.querySelector('.pv-seek'); window.__knob = [];
+      const f = () => { if (!window.__knob) return; window.__knob.push(s.classList.contains('outside') ? -1 : parseFloat(k.style.left)); requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
+    for (let i = 1; i <= 24; i++) {
+      await mouse("mouseMoved", p.x + dx * Math.sin((i / 24) * Math.PI * 1.5));
+      await sleep(16);
+    }
+    await sleep(150);
+    const seen = await evalIn(W, "(() => { const a = window.__knob; window.__knob = null; return a; })()");
+    await mouse("mouseReleased", p.x - dx);
+    const bad = seen.filter((v) => Math.abs(v - want) > 0.5);
+    must(seen.length > 10 && !bad.length, `ручка ${side}: полоса дёргается, кадров не на месте ${bad.length} из ${seen.length} (${bad.slice(0, 6).join(", ")})`);
+  }
   await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
   await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
   const closed = await until(W, "!document.getElementById('ytcs-clip')", 3000);
   must(closed, "окно клипа не закрылось по Esc");
-  return "окно открылось и закрылось";
+  return "окно открылось, полоса при перетаскивании не дёргается, закрылось";
 });
 
 // Все модули плеера встали на странице видео (модуль без своего ядра или без записи

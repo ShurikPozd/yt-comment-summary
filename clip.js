@@ -554,31 +554,36 @@
   function seekPreview(t) {
     if (!ui || ui.busy) return;
     stopPreview();
-    ui.seekWant = t; // частые перемотки при перетаскивании — не чаще кадра
-    if (ui.seekRaf) return;
-    ui.seekRaf = requestAnimationFrame(() => {
+    goTo(t);
+  }
+  // Перемотать кадр: при перетаскивании — не чаще раза за кадр экрана.
+  function goTo(t) {
+    ui.want = t;
+    if (ui.wantRaf) return;
+    ui.wantRaf = requestAnimationFrame(() => {
       if (!ui) return;
-      ui.seekRaf = 0;
+      ui.wantRaf = 0;
       const v = video();
-      if (v && Number.isFinite(ui.seekWant)) v.currentTime = Math.min(ui.seekWant, Math.max(0, ui.duration - 0.05));
+      if (v && Number.isFinite(ui.want)) v.currentTime = Math.min(ui.want, Math.max(0, ui.duration - 0.05));
     });
   }
   // Перемотка предпросмотра, не трогая границ: полоса в кадре и стрелки ←/→.
   // Отрезок, если он проигрывается, продолжает играть с нового места.
   function scrubTo(t) {
     if (!ui || ui.busy) return;
-    ui.scrubWant = Math.max(0, Math.min(t, Math.max(0, ui.duration - 0.05)));
-    if (ui.previewing && (ui.scrubWant < ui.start - 0.01 || ui.scrubWant >= ui.end)) stopPreview();
-    if (ui.scrubRaf) return;
-    ui.scrubRaf = requestAnimationFrame(() => {
-      if (!ui) return;
-      ui.scrubRaf = 0;
-      const v = video();
-      if (v && Number.isFinite(ui.scrubWant)) v.currentTime = ui.scrubWant;
-    });
+    t = Math.max(0, Math.min(t, Math.max(0, ui.duration - 0.05)));
+    if (ui.previewing && (t < ui.start - 0.01 || t >= ui.end)) stopPreview();
+    goTo(t);
   }
-  // где сейчас кадр (с учётом ещё не применённой перемотки)
-  const previewTime = () => (ui.scrubRaf ? ui.scrubWant : video()?.currentTime ?? ui.start);
+  // Место для полосы, отметки и времени. Видео отстаёт от мыши на кадр-другой: пока
+  // перемотка не дошла, показываем, куда она идёт, — иначе полоса дёргается туда-сюда.
+  function previewTime() {
+    const v = video();
+    const now = v?.currentTime ?? ui.start;
+    if (!Number.isFinite(ui.want)) return now;
+    const settled = v?.paused && Math.abs(now - ui.want) < 0.3;
+    return ui.wantRaf || v?.seeking || settled ? ui.want : now;
+  }
 
   function bindSeek() {
     const bar = ui.$(".pv-seek");
@@ -614,6 +619,7 @@
   function stopPreview() {
     if (!ui?.previewing) return;
     ui.previewing = false;
+    ui.want = null; // остановились там, докуда доиграло
     video()?.pause();
     setPlayBtn(false);
   }
@@ -623,6 +629,7 @@
     const v = video();
     if (!v) return;
     if (v.currentTime < ui.start - 0.25 || v.currentTime >= ui.end - 0.25) v.currentTime = ui.start;
+    ui.want = null;
     globalThis.__ytcs?.allowPlay?.(); // это ваше нажатие — автостоп не мешает
     v.play().catch(() => {});
     ui.previewing = true;
@@ -634,8 +641,9 @@
     ui.raf = requestAnimationFrame(frame);
     const v = video();
     if (!v || ui.busy) return; // клип готовится — кадр, время и отметки замирают
-    const t = v.currentTime;
-    if (ui.previewing && t >= ui.end) stopPreview();
+    const at = v.currentTime; // какой кадр у видео на самом деле
+    if (ui.previewing && at >= ui.end) stopPreview();
+    const t = previewTime();
     // полоса перемотки: доля пройденного в отрезке
     const seek = ui.$(".pv-seek");
     const f = Math.max(0, Math.min(1, (t - ui.start) / (ui.end - ui.start || 1)));
@@ -655,14 +663,14 @@
     const label = fmt(t);
     if (ui.label !== label) ui.$(".pv-time").textContent = ui.label = label;
     // рисуем, когда кадр сменился; «нарисован» — только если кадр уже был готов
-    if (t === ui.drawnAt && v.paused) return;
+    if (at === ui.drawnAt && v.paused) return;
     if (v.readyState < 2 || !v.videoWidth) return;
     const c = ui.$("canvas");
     const h = Math.round((640 * v.videoHeight) / v.videoWidth);
     if (c.height !== h) c.height = h;
     try {
       c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-      ui.drawnAt = t;
+      ui.drawnAt = at;
     } catch (e) {
       /* кадр недоступен — остаётся прежний */
     }
@@ -961,8 +969,7 @@
     window.removeEventListener("keyup", onKeyUp, true);
     window.removeEventListener("blur", releaseSpace);
     cancelAnimationFrame(cur.raf);
-    cancelAnimationFrame(cur.seekRaf);
-    cancelAnimationFrame(cur.scrubRaf);
+    cancelAnimationFrame(cur.wantRaf);
     setTimeout(() => cur.host.remove(), 220);
     const back = cur.prevFocus?.isConnected && !cur.prevFocus.closest?.(".ytcs-menu") ? cur.prevFocus : document.querySelector("#movie_player");
     back?.focus?.({ preventScroll: true });
