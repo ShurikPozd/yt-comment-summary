@@ -91,8 +91,11 @@ async function openTab() {
   await new Promise((ok, bad) => ((ws.onopen = ok), (ws.onerror = () => bad(new Error("нет связи со вкладкой")))));
   let seq = 0;
   const wait = new Map();
+  const errors = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.split("\n").slice(0, 2).join(" ") || m.params.exceptionDetails.text);
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${m.params.entry.text} ${m.params.entry.url || ""}`);
     if (m.id) wait.get(m.id)?.(m), wait.delete(m.id);
   };
   const send = (method, params = {}) => new Promise((ok) => (wait.set(++seq, ok), ws.send(JSON.stringify({ id: seq, method, params }))));
@@ -102,20 +105,28 @@ async function openTab() {
     return r.result?.result?.value;
   };
   await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Log.enable");
+  if (process.env.WIDTHS_SLOW) await send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.WIDTHS_SLOW) });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  return { send, js, close: () => (ws.close(), fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`).catch(() => {})) };
+  return { send, js, errors, close: () => (ws.close(), fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`).catch(() => {})) };
 }
 
+// что на странице, если она так и не открылась: без этого сбой на GitHub не разобрать
+const WAIT_MS = Number(process.env.WIDTHS_WAIT || 20000);
+const STUCK = `JSON.stringify({ адрес: location.hash, готовность: document.readyState, раздел: { ...document.body?.dataset }, экран: (document.body?.innerText || "").replace(/\\s+/g, " ").slice(0, 160),
+  модулей: performance.getEntriesByType("resource").length, пустые: performance.getEntriesByType("resource").filter((r) => r.responseStatus !== 200).map((r) => r.name.split("/").pop() + ":" + r.responseStatus).slice(0, 5) })`;
 async function check(tab, j, last) {
   const size = (h) => tab.send("Emulation.setDeviceMetricsOverride", { width: j.w, height: h, deviceScaleFactor: DPR, mobile: false });
   await size(j.h || 860);
   await tab.send("Page.navigate", { url: "about:blank" });
   await sleep(60);
   await tab.send("Page.navigate", { url: ORIGIN + j.url });
+  tab.errors.length = 0;
   const t0 = Date.now();
   for (;;) {
     if (await tab.js(`Boolean(${j.wait})`).catch(() => false)) break;
-    if (Date.now() - t0 > 20000) throw new Error("стенд не дождался готовности");
+    if (Date.now() - t0 > WAIT_MS) throw new Error(`стенд не дождался готовности — ${await tab.js(STUCK).catch((e) => e.message)}${tab.errors.length ? "; ошибки: " + tab.errors.slice(0, 4).join(" | ") : ""}`);
     await sleep(120);
   }
   if (j.before) await tab.js(j.before);

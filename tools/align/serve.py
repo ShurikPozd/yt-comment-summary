@@ -83,4 +83,10 @@ class H(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(H, directory=ROOT)).serve_forever()
+class Srv(http.server.ThreadingHTTPServer):
+    # по умолчанию 5: вкладки разом просят десятки модулей, лишние подключения Windows отклоняет —
+    # файл приходил с опозданием на полсекунды или не приходил вовсе, и страница не запускалась
+    request_queue_size = 128
+
+
+Srv(("127.0.0.1", PORT), functools.partial(H, directory=ROOT)).serve_forever()
