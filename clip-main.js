@@ -93,6 +93,7 @@
       ts,
       kind: type4(b, hdlr.body + 8), // vide | soun
       codec: stsd ? type4(b, stsd.body + 12) : "", // avc1 | mp4a | av01 …
+      width: stsd && type4(b, hdlr.body + 8) === "vide" ? (b[stsd.body + 40] << 8) | b[stsd.body + 41] : 0,
       height: stsd && type4(b, hdlr.body + 8) === "vide" ? (b[stsd.body + 42] << 8) | b[stsd.body + 43] : 0,
       // «отпечаток» формата: описание кодека (stsd) и шкала времени. После
       // перезагрузки видео YouTube присылает init с другими байтами (время
@@ -230,12 +231,12 @@
       return Math.max(0, Math.min(end, z) - a);
     }
     // формат дорожки kind (vide | soun), который лучше всех покрывает отрезок
-    // (при равенстве — последний встреченный)
-    best(a, z, atEnd, kind) {
+    // (при равенстве — последний встреченный); fits — какие форматы годятся (качество)
+    best(a, z, atEnd, kind, fits) {
       let pick = null;
       let got = -1;
       for (const f of this.formats) {
-        if (kind && f.info.kind !== kind) continue;
+        if ((kind && f.info.kind !== kind) || (fits && !fits(f.info))) continue;
         const c = Track.coverage(f, a, z, atEnd);
         if (c >= got) {
           got = c;
@@ -272,6 +273,7 @@
         let tr = cap.tracks.get(this);
         if (!tr) cap.tracks.set(this, (tr = new Track(cap.formats)));
         tr.push(copy);
+        cap.appends++;
       } catch (e) {
         /* то же */
       }
@@ -290,6 +292,7 @@
   // перезагружаем видео с места, где оборвалось, — до MAX_RELOADS раз, — и только
   // если и это не помогло, сдаёмся
   const QUIET_RELOAD = 8000; // столько без новых кусков — перезагрузка
+  const QUIET_EMPTY = 3000; // куски шли, а вокруг текущего места пусто: плеер сбросил буфер и сам уже не качает
   const QUIET_FAIL = 20000; // столько без новых кусков после всех перезагрузок — ошибка
   const MAX_RELOADS = 4;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -311,7 +314,7 @@
         if (last && fr.t <= last[1] + 0.15) last[1] = Math.max(last[1], fr.t + fr.d);
         else ranges.push([fr.t, fr.t + fr.d]);
       }
-      return { kind: f.info.kind, codec: f.info.codec, height: f.info.height, frags: list.length, ranges: ranges.map(([a, z]) => `${a.toFixed(1)}–${z.toFixed(1)}`) };
+      return { kind: f.info.kind, codec: f.info.codec, width: f.info.width, height: f.info.height, frags: list.length, ranges: ranges.map(([a, z]) => `${a.toFixed(1)}–${z.toFixed(1)}`) };
     });
   window.__ytcsClipDebug = () => lastRun;
 
@@ -337,6 +340,11 @@
     const wi = QUALITY.indexOf(want);
     return QUALITY.slice(Math.max(0, wi)).find((q) => levels.includes(q)) || levels.find((q) => q !== "auto") || want;
   }
+
+  // Дорожка не хуже качества q? Широкий кадр (1920×800) и вертикальный (1080×1920) — тоже 1080p.
+  const LINES = { hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
+  const linesOf = ({ width: w, height: h }) => (w >= h ? Math.max(h, (w * 9) / 16) : Math.max(w, (h * 9) / 16));
+  const fitsQuality = (q) => (info) => info.kind !== "vide" || linesOf(info) >= (LINES[q] || 0) * 0.9;
 
   async function run(req) {
     const p = player();
@@ -407,7 +415,7 @@
     };
 
     spoof = true;
-    cap = { tracks: new Map(), formats: [] };
+    cap = { tracks: new Map(), formats: [], appends: 0 };
     const log = []; // для __ytcsClipDebug
     const t0 = Date.now();
     const note = (what) => log.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`);
@@ -415,7 +423,12 @@
     const anyTrack = new Track(cap.formats); // только для подсчёта покрытия по общему списку
     try {
       p.mute?.();
-      p.loadVideoById({ videoId: vid, startSeconds: start, suggestedQuality: req.audioOnly ? "tiny" : req.quality });
+      // Качество просим ДО загрузки: иначе первые секунды приходят в 720p, дальше — в 1080p, а
+      // склеить их без перекодирования нельзя. levels — у этого же видео, они уже известны
+      let quality = req.audioOnly ? "tiny" : before.levels.length ? pickQuality(before.levels, req.quality) : "";
+      if (quality) p.setPlaybackQualityRange?.(quality, quality);
+      let fits = quality ? fitsQuality(quality) : null; // куски хуже выбранного качества не берём
+      p.loadVideoById({ videoId: vid, startSeconds: start, suggestedQuality: quality || req.quality });
       let qualitySet = false;
       let best = -1;
       let lastGain = Date.now();
@@ -423,6 +436,8 @@
       let bufEnd = 0; // край подкачанного и когда он последний раз двигался
       let bufMovedAt = Date.now();
       let reloads = 0;
+      let appendsAt = 0; // сколько кусков было к последней (пере)загрузке
+      let gotAt = 0; // и сколько секунд собрано
       for (;;) {
         await sleep(200);
         if (mine.cancelled) throw fail(mine.navigated ? "navigated" : "cancelled");
@@ -445,8 +460,10 @@
         if (!qualitySet) {
           const levels = p.getAvailableQualityLevels?.() || [];
           if (levels.length) {
-            const q = req.audioOnly ? "tiny" : pickQuality(levels, req.quality);
-            p.setPlaybackQualityRange?.(q, q);
+            quality = req.audioOnly ? "tiny" : pickQuality(levels, req.quality);
+            p.setPlaybackQualityRange?.(quality, quality);
+            // плеер так и не дал выбранное качество — берём, какое есть
+            fits = reloads < MAX_RELOADS ? fitsQuality(quality) : null;
             qualitySet = true;
           }
         }
@@ -455,12 +472,13 @@
           if (f.info.kind === "vide" && !/^avc/.test(f.info.codec)) throw fail("codec");
           if (f.info.kind === "soun" && !/^mp4a/.test(f.info.codec)) throw fail("codec");
         }
-        const picks = Object.fromEntries(want.map((k) => [k, anyTrack.best(start, end, atEnd, k)]));
+        const picks = Object.fromEntries(want.map((k) => [k, anyTrack.best(start, end, atEnd, k, fits)]));
         const got = Math.min(...want.map((k) => picks[k].got));
         const share = got / (end - start);
         if (share > best + 0.001) {
           best = share;
           lastGain = Date.now();
+          if (got > gotAt + 5) reloads = 0; // после перезагрузки дело пошло — попытки считаем заново
           post(req.id, { type: "progress", share });
         }
         if (got >= end - start - 0.05) {
@@ -475,15 +493,22 @@
           return;
         }
         const quiet = Date.now() - lastGain;
-        if (quiet > QUIET_RELOAD && reloads < MAX_RELOADS) {
+        // край подкачанного вокруг текущего места
+        let edge = 0;
+        const b = v?.buffered;
+        for (let i = 0; i < (b?.length || 0); i++) if (b.start(i) <= v.currentTime + 0.5 && b.end(i) > v.currentTime) edge = b.end(i);
+        const empty = !edge && cap.appends > appendsAt;
+        if (quiet > (empty ? QUIET_EMPTY : QUIET_RELOAD) && reloads < MAX_RELOADS) {
           // давно ничего нового: плеер мог застрять ещё до первого куска
           // (тогда края подкачанного нет совсем) — перезагружаем с места обрыва
           reloads++;
           const at = Math.max(start, start + got - 1);
           note(`reload ${reloads} at ${at.toFixed(1)} (quiet ${(quiet / 1000).toFixed(1)} s)`);
           post(req.id, { type: "progress", share: Math.max(0, best), retry: reloads, retries: MAX_RELOADS });
-          p.loadVideoById({ videoId: vid, startSeconds: at, suggestedQuality: req.audioOnly ? "tiny" : req.quality });
+          p.loadVideoById({ videoId: vid, startSeconds: at, suggestedQuality: quality || req.quality });
           qualitySet = false;
+          appendsAt = cap.appends;
+          gotAt = got;
           bufEnd = 0;
           bufMovedAt = Date.now();
           lastGain = Date.now();
@@ -491,24 +516,23 @@
         }
         if (quiet > QUIET_FAIL) throw fail("stall");
         if (!v) continue;
-        // край подкачанного вокруг текущего места
-        let edge = 0;
-        const b = v.buffered;
-        for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 0.5 && b.end(i) > v.currentTime) edge = b.end(i);
         if (Math.abs(edge - bufEnd) > 0.05) {
           bufEnd = edge;
           bufMovedAt = Date.now();
         }
         const idle = Date.now() - bufMovedAt > 700; // плеер докачал до своей цели и ждёт
         const gapAt = start + got; // где обрывается собранное подряд
-        if (idle && edge > gapAt + 1 && Date.now() - lastGain > 2500 && reloads < MAX_RELOADS) {
+        const hole = edge > gapAt + 1;
+        if (idle && hole && quiet > 1500 && reloads < MAX_RELOADS) {
           // Дыра: плеер оборвал передачу куска (abort), но считает его своим и
-          // заново не качает. Перезагружаем видео с места дыры — собранное
+          // заново не качает (или начало пришло в другом качестве). Перезагружаем видео с места дыры — собранное
           // сохраняется (общий список форматов), недостающее докачается.
           reloads++;
           note(`reload at ${Math.max(start, gapAt - 1).toFixed(1)} (gap ${gapAt.toFixed(1)}, buffered to ${edge.toFixed(1)})`);
-          p.loadVideoById({ videoId: vid, startSeconds: Math.max(start, gapAt - 1), suggestedQuality: req.audioOnly ? "tiny" : req.quality });
+          p.loadVideoById({ videoId: vid, startSeconds: Math.max(start, gapAt - 1), suggestedQuality: quality || req.quality });
           qualitySet = false;
+          appendsAt = cap.appends;
+          gotAt = got;
           bufEnd = 0;
           bufMovedAt = Date.now();
           lastGain = Date.now();
@@ -517,7 +541,7 @@
         // Подталкиваем плеер: на паузе он качает ~25 с вперёд. Перематываем к краю
         // подкачанного — но только когда он сам не качает: иначе перемотка обрывает
         // передачу куска на середине и в собранном остаётся дыра.
-        if (idle && edge > 0 && edge < end && v.currentTime < edge - 2) {
+        if (idle && (!hole || reloads >= MAX_RELOADS) && edge > 0 && edge < end && v.currentTime < edge - 2) {
           note(`seek ${Math.min(end, edge - 1).toFixed(1)} (have ${got.toFixed(1)} s)`);
           p.seekTo?.(Math.min(end, edge - 1), true);
           bufMovedAt = Date.now();

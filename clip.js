@@ -1,7 +1,7 @@
 // Клипы: окно «Вырезать клип» поверх YouTube, склейка и сохранение файла.
 // Захват кусков видео — в clip-main.js (мир страницы); здесь — интерфейс и
-// сборка MP4 библиотекой Mediabunny (vendor/): звук копируется как есть, видео —
-// тоже, если начало на опорном кадре, иначе пересобирается кодировщиком браузера (см. mux).
+// сборка MP4 библиотекой Mediabunny (vendor/, без перекодирования: пакеты
+// копируются как есть, поэтому быстро и без потери качества; см. mux).
 (() => {
   if (globalThis.__ytcsClip) return;
 
@@ -101,19 +101,14 @@
   }
 
   // Дорожки из clip-main.js → один MP4 (или M4A) с отрезком [start, end].
-  // Видео без перекодирования можно начать только с опорного кадра (у YouTube они
-  // бывают и через 5 с). Раньше кадры между опорным и start получали отрицательное
-  // время («не показывать», список правок MP4) — но VLC и часть плееров этого не
-  // понимают и первые секунды показывают кашей. Поэтому:
-  //  - start на опорном кадре — копируем пакеты как есть (быстро, без потерь);
-  //  - иначе видео пересобираем кодировщиком браузера (WebCodecs, H.264) с
-  //    битрейтом выше исходного: файл начинается ровно с выбранного кадра;
-  //  - кодировщика нет — копируем с опорного кадра: клип начнётся чуть раньше
-  //    (время начала — в названии файла и в сообщении).
-  // Звук (AAC — каждый пакет сам по себе) копируется всегда, с того же места.
-  // onProgress(0..1) — ход пересборки.
-  const KEY_SNAP = 0.1; // start ближе к опорному кадру — считаем, что на нём
-  async function mux(tracks, start, end, onProgress = () => {}, { encode: allowEncode = true } = {}) {
+  // Ничего не перекодируем — пакеты копируются как есть: быстро и в исходном качестве.
+  // Видео можно начать только с опорного кадра (у YouTube они бывают и через 5 с), поэтому
+  // время отсчитываем от start: кадры между опорным и start получают отрицательное время —
+  // плеер их декодирует, но не показывает (список правок MP4). Клип начинается ровно с
+  // выбранного кадра в QuickTime, Telegram, браузерах и телефонах. Список правок не понимает
+  // VLC: первые секунды там идут кашей. Пробовали пересобирать видео кодировщиком (0.29.36) —
+  // работало везде, но клип в пару минут собирался слишком долго (решение пользователя).
+  async function mux(tracks, start, end) {
     const M = await mediabunny();
     const open = (t) => new M.Input({ source: new M.BufferSource(t.bytes), formats: M.ALL_FORMATS });
     const vIn = tracks.find((t) => t.kind === "vide");
@@ -121,80 +116,37 @@
     const vt = vIn ? await open(vIn).getPrimaryVideoTrack() : null;
     const at = aIn ? await open(aIn).getPrimaryAudioTrack() : null;
     if (!vt && !at) throw new Error("no tracks");
-
-    // как собирать видео
-    let base = start; // время исходного видео, которое станет 0:00 клипа
-    let encode = null; // { bitrate } — пересобираем
-    let key = null;
-    if (vt) {
-      const sink = new M.EncodedPacketSink(vt);
-      key = (await sink.getKeyPacket(start)) || (await sink.getFirstPacket());
-      if (!key) throw new Error("no video");
-      if (allowEncode && start - key.timestamp > KEY_SNAP) {
-        // битрейт исходника на этом отрезке — пересобираем с запасом в полтора раза
-        let bytes = 0;
-        for await (const p of sink.packets(key)) {
-          if (p.timestamp >= end) break;
-          bytes += p.byteLength;
-        }
-        const srcRate = (bytes * 8) / Math.max(1, end - key.timestamp);
-        const bitrate = Math.round(Math.min(40e6, Math.max(2e6, srcRate * 1.5)));
-        const size = { width: vt.codedWidth, height: vt.codedHeight, bitrate };
-        let can = false;
-        try {
-          can = await M.canEncodeVideo("avc", size);
-        } catch (e) {
-          /* нет WebCodecs — копируем */
-        }
-        if (can) encode = { bitrate };
-      }
-      if (!encode) base = Math.min(start, key.timestamp);
-    }
-
     const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
-    const vSrc = vt && (encode ? new M.VideoSampleSource({ codec: "avc", bitrate: encode.bitrate, keyFrameInterval: 2, latencyMode: "quality" }) : new M.EncodedVideoPacketSource(vt.codec));
+    const vSrc = vt && new M.EncodedVideoPacketSource(vt.codec);
     const aSrc = at && new M.EncodedAudioPacketSource(at.codec);
     if (vSrc) out.addVideoTrack(vSrc);
     if (aSrc) out.addAudioTrack(aSrc);
     await out.start();
 
-    if (vt && encode) {
-      // декодер сам начнёт с опорного кадра; отдаёт кадры, видимые в [start, end)
-      const frames = new M.VideoSampleSink(vt);
-      for await (const s of frames.samples(start, end)) {
-        try {
-          if (s.timestamp >= end) break;
-          s.setTimestamp(Math.max(0, s.timestamp - start));
-          await vSrc.add(s);
-          onProgress(Math.min(1, (s.timestamp + s.duration) / (end - start)));
-        } finally {
-          s.close();
-        }
-      }
-    } else if (vt) {
+    if (vt) {
       const sink = new M.EncodedPacketSink(vt);
+      const key = (await sink.getKeyPacket(start)) || (await sink.getFirstPacket());
+      if (!key) throw new Error("no video");
       let meta = { decoderConfig: await vt.getDecoderConfig() };
       for await (const p of sink.packets(key)) {
         if (p.timestamp >= end) break;
-        await vSrc.add(p.clone({ timestamp: Math.max(0, p.timestamp - base) }), meta);
+        await vSrc.add(p.clone({ timestamp: p.timestamp - start }), meta);
         meta = undefined;
       }
     }
     if (at) {
       const sink = new M.EncodedPacketSink(at);
-      // первый пакет не раньше начала: без отрицательного времени в файле
-      let first = (await sink.getPacket(base)) || (await sink.getFirstPacket());
-      if (first && first.timestamp < base - 0.001) first = (await sink.getNextPacket(first)) || first;
+      const first = (await sink.getPacket(start)) || (await sink.getFirstPacket());
       if (!first) throw new Error("no audio");
       let meta = { decoderConfig: await at.getDecoderConfig() };
       for await (const p of sink.packets(first)) {
         if (p.timestamp >= end) break;
-        await aSrc.add(p.clone({ timestamp: Math.max(0, p.timestamp - base) }), meta);
+        await aSrc.add(p.clone({ timestamp: p.timestamp - start }), meta);
         meta = undefined;
       }
     }
     await out.finalize();
-    return { blob: new Blob([out.target.buffer], { type: vt ? "video/mp4" : "audio/mp4" }), start: base, encoded: Boolean(encode) };
+    return { blob: new Blob([out.target.buffer], { type: vt ? "video/mp4" : "audio/mp4" }), start };
   }
 
   function saveFile(blob, name) {
@@ -522,7 +474,7 @@
     if (p) setInfo(p, true);
     else {
       const what = ui.mode === "audio" ? "звук M4A" : `MP4 ${MODES.find((m) => m.id === ui.mode)?.label}`;
-      setInfo(`Клип ${fmt(ui.end - ui.start)} · ${what} · ровно с выбранного кадра, играет в любом плеере`);
+      setInfo(`Клип ${fmt(ui.end - ui.start)} · ${what} · ровно с выбранного кадра, в исходном качестве`);
     }
   }
 
@@ -899,32 +851,16 @@
       txt.textContent = "Собираю файл…";
       fill.style.width = "90%";
       const tracks = result.tracks.map((t) => ({ ...t, bytes: new Uint8Array(t.bytes) }));
-      // пересборка видео: последние 10% полосы, окно закрыли или «Отменить» — бросаем
-      const onProgress = (f) => {
-        if (ui !== mine || mine.muxCancel) throw Object.assign(new Error("cancelled"), { cancelled: true });
-        fill.style.width = `${Math.round(90 + f * 10)}%`;
-        txt.textContent = `Собираю файл… ${Math.round(f * 100)}%`;
-      };
       let made;
       try {
-        made = await mux(tracks, result.start, result.end, onProgress);
+        made = await mux(tracks, result.start, result.end);
       } catch (e) {
-        if (e?.cancelled) {
-          if (ui === mine) toast("Отменено");
-          return;
-        }
         console.warn("clip mux:", e);
-        // пересобрать не вышло (кодировщик отказал посреди работы) — копируем как есть
-        try {
-          made = await mux(tracks, result.start, result.end, onProgress, { encode: false });
-        } catch (e2) {
-          if (e2?.cancelled) return;
-          console.warn("clip mux (copy):", e2);
-          setInfo(ERRORS.mux, true);
-          return;
-        }
+        setInfo(ERRORS.mux, true);
+        return;
       }
       if (ui !== mine) return;
+      if (mine.muxCancel) return void toast("Отменено");
       fill.style.width = "100%";
       const name = `${safeName(ui.title)} (${fileTime(made.start)}–${fileTime(result.end)}).${audio ? "m4a" : "mp4"}`;
       saveFile(made.blob, name);
