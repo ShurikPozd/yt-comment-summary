@@ -1532,8 +1532,11 @@
     const item = uiMenu?.querySelector('[data-act="ab"]');
     const api = globalThis.__ytcsAb;
     if (!item) return;
-    item.hidden = !api;
-    if (!api) return;
+    item.hidden = !api?.on();
+    // раздел называется по тому, что в нём есть
+    const title = item.hidden ? "Таймер и звук" : "Таймер, повтор, звук";
+    for (const el of uiMenu.querySelectorAll('[data-pane-open="tools"] .ytcs-label, [data-pane="tools"] [data-back] span')) if (el.textContent !== title) el.textContent = title;
+    if (item.hidden) return;
     const s = api.state();
     item.querySelector(".ytcs-aside").textContent = s.aside;
     const fmt = globalThis.__ytcsAbCore?.fmtTime || String;
@@ -1583,6 +1586,19 @@
     sub.hidden = !text;
   }
 
+  // Выключенное в настройках («Функции в плеере») в меню не показываем. «… по каналам» можно выключить
+  // и здесь — строка пропадёт, когда меню откроют снова, а не под курсором
+  function syncHidden() {
+    if (!uiMenu) return;
+    const hide = (sel, off) => {
+      const el = uiMenu.querySelector(sel);
+      if (el) el.hidden = off;
+    };
+    hide('[data-act="note"]', globalThis.__ytcsNotes?.on() === false);
+    hide('[data-toggle="channelVolume"]', !playerPrefs.channelVolume);
+    hide('[data-toggle="audioOnlyChannels"]', !playerPrefs.audioOnlyChannels);
+  }
+
   function setNote(text) {
     const n = uiMenu?.querySelector(".ytcs-note");
     if (n) n.textContent = text || "";
@@ -1620,6 +1636,7 @@
     }
     // открываем — закрываем меню настроек самого YouTube (⚙), чтобы окна не наложились
     if (open) closeYtSettings();
+    if (open) syncHidden();
     uiMenu.classList.toggle("open", open);
     // с первого экрана — при открытии; при закрытии экран не меняем, иначе во время
     // исчезновения меню мелькает первый экран
@@ -1654,7 +1671,7 @@
     const extra = uiMenu.scrollHeight - avail;
     // пункты только открытого экрана (остальные скрыты); высота — кратная 4 px: середина строки
     // на целом пикселе экрана и на 150 % (подписи и значки не «плывут»)
-    const items = uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-item:not([hidden])").length - uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-quick .ytcs-item").length;
+    const items = uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-item:not([hidden])").length - uiMenu.querySelectorAll(".ytcs-pane:not([hidden]) .ytcs-quick .ytcs-item:not([hidden])").length;
     if (avail > 0 && extra > 0 && items) uiMenu.style.setProperty("--ytcs-ih", `${Math.max(32, 40 - 4 * Math.ceil(extra / items / 4))}px`);
     if (avail > 0 && uiMenu.scrollHeight > avail) uiMenu.classList.add("tight"); // и так не помещается — плотнее
   }

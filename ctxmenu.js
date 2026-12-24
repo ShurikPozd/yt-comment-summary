@@ -344,8 +344,8 @@
         queue: curVid() ? { index: qIndex(curVid()) } : null,
         has: {
           frame: Boolean(globalThis.__ytcsFrameShot),
-          notes: Boolean(globalThis.__ytcsNotes && curVid()),
-          ab: Boolean(globalThis.__ytcsAb),
+          notes: Boolean(globalThis.__ytcsNotes?.on() && curVid()),
+          ab: Boolean(globalThis.__ytcsAb?.on()),
           speed: Boolean(globalThis.__ytcsSpeed?.step),
           speech: Boolean(globalThis.__ytcsSpeech),
         },
@@ -368,7 +368,7 @@
         preview: Boolean(va),
         tldr: Boolean(va),
         archive: Boolean(va?.archiveReady?.()),
-        notes: Boolean(globalThis.__ytcsNotes),
+        notes: Boolean(globalThis.__ytcsNotes?.on()),
         // без входа в аккаунт YouTube «Не интересует» не предлагает (проверено вживую)
         notInterested: card && !OUR_EMBED && signedIn() && Boolean(ctx.card && moreButton(ctx.card)),
       },

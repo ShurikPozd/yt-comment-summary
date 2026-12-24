@@ -1470,6 +1470,9 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyA").code === "KeyN" && K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyN").code === "KeyA", "клавиши: два действия поменялись местами");
   ok(K.takenBy(cu, "KeyB", "note")?.[0] === "loopB" && !K.takenBy(cu, "KeyN", "loopA") && !K.takenBy(cu, "", "loopB"), "клавиши: занято другим действием");
   ok(K.layout({ note: "<b>" }).note === "KeyN" && !K.valid("Shift") && !K.valid("Shift+ShiftLeft") && K.valid(""), "клавиши: мусор в настройках — по умолчанию");
+  const lean = K.withOff({ xKeys: { shot: "KeyN" }, xNotes: false });
+  ok(K.offActions({ xNotes: false, xAb: false }).join() === "note,loopA,loopB" && !K.offActions({}).length, "клавиши: чьи свободны у выключенных функций");
+  ok(!K.takenBy(lean, "KeyN", "shot") && K.resolve(lean, "KeyN")?.code === "KeyS", "клавиши: клавиша выключенных заметок достаётся другому действию");
   const F = globalThis.__ytcsFeedCore;
   const r = F.rules({ xFeedShorts: true, xFeedWatched: true, xFeedMin: 3, xFeedMax: "60", xFeedWords: "Кликбейт, ёлка\nИван Иванов" });
   const c = { title: "Обзор", channel: "Канал", len: 600, seen: 0, short: false };

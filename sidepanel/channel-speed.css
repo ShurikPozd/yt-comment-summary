@@ -6,8 +6,7 @@
 }
 
 .cs-list.off {
-  opacity: 0.6;
-  pointer-events: none;
+  display: none;
 }
 
 .cs-list ul {
@@ -160,4 +159,10 @@
   .cs-del {
     transition: none;
   }
+}
+
+/* стрелки клавиш — рисунком: буквы ↑ ↓ в запасном шрифте стоят не по центру плашки */
+.kbd-arrow {
+  display: inline-block;
+  vertical-align: -1px;
 }

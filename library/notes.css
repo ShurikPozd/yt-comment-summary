@@ -642,3 +642,8 @@ body.embed .notes {
   font-size: round(0.78rem, 1px);
   line-height: 1;
 }
+
+/* «Заметки» выключены в настройках панели (xNotes) */
+:root[data-nonotes] #nt-tab {
+  display: none;
+}

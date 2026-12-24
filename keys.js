@@ -24,7 +24,7 @@
     true
   );
 
-  const apply = (s) => (custom = s?.xKeys && Object.keys(s.xKeys).length ? s.xKeys : null);
+  const apply = (s) => (custom = s?.xKeys && Object.keys(s.xKeys).length ? C.withOff(s) : null);
   try {
     chrome.storage.local.get("settings").then((o) => apply(o.settings), () => {});
     chrome.storage.onChanged.addListener((ch, area) => area === "local" && ch.settings && apply(ch.settings.newValue));

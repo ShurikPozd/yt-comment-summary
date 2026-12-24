@@ -76,7 +76,9 @@
   // ---------- хранилище ----------
   let store = {};
   let hideProgress = false;
-  const notesOf = (id) => store[id]?.items || [];
+  // settings.xNotes: выключены — ни поля, ни списка, ни своих точек (сами заметки остаются в хранилище)
+  let enabled = true;
+  const notesOf = (id) => (enabled && store[id]?.items) || [];
 
   // читаем свежее перед записью: заметки могли поменять в другой вкладке или в библиотеке
   async function mutate(fn) {
@@ -223,7 +225,7 @@
   /** Открыть поле заметки на текущей секунде (клавиша N, пункт меню) или на секунде at
    *  (таймкод в описании или комментарии — своё меню правого щелчка, ctxmenu.js). */
   function open(at) {
-    if (!alive()) return false;
+    if (!alive() || !enabled) return false;
     const id = videoIdNow();
     const v = mainVideo();
     if (!id || !v) return false;
@@ -617,7 +619,7 @@
     }
     const id = videoIdNow();
     const items = id ? notesOf(id) : [];
-    const undo = lst.undo && lst.undo.id === id ? lst.undo : null;
+    const undo = enabled && lst.undo && lst.undo.id === id ? lst.undo : null;
     if (!items.length && !undo) {
       lst.host?.remove();
       lst.key = "";
@@ -789,7 +791,7 @@
     }
   }, 1000);
 
-  globalThis.__ytcsNotes = { open: (at) => open(at), close: () => close(true), count: () => notesOf(videoIdNow()).length, extra: (id, items) => ((extra = { id, items: items || [] }), renderMarks()) };
+  globalThis.__ytcsNotes = { on: () => enabled, open: (at) => open(at), close: () => close(true), count: () => notesOf(videoIdNow()).length, extra: (id, items) => ((extra = { id, items: items || [] }), renderMarks()) };
   // встроенный плеер: «Моя библиотека» передаёт N, нажатую на её странице (фокус был не в плеере)
   if (OUR_EMBED) {
     window.addEventListener("message", (e) => {
@@ -809,6 +811,7 @@
     .then((o) => {
       store = C.cleanStore(o[KEY]);
       hideProgress = Boolean(o.settings?.hideProgress);
+      enabled = o.settings?.xNotes !== false;
       onNavigate();
       renderAll();
     })
@@ -816,7 +819,11 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes[KEY]) store = C.cleanStore(changes[KEY].newValue);
-    if (changes.settings) hideProgress = Boolean(changes.settings.newValue?.hideProgress);
+    if (changes.settings) {
+      hideProgress = Boolean(changes.settings.newValue?.hideProgress);
+      enabled = changes.settings.newValue?.xNotes !== false;
+      if (!enabled) close(true);
+    }
     if (changes[KEY] || changes.settings) renderAll();
   });
 })();

@@ -578,6 +578,43 @@ await step("поиск по речи (speech.js)", async () => {
   return `2 места, выбрано ${s0}, Enter → ${t.toFixed(1)} с`;
 });
 
+// Chrome без окна сам на Esc не реагирует — проверяем то, что делает расширение: первый Esc
+// закрывает окно (и не выходит, пока клавишу держат), следующий выходит из полного экрана
+await step("Esc во весь экран: сначала окно, потом полный экран (escape.js)", async () => {
+  const esc = async (repeat = 0) => {
+    for (let i = 0; i <= repeat; i++) await b.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, autoRepeat: i > 0 }, W);
+    await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+    await sleep(300);
+  };
+  const fs = () => evalIn(W, "Boolean(document.fullscreenElement)");
+  const enter = async () => {
+    await b.send("Runtime.evaluate", { expression: "document.getElementById('movie_player').requestFullscreen()", userGesture: true, awaitPromise: true }, W);
+    must(await until(W, "Boolean(document.fullscreenElement)", 3000), "полный экран не включился");
+    await sleep(300);
+  };
+  const windows = [
+    ["поиск по речи", "globalThis.__ytcsSpeech.open()", "globalThis.__ytcsSpeech.isOpen()"],
+    ["меню расширения", "document.querySelector('#movie_player .ytcs-btn').click()", "Boolean(document.querySelector('.ytcs-menu.open'))"],
+    ["окно клипа", "document.querySelector('#movie_player .ytcs-clipbtn').click()", "Boolean(document.getElementById('ytcs-clip'))"],
+    ["заметка", "globalThis.__ytcsNotes.open()", "Boolean(document.getElementById('ytcs-note-editor')?.shadowRoot.querySelector('.ed.show'))"],
+  ];
+  const ext = async (expression) => (await b.send("Runtime.evaluate", { expression, contextId: extCtx.get(W), returnByValue: true }, W)).result?.value;
+  await enter();
+  for (const [name, open, isOpen] of windows) {
+    await ext(open);
+    for (let i = 0; i < 30 && !(await ext(isOpen)); i++) await sleep(100);
+    must(await ext(isOpen), `${name}: не открылось во весь экран`);
+    await sleep(200);
+    await esc(4);
+    must(!(await ext(isOpen)), `${name}: Esc не закрыл`);
+    must(await fs(), `${name}: Esc закрыл, но и вышел из полного экрана`);
+  }
+  await esc();
+  must(!(await fs()), "Esc без открытых окон не вышел из полного экрана");
+  await evalIn(W, "document.querySelector('#movie_player video').pause()");
+  return windows.map(([n]) => n).join(", ");
+});
+
 await step("повтор отрезка A–B (abloop.js)", async () => {
   const V = "document.querySelector('#movie_player video')";
   const press = async (key, code, vk) => {
@@ -651,10 +688,47 @@ await step("свёрнутая плашка «Пропустить» не ска
   await sleep(400);
   await click(W, `${R}.querySelector('.act')`);
   must(await until(W, `Math.abs(${V}.currentTime - 280) < 1.5`, 3000), `«Пропустить» не перемотал: ${await evalIn(W, V + ".currentTime")}`);
+  // то же клавишей Enter — и когда фокус остался на кнопке плеера после щелчка мышью
+  await evalIn(W, `(() => { const v = ${V}; v.currentTime = 200; return v.play().then(() => true, () => false); })()`);
+  await sleep(600);
+  await evalIn(W, `(() => { ${V}.currentTime = 255; })()`);
+  must(await until(W, `${R}.querySelector('.n.show:not(.away) .act')?.textContent === 'Пропустить'`, 5000), "предложение не появилось второй раз");
+  await evalIn(W, `${V}.pause()`);
+  await evalIn(W, "document.querySelector('#movie_player .ytcs-btn').focus()"); // как после щелчка мышью по кнопке плеера
+  for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined }, W);
+  must(await until(W, `Math.abs(${V}.currentTime - 280) < 1.5`, 3000), `Enter не пропустил вставку: ${await evalIn(W, V + ".currentTime")}`);
   await hide(false);
   await noScroll(false);
   await evalIn(W, `${V}.pause()`);
-  return `высота ${ys[0]} при любой панели, «Пропустить» → 4:40`;
+  return `высота ${ys[0]} при любой панели, «Пропустить» и Enter → 4:40`;
+});
+
+await step("выключенные функции: нет ни в меню, ни на клавишах", async () => {
+  const keys = ["[data-act=note]", "[data-act=ab]", "[data-toggle=channelVolume]", "[data-toggle=audioOnlyChannels]"];
+  const hidden = async () => {
+    await evalIn(W, "document.querySelector('#movie_player .ytcs-btn').click()");
+    await until(W, "Boolean(document.querySelector('.ytcs-menu.open'))", 3000);
+    const r = await evalIn(W, `[...${JSON.stringify(keys)}.map((s) => document.querySelector('.ytcs-menu ' + s).hidden), document.querySelector('[data-pane-open=tools] .ytcs-label').textContent]`);
+    await evalIn(W, "document.querySelector('#movie_player .ytcs-btn').click()");
+    return r.join();
+  };
+  const press = async (key, code, vk) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk }, W);
+    await sleep(300);
+  };
+  await setX({ xNotes: false, xAb: false, channelVolume: false, audioOnlyChannels: false });
+  await sleep(300);
+  const off = await hidden();
+  await press("n", "KeyN", 78);
+  await press("a", "KeyA", 65);
+  const quiet = await evalIn(W, "!document.getElementById('ytcs-note-editor')?.shadowRoot?.querySelector('.ed.show') && !document.getElementById('ytcs-abloop-notice')?.shadowRoot.querySelector('.n.show')");
+  await setX({ xNotes: true, xAb: true, channelVolume: true, audioOnlyChannels: true });
+  await sleep(300);
+  const on = await hidden();
+  must(off === "true,true,true,true,Таймер и звук", `выключены, а в меню: ${off}`);
+  must(quiet, "клавиши N и A работают у выключенных функций");
+  must(on === "false,false,false,false,Таймер, повтор, звук", `включили обратно, а в меню: ${on}`);
+  return "заметки, повтор, звук по каналам";
 });
 
 // ---------- родное окно YouTube «Выберите плейлист» ----------

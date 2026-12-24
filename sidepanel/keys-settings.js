@@ -6,6 +6,7 @@ const C = globalThis.__ytcsKeysCore;
 const LIST = C ? C["ACTIONS"] : [];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let custom = {};
+let off = []; // действия функций, выключенных в «Функциях в плеере», — в списке их нет
 let wait = ""; // действие, для которого ждём клавиши
 let msg = "";
 
@@ -15,7 +16,7 @@ function render() {
   const focus = document.activeElement?.dataset?.key;
   box.innerHTML =
     `<p class="hint key-msg" role="status">${esc(msg || "Щёлкните по клавишам и нажмите новое сочетание. Esc — отмена, Backspace — выключить.")}</p>` +
-    LIST.map(
+    LIST.filter(([id]) => !off.includes(id)).map(
       ([id, name, def]) => `<div class="sc key-row"><span>${esc(name)}</span>
         <button type="button" class="key-reset" data-reset="${id}" title="Вернуть ${esc(C.parts(def).join("+"))}" aria-label="Вернуть клавиши по умолчанию: ${esc(name)}" ${l[id] === def ? "hidden" : ""}>↺</button>
         <button type="button" class="key-btn${wait === id ? " wait" : ""}" data-key="${id}" title="${wait === id ? "Esc — отмена, Backspace — выключить" : "Поменять клавиши"}">${wait === id ? "Нажмите клавиши…" : kbd(l[id])}</button></div>`
@@ -29,7 +30,7 @@ async function save(id, combo) {
   if (combo === def) delete next[id];
   else next[id] = combo;
   settings.xKeys = next;
-  custom = next;
+  custom = C.withOff(settings);
   await chrome.storage.local.set({ settings }); // вкладки YouTube подхватят сразу
 }
 
@@ -83,12 +84,14 @@ if (box && C) {
     }
   });
   chrome.storage.local.get("settings").then((o) => {
-    custom = o.settings?.xKeys || {};
+    custom = C.withOff(o.settings);
+    off = C.offActions(o.settings);
     render();
   });
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== "local" || !ch.settings) return;
-    custom = ch.settings.newValue?.xKeys || {};
+    custom = C.withOff(ch.settings.newValue);
+    off = C.offActions(ch.settings.newValue);
     if (!wait) render();
   });
 }

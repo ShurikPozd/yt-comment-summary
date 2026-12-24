@@ -7,7 +7,8 @@
 //    поверх плеера «Пропущено: … · Вернуть»;
 //  - «только на полосе» — цветная отметка на полосе прогресса и, когда видео
 //    доходит до сегмента, предложение «Пропустить»;
-//  - «не трогать» — сегмент как будто не размечен.
+//  - «не трогать» — сегмент как будто не размечен;
+//  - Enter нажимает «Пропустить» — и наше, и кнопку пропуска рекламы самого YouTube.
 // Настройки — chrome.storage.local.settings: sponsorSkip (по умолчанию вкл.)
 // и sponsorCats { категория: "skip" | "show" | "off" }.
 (() => {
@@ -313,7 +314,9 @@
     const r = notice.root;
     r.querySelector(".dot").style.background = CATS[seg.cat]?.color || "#fff";
     r.querySelector(".txt").textContent = kind === "skipped" ? `Пропущено: ${name.toLowerCase()}` : `Сейчас: ${name.toLowerCase()}`;
-    r.querySelector(".act").textContent = kind === "skipped" ? "Вернуть" : "Пропустить";
+    const act = r.querySelector(".act");
+    act.textContent = kind === "skipped" ? "Вернуть" : "Пропустить";
+    act.title = kind === "skipped" ? "" : "Клавиша Enter";
     notice.kind = kind;
     notice.seg = seg;
     notice.ids = ids;
@@ -365,6 +368,42 @@
     savedStat(v, from);
     hideNotice();
   }
+
+  // ---------- Enter — «Пропустить» ----------
+  const CONTROL = "a[href], button, summary, [role='button'], [role='link'], [role='menuitem'], [role='option'], [role='tab'], [role='checkbox']";
+  const AD_SKIP = ".ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button";
+  // по странице ходят клавишей Tab — Enter тогда нажимает то, на чём фокус. После щелчка мышью фокус
+  // тоже остаётся на кнопке, но это ничего не значит (:focus-visible их не различает: загорается от любой клавиши)
+  let tabbing = false;
+  window.addEventListener("pointerdown", () => (tabbing = false), true);
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Tab") tabbing = true;
+      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
+      const el = e.composedPath()[0];
+      if (el instanceof Element) {
+        if (el.isContentEditable || el.matches("input, textarea, select")) return; // печатаете
+        if (tabbing && el.closest(CONTROL)) return;
+        if (el.closest(".ytp-settings-menu, .ytp-contextmenu, ytd-popup-container")) return; // меню и окна YouTube
+      }
+      if (globalThis.__ytcsOverlayOpen?.()) return;
+      if (adShowing()) {
+        // Кнопка YouTube слушает только настоящие нажатия: ставим на неё фокус, и этот же Enter
+        // нажимает её сам. YouTube при этом нажатие не видит, действие браузера не отменяем
+        const skipAd = [...document.querySelectorAll(AD_SKIP)].find((b) => b.getClientRects().length && !b.disabled);
+        if (!skipAd) return;
+        skipAd.focus({ preventScroll: true });
+        if (document.activeElement === skipAd) e.stopImmediatePropagation();
+        return;
+      }
+      if (notice.kind !== "offer" || !notice.seg) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onAct();
+    },
+    true
+  );
 
   // ---------- Отметки на полосе прогресса ----------
   // Слой как у родных «маркеров» YouTube (.ytp-timed-markers-container):

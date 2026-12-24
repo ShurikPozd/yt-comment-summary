@@ -96,6 +96,17 @@ function setup() {
 }
 
 chrome.runtime.onInstalled.addListener(setup);
+// 0.32.18, один раз: заметки, повтор отрезка и память звука по каналам убраны с глаз (просьба
+// пользователя) — вернуть их можно в настройках панели, «Функции в плеере»
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion = "" }) => {
+  // только при переходе со старой версии: поставили сразу новую — функции включены, пока не выключат сами
+  const [, minor = 0, patch = 0] = previousVersion.split(".").map(Number);
+  if (reason !== "update" || !previousVersion.startsWith("0.") || minor > 32 || (minor === 32 && patch >= 18)) return;
+  const { settings = {} } = await chrome.storage.local.get("settings");
+  if (settings.xLean) return;
+  Object.assign(settings, { xLean: true, xNotes: false, xAb: false, channelVolume: false, audioOnlyChannels: false });
+  await chrome.storage.local.set({ settings });
+});
 // Браузер без боковых панелей расширений (старые Яндекс Браузер и т. п.): значок и
 // Alt+Shift+Y открывают панель окном. Где sidePanel есть, событие не приходит —
 // значок открывает панель сам (openPanelOnActionClick).

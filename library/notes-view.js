@@ -39,6 +39,15 @@ async function load() {
     nv.store = {};
   }
 }
+// settings.xNotes: выключены — нет ни кнопки раздела, ни заметок под плеером (сами заметки целы)
+let enabled = true;
+function setEnabled(settings) {
+  enabled = settings?.xNotes !== false;
+  document.documentElement.toggleAttribute("data-nonotes", !enabled);
+  if (enabled) localStorage.removeItem("ytcs:nonotes");
+  else localStorage.setItem("ytcs:nonotes", "1");
+  if (!enabled) closeNotes();
+}
 async function mutate(fn) {
   const cur = C.cleanStore((await chrome.storage.local.get(KEY))[KEY]);
   const r = fn(cur);
@@ -47,6 +56,10 @@ async function mutate(fn) {
   return r;
 }
 chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === "local" && ch.settings && (ch.settings.newValue?.xNotes !== false) !== enabled) {
+    setEnabled(ch.settings.newValue);
+    renderUnder();
+  }
   if (area !== "local" || !ch[KEY]) return;
   nv.store = C.cleanStore(ch[KEY].newValue);
   if (nv.on) renderBody();
@@ -84,6 +97,7 @@ function selectTabs() {
 }
 
 export async function openNotes() {
+  if (!enabled) return;
   if (document.body.dataset.stats) await import("./stats-view.js").then((m) => m.closeStats()).catch(() => {});
   closeWatch();
   nv.on = true;
@@ -275,7 +289,7 @@ function renderUnder() {
   const id = watch.on ? watch.id : "";
   const v = id ? nv.store[id] : null;
   const undo = nv.undo && nv.undo.id === id ? nv.undo : null;
-  if (!info || (!v && !undo)) {
+  if (!enabled || !info || (!v && !undo)) {
     box?.remove();
     return;
   }
@@ -483,7 +497,7 @@ document.addEventListener("keydown", (e) => {
   }
   // N во встроенном плеере, когда фокус на странице, а не в плеере: передаём плееру
   // (notes.js во фрейме откроет поле заметки) и отдаём ему фокус
-  if (!watch.on || !watch.frame || e.code !== "KeyN" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+  if (!enabled || !watch.on || !watch.frame || e.code !== "KeyN" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
   if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName || "")) return;
   e.preventDefault();
   watch.frame.focus();
@@ -492,6 +506,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- старт: library.js грузит модуль сразу после себя ----------
 export async function init(fromHash) {
+  setEnabled((await chrome.storage.local.get("settings").catch(() => ({}))).settings);
   await load();
   if (fromHash || location.hash === "#notes") void openNotes();
   // адрес — из события: библиотека на popstate успевает переписать его раньше hashchange

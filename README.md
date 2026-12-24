@@ -280,6 +280,13 @@ Telegram): обзор, моменты, фильтры, библиотека, о�
   клик — пауза, «Вверх» — вернуться, ✕ — убрать. На паузе, в рекламе, в «Только звук» и в узком окне
   не появляется.
 
+### Убрать лишнее
+
+В настройках панели, блок **«Функции в плеере»**, выключаются заметки, повтор отрезка, громкость и «Только
+звук» по каналам. Выключенного нет ни в меню, ни на клавишах, ни на странице; сохранённое (заметки, громкость
+каналов) остаётся и возвращается вместе с функцией. Ключи настроек: `xNotes`, `xAb`, `channelVolume`,
+`audioOnlyChannels`.
+
 ### Заметки с таймкодами
 
 Мысль к моменту видео — не отрываясь от просмотра.
@@ -753,6 +760,11 @@ YouTube — он заметно легче полной страницы сай�
 
 ## Клавиши
 
+**`Enter` — «Пропустить»:** пока идёт вставка, о которой спрашивает плашка (или реклама YouTube с
+кнопкой пропуска), мышь не нужна. **`Esc` во весь экран** сначала закрывает открытое поверх видео —
+поиск по речи, меню, клип, плейлисты, заметку, настройки плеера — и только следующий выходит из полного
+экрана. Долгий `Esc` выходит всегда.
+
 Сочетания «везде» работают в любой вкладке Chrome; поменять их или назначить свои —
 `chrome://extensions/shortcuts` (в настройках панели — «Изменить сочетания клавиш»). Клавиши
 страницы видео (очередь, заметка, поиск по речи, снимок, повтор отрезка, субтитры, звук, вступление)
@@ -968,7 +980,7 @@ YouTube — он заметно легче полной страницы сай�
 **Что грузится на страницах YouTube**
 
 - **Сразу, только верхняя рамка** `youtube.com` (www и m): на `document_start` — `keys-core.js`,
-  `keys.js` (раньше всех обработчиков клавиш), `early.js`, `focus.js`, в мире страницы `early-main.js`; на `document_idle` — `lazy.js`, `transcript.js`,
+  `keys.js` (раньше всех обработчиков клавиш), `escape.js`, `early.js`, `focus.js`, в мире страницы `early-main.js`; на `document_idle` — `lazy.js`, `transcript.js`,
   `content.js`, `queue.js`, `video-actions.js`, `select.js`; только www — `sponsor.js`,
   `speed-main.js`, `volume-main.js`, `audioonly-main.js`, `dualsubs-main.js` (мир страницы), затем по порядку
   `speed-core.js` → `speed.js` → `silence-core.js` → `silence.js` → `sleep-core.js` →
@@ -980,7 +992,7 @@ YouTube — он заметно легче полной страницы сай�
   `feed-core.js` → `feed.js`.
   Служебные рамки YouTube внутри страницы (чат трансляций и т. п.) ничего не получают.
 - **Встроенный плеер** `youtube.com/embed/*` в любой рамке (в том числе плеер «Моей
-  библиотеки») — отдельные записи с `all_frames`: `keys-core.js`, `keys.js`, `early.js`, `focus.js`; `transcript.js`,
+  библиотеки») — отдельные записи с `all_frames`: `keys-core.js`, `keys.js`, `escape.js`, `early.js`, `focus.js`; `transcript.js`,
   `content.js`, `sponsor.js`; `speed-main.js`, `volume-main.js`, `audioonly-main.js`; `speed-core.js` … `stats.js`,
   `notes-core.js`, `notes.js`, `limit.js`, `volume-core.js`, `audio-graph.js`, `volume.js`, `intro-core.js`, `intro.js`,
   `frame-shot.js`, `words-core.js`, `speech-core.js`, `speech.js`, `audioonly-core.js`, `audioonly.js`, `abloop-core.js`, `abloop.js`,
@@ -1102,6 +1114,8 @@ YouTube — он заметно легче полной страницы сай�
 - `keys.js` + `keys-core.js` — свои клавиши (`settings.xKeys`): подменяют код нажатия для наших
   обработчиков, только в изолированном мире. В панели — `sidepanel/keys-settings.js`; остальные простые
   настройки с ключами на «x» — `sidepanel/extra-settings.js` (`data-x`, `data-xv`).
+- `escape.js` — `Esc` во весь экран: на время полного экрана берёт клавишу себе (Keyboard Lock API) и сам
+  выходит из него, если поверх видео ничего не открыто; `globalThis.__ytcsOverlayOpen()` — открыто ли наше окно.
 - `notes.js` + `notes-core.js` — заметки с таймкодами: клавиша `N` и пункт меню
   (`globalThis.__ytcsNotes.open()`), поле поверх плеера, точки на полосе прогресса (обычная
   `.ytp-progress-bar` и новая полоса встроенного плеера `#player-controls yt-progress-bar`),

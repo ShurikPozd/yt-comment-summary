@@ -67,5 +67,10 @@
     return ACTIONS.some(([, , def]) => def === combo) ? "mute" : null;
   }
 
-  globalThis.__ytcsKeysCore = { ACTIONS, comboOf, parse, parts, valid, layout, takenBy, resolve };
+  // Функции, выключенные в настройках («Функции в плеере»): их клавиши свободны
+  const OFF = { xNotes: ["note"], xAb: ["loopA", "loopB"] };
+  const offActions = (settings) => Object.keys(OFF).flatMap((k) => (settings?.[k] === false ? OFF[k] : []));
+  const withOff = (settings) => ({ ...(settings?.xKeys || {}), ...Object.fromEntries(offActions(settings).map((id) => [id, ""])) });
+
+  globalThis.__ytcsKeysCore = { ACTIONS, comboOf, parse, parts, valid, layout, takenBy, resolve, offActions, withOff };
 })();

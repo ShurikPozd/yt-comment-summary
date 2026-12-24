@@ -60,6 +60,7 @@
   // ---------- состояние ----------
   let st = C.empty();
   let hideProgress = false;
+  let enabled = true; // settings.xAb
   let vid = null;
 
   // ---------- круг ----------
@@ -111,7 +112,7 @@
   };
 
   function mark(which) {
-    if (!alive()) return false;
+    if (!alive() || !enabled) return false;
     const v = mainVideo();
     if (!videoIdNow() || !v) return false;
     if (adShowing()) return flash(MSG.ad), true;
@@ -170,7 +171,7 @@
         }
         return;
       }
-      if ((e.code !== "KeyA" && e.code !== "KeyB") || e.shiftKey || e.repeat) return;
+      if (!enabled || (e.code !== "KeyA" && e.code !== "KeyB") || e.shiftKey || e.repeat) return;
       if (typing(e) || busy() || spherical() || !videoIdNow() || !mainVideo()) return;
       if (mark(e.code === "KeyA" ? "a" : "b")) {
         e.preventDefault();
@@ -450,6 +451,7 @@
 
   // ---------- для меню кнопки расширения (content.js) и проверок ----------
   globalThis.__ytcsAb = {
+    on: () => enabled,
     setA: () => mark("a"),
     setB: () => mark("b"),
     clear,
@@ -483,12 +485,15 @@
     .get("settings")
     .then((o) => {
       hideProgress = Boolean(o.settings?.hideProgress);
+      enabled = o.settings?.xAb !== false;
       renderMarks();
     })
     .catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.settings) return;
     hideProgress = Boolean(changes.settings.newValue?.hideProgress);
+    enabled = changes.settings.newValue?.xAb !== false;
+    if (!enabled) clear();
     renderMarks();
   });
   onNavigate();

@@ -81,6 +81,9 @@
     // лупа со звуком внутри — тот же знак, что у пункта меню
     find: SVG('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/><path d="M8.3 9.3v2.4M10.5 8v5M12.7 9.3v2.4"/>', "1.9"),
     x: SVG('<path d="M6 6l12 12M18 6L6 18"/>', "2.2"),
+    // стрелки клавиш — рисунком: знаки ↑ ↓ берутся из запасного шрифта (на Mac — другого) и стоят не по центру
+    up: SVG('<path d="M12 19V5M6 11l6-6 6 6"/>', "2.4"),
+    down: SVG('<path d="M12 5v14M6 13l6 6 6-6"/>', "2.4"),
     subs: SVG('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10.5h10M7 14.5h6.5"/><path d="M4 4l16 16"/>', "1.8"),
     alert: SVG('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>', "1.8"),
     spin: '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" opacity=".25"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"/></svg>',
@@ -153,6 +156,8 @@
     /* клавиша: ровно 20 px — подпись по центру без сдвигов (замер tools/align, yt-speech) */
     kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px;
       background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .85); font: 600 12px/1 "YouTube Noto", Roboto, Arial, sans-serif; }
+    kbd svg { display: block; width: 12px; height: 12px; }
+    kbd:has(svg) { padding: 0; }
     :host([compact]) .foot { display: none; }
     :host([compact]) .state { margin-top: 6px; }
     /* узкий плеер: без подсказок по клавишам, строки плотнее */
@@ -183,7 +188,7 @@
           <div class="state" role="status" aria-live="polite"></div>
           <div class="plate" hidden></div>
           <ul class="list" id="ytcs-speech-list" role="listbox" aria-label="Где это говорят"></ul>
-          <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> выбрать</span><span><kbd>Enter</kbd> перейти</span><span><kbd>Esc</kbd> закрыть</span></div>
+          <div class="foot"><span><kbd>${ICONS.up}</kbd><kbd>${ICONS.down}</kbd> выбрать</span><span><kbd>Enter</kbd> перейти</span><span><kbd>Esc</kbd> закрыть</span></div>
         </div>`;
       // клики внутри окна не должны управлять плеером (пауза, полный экран)
       for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "wheel", "contextmenu"]) {

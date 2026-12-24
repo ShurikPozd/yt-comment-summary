@@ -220,15 +220,7 @@
               <input type="checkbox" id="set-channel-speed" class="switch" />
             </label>
             <div id="cs-list" class="cs-list"></div>
-            <!-- громкость по каналам и выравнивание: channel-volume.js -->
-            <label class="switch-row cs-switch">
-              <span class="sw-text">
-                <span class="sw-title">Запоминать громкость по каналам</span>
-                <span class="hint">Поменяйте громкость в видео (ползунок YouTube, <span class="cs-keys"><kbd>↑</kbd> / <kbd>↓</kbd></span> или колесо над громкостью плеера) — она запомнится для канала и сама включится в его следующих видео. Можно громче 100 % — до 300 %: колесом или кнопкой + в меню расширения в плеере. У остальных каналов — ваша обычная громкость. Реклама, прямые эфиры и Shorts не трогаются.</span>
-              </span>
-              <input type="checkbox" id="set-channel-volume" class="switch" />
-            </label>
-            <div id="cv-list" class="cs-list"></div>
+            <!-- выравнивание громкости: channel-volume.js -->
             <label class="switch-row">
               <span class="sw-text">
                 <span class="sw-title">Выравнивать громкость</span>
@@ -253,6 +245,41 @@
               <div class="sc"><span>Открыть панель</span><span class="sc-keys"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd></span></div>
               <button id="btn-shortcuts" class="ghost" title="Открыть настройки сочетаний клавиш Chrome">Изменить сочетания клавиш</button>
             </div>
+          </div>
+
+          <!-- лишнее можно убрать: выключенного нет ни в меню, ни на клавишах. data-x — extra-settings.js -->
+          <div class="settings-block">
+            <h3>Функции в плеере</h3>
+            <p class="hint">Не пользуетесь — выключите: функция пропадёт из меню, с клавиш и со страницы видео. Сохранённое останется и вернётся вместе с ней.</p>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Заметки к видео</span>
+                <span class="hint">Записать мысль к моменту видео — клавиша <kbd>N</kbd>. Заметки видны точками на полосе прогресса, списком рядом с видео и в «Моей библиотеке».</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xNotes" data-x-on />
+            </label>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Повтор отрезка</span>
+                <span class="hint">Кусочек видео по кругу — например, разучить место на гитаре. <kbd>A</kbd> — начало, <kbd>B</kbd> — конец.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="xAb" data-x-on />
+            </label>
+            <label class="switch-row cs-switch">
+              <span class="sw-text">
+                <span class="sw-title">Запоминать громкость по каналам</span>
+                <span class="hint">Поменяйте громкость в видео (ползунок YouTube, <span class="cs-keys"><kbd><svg class="kbd-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="↑"><path d="M12 19V5M6 11l6-6 6 6"/></svg></kbd> / <kbd><svg class="kbd-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="↓"><path d="M12 5v14M6 13l6 6 6-6"/></svg></kbd></span> или колесо над громкостью плеера) — она запомнится для канала и сама включится в его следующих видео. Можно громче 100 % — до 300 %: колесом или кнопкой + в меню расширения в плеере. У остальных каналов — ваша обычная громкость. Реклама, прямые эфиры и Shorts не трогаются.</span>
+              </span>
+              <input type="checkbox" id="set-channel-volume" class="switch" />
+            </label>
+            <div id="cv-list" class="cs-list"></div>
+            <label class="switch-row">
+              <span class="sw-text">
+                <span class="sw-title">Запоминать «Только звук» по каналам</span>
+                <span class="hint">Включили «Только звук» на видео канала — его следующие видео сразу без картинки.</span>
+              </span>
+              <input type="checkbox" class="switch" data-x="audioOnlyChannels" data-x-on />
+            </label>
           </div>
 
           <!-- переключатели data-x — extra-settings.js -->
