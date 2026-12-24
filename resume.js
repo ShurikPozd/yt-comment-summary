@@ -342,6 +342,8 @@
   const CSS = `
     :host { all: initial; position: absolute; top: 16px; left: 16px; right: 16px; z-index: 82;
       display: flex; justify-content: center; pointer-events: none; }
+    /* открыт поиск по речи (speech.js) — он на том же месте: плашка вернётся, когда его закроют */
+    :host-context([data-ytcs-speech]) { visibility: hidden; }
     .n { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 7px 7px 7px 16px;
       border-radius: 999px; background: rgba(28, 28, 30, .9);
       -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);

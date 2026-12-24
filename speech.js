@@ -371,6 +371,7 @@
       render();
     }
     ui.open = true;
+    player()?.toggleAttribute("data-ytcs-speech", true); // плашка «Вы остановились» уступает место (resume.js)
     place();
     box.hidden = false;
     void box.offsetHeight;
@@ -385,6 +386,7 @@
   function close() {
     if (!ui.open) return;
     ui.open = false;
+    document.querySelectorAll("[data-ytcs-speech]").forEach((el) => el.removeAttribute("data-ytcs-speech"));
     if (ui.id) ui.wasQ.set(ui.id, ui.q);
     const box = ui.root.querySelector(".box");
     box.classList.remove("show");
