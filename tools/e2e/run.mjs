@@ -377,6 +377,58 @@ await step("«Только звук» по Shift+V", async () => {
 
 // настройки «x…», как их пишет панель (extra-settings.js, keys-settings.js)
 const setX = (o) => swEval(`chrome.storage.local.get("settings").then(({ settings }) => chrome.storage.local.set({ settings: { ...(settings || {}), ...${JSON.stringify(o)} } }))`);
+// Классы на плеере ставит сам YouTube — здесь повторяем снятое с живой страницы: спрятал панель,
+// перемотка (…seek-hide-controls), через секунду показал. Мышь — настоящая.
+await step("панель плеера — только от мышки: перемотка и пауза её не показывают", async () => {
+  const cls = (add, del = "") => evalIn(W, `(() => { const c = document.getElementById('movie_player').classList; for (const x of "${del}".split(" ").filter(Boolean)) c.remove(x); for (const x of "${add}".split(" ").filter(Boolean)) c.add(x); })()`);
+  const hidden = () => evalIn(W, "document.getElementById('movie_player').classList.contains('ytp-autohide')");
+  const buttons = () => evalIn(W, "getComputedStyle(document.querySelector('#movie_player .ytp-chrome-controls')).opacity");
+  // место на самом видео: без стилей YouTube части полосы в снимке растянуты
+  const box = await evalIn(W, `(() => { const r = document.getElementById('movie_player').getBoundingClientRect();
+    const free = (x, y) => { const el = document.elementFromPoint(x, y); return el?.closest('#movie_player') && !el.closest('.ytp-chrome-bottom'); };
+    for (let y = r.y + 20; y < r.bottom - 20; y += 20) for (let x = r.x + 10; x < r.right - 80; x += 20) if ([0, 30, 32, 60].every((d) => free(x + d, y))) return { x: Math.round(x), y: Math.round(y) };
+    return null; })()`);
+  must(box, "нет свободного места на видео");
+  const move = (dx) => mouse(W, "mouseMoved", { x: box.x + dx, y: box.y });
+  await cls("", "ytp-autohide unstarted-mode ad-showing");
+  await move(0);
+  await move(30);
+  await sleep(100);
+  must(!(await hidden()), "панель спряталась от движения мыши");
+  await evalIn(W, "document.querySelector('#movie_player .ytp-chrome-bottom button').focus()"); // фокус остался на кнопке после Esc
+  await cls("ytp-autohide"); // YouTube спрятал
+  await sleep(50);
+  await cls("paused-mode", "ytp-autohide playing-mode"); // пауза: YouTube показывает
+  await sleep(50);
+  must(await hidden(), "пауза показала панель");
+  await cls("ytp-unified-seek-active ytp-unified-seek-hide-controls", "ytp-autohide"); // перемотка
+  await sleep(50);
+  await cls("", "ytp-unified-seek-active ytp-unified-seek-hide-controls ytp-autohide");
+  await sleep(50);
+  must(await hidden(), "после перемотки панель появилась");
+  must((await buttons()) === "0", "после перемотки проступают кнопки");
+  await move(32); // дрогнула рука
+  await sleep(50);
+  must(await hidden(), "панель появилась от дрожания мыши");
+  await move(60);
+  await sleep(50);
+  must(!(await hidden()) && (await buttons()) === "1", "движение мыши не вернуло панель");
+  // перемотка сразу после движения мыши — панель тоже уходит
+  await cls("ytp-unified-seek-hide-controls");
+  await sleep(50);
+  await cls("", "ytp-unified-seek-hide-controls");
+  await sleep(50);
+  must(await hidden(), "перемотка после движения мыши оставила панель");
+  await setX({ xMouseUi: false });
+  must(await until(W, "!document.getElementById('movie_player').classList.contains('ytp-autohide')", 2000), "выключили — а панель осталась спрятанной");
+  await cls("ytp-autohide");
+  await cls("", "ytp-autohide");
+  await sleep(50);
+  must(!(await hidden()), "выключено, а панель держится спрятанной");
+  await setX({ xMouseUi: true });
+  await cls("playing-mode", "paused-mode");
+});
+
 await step("свои клавиши: Shift+M открывает заметку, N — уже нет", async () => {
   const editor = "Boolean(document.getElementById('ytcs-note-editor')?.shadowRoot?.querySelector('.ed.show'))";
   const press = async (key, code, vk, modifiers = 0) => {
@@ -680,11 +732,14 @@ await step("свёрнутая плашка «Пропустить» не ска
   const top = () => evalIn(W, `${R}.querySelector('.tab').getBoundingClientRect().top`);
   const hide = (on) => evalIn(W, `document.getElementById('movie_player').classList.toggle('ytp-autohide', ${on})`);
   const ys = [];
+  await setX({ xMouseUi: false }); // панель показываем и прячем сами
+  await sleep(200);
   for (const on of [true, false, true]) {
     await hide(on);
     await sleep(400);
     ys.push(await top());
   }
+  await setX({ xMouseUi: true });
   must(new Set(ys).size === 1, `стрелка скачет: ${ys.join(" → ")}`);
   await click(W, `${R}.querySelector('.tab')`);
   must(await until(W, `!${R}.querySelector('.n.away') && ${R}.querySelector('.n.show')`, 2000), "щелчок по стрелке не вернул предложение");
