@@ -822,6 +822,14 @@ await step("«Выберите плейлист»: подходящие — св
   const D = "document.getElementById('ytcs-playlists')?.shadowRoot";
   await evalIn(W, "(() => { document.cookie = 'SAPISID=e2e; path=/'; document.querySelector('#e2e-pop .ytcs-plq button').click(); })()"); // «вход в аккаунт» — только на этот шаг
   must(await until(W, `${D}?.querySelectorAll('.row').length === 7 && ${D}.querySelector('h2').textContent === 'Какие плейлисты предлагать'`, 8000), `окно выбора не открылось: ${await evalIn(W, `${D}?.querySelector('.list')?.textContent`)}`);
+  // под окном открыто меню YouTube, и он гасит прокрутку всюду, кроме него — наш список всё равно крутится
+  const at = await evalIn(W, `(() => { const m = document.createElement('tp-yt-iron-dropdown'); m.id = 'e2e-lock'; m.style.cssText = 'display:block;position:fixed;right:0;bottom:0;width:20px;height:20px';
+    document.body.append(m); window.__lock = (e) => e.composedPath().includes(m) || e.preventDefault(); document.addEventListener('wheel', window.__lock, { capture: true, passive: false });
+    const l = ${D}.querySelector('.list'); l.style.maxHeight = '150px'; const r = l.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 60 }; })()`);
+  await b.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: 80 }, W);
+  const rolled = await until(W, `${D}.querySelector('.list').scrollTop > 0`, 3000);
+  await evalIn(W, `(() => { document.removeEventListener('wheel', window.__lock, { capture: true }); document.getElementById('e2e-lock').remove(); const l = ${D}.querySelector('.list'); l.style.maxHeight = ''; l.scrollTop = 0; })()`);
+  must(rolled, "список не прокручивается, пока под ним открыто меню YouTube");
   await evalIn(W, `${D}.querySelector('.row[data-id=PLe2e5]').click()`);
   must((await evalIn(W, `${D}.querySelector('.info').textContent`)) === "Предлагаются 6 из 7", "счётчик не поменялся");
   await evalIn(W, `${D}.querySelector('.go').click()`);
@@ -847,6 +855,16 @@ await step("«Выберите плейлист»: подходящие — св
   await sleep(600);
   must((await evalIn(W, "document.querySelectorAll('#e2e-pop [data-ytcs-fit]').length")) === 0, "два одинаковых названия — а плейлист выбран");
   await evalIn(W, "document.getElementById('e2e-pop').remove()");
+  // заголовок вкладки испорчен — в шапке окна всё равно название со страницы
+  const ext = async (expression) => (await b.send("Runtime.evaluate", { expression, contextId: extCtx.get(W), returnByValue: true }, W)).result?.value;
+  const tab = await evalIn(W, "(() => { const t = document.title; document.title = 'How How How How - YouTube'; return t; })()");
+  await ext(`void globalThis.__ytcsPlaylists.open({ videoId: ${JSON.stringify(VIDEO.id)} })`);
+  const named = await until(W, `${D}?.querySelector('.sub').textContent`, 3000);
+  const h1 = await evalIn(W, "document.querySelector('ytd-watch-metadata h1').textContent.trim()");
+  await ext("globalThis.__ytcsPlaylists.close()");
+  await until(W, `!${D}`, 3000);
+  await evalIn(W, `void (document.title = ${JSON.stringify(tab)})`);
+  must(named === h1, `в шапке окна «${named}», а не название видео «${h1}»`);
   return why;
 });
 

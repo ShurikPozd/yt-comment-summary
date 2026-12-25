@@ -150,7 +150,7 @@
     .dlg > * { flex-shrink: 0; }
 
     /* шапка окна отделена линией — сразу видно, где заголовок */
-    .top { display: flex; align-items: flex-start; gap: 12px; margin: 0 -20px; padding: 0 20px 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+    .top { display: flex; align-items: center; gap: 12px; margin: 0 -20px; padding: 0 20px 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
     .heads { flex: 1; min-width: 0; }
     h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; }
     .sub { margin-top: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #a6a6ad; font-size: 13px; line-height: 17px; }
@@ -185,8 +185,9 @@
     .sec { padding: 10px 4px 6px; color: #8e8e95; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
     .sec.act { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 4px 4px; }
     .tune { height: 34px; padding: .7px 12px 0; font-size: 13px; }
-    .back { flex: none; padding: 3px 14px 0 8px; gap: 2px; }
-    .back svg { transform: translateY(-1.8px); }
+    .tuning .sub { margin-top: 4px; } /* чётная высота — кнопки не встают на полпикселя */
+    .back { flex: none; padding: 1px 14px 0 8px; gap: 2px; line-height: 18px; }
+    .back svg { transform: translateY(-.5px); }
     .back[hidden], .all[hidden] { display: none; }
     .all { height: 42px; padding: 1px 16px 0; font-size: 15px; }
     .row { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 56px; padding: 6px 8px;
@@ -242,7 +243,8 @@
     if (location.pathname === "/watch" && v) return v;
     return location.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{6,20})/)?.[1] || null;
   }
-  const pageTitle = () => document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
+  // название — из заголовка под видео: заголовок вкладки бывает испорчен («How How How…»)
+  const pageTitle = () => globalThis.__ytcsPage?.openNow().title || document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, "");
 
   function toast(text, ms = 2400) {
     if (!ui) return;

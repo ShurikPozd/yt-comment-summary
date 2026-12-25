@@ -6,7 +6,8 @@
 //  - swapLayout: тот же текст в другой раскладке («ащщв» → «food»);
 //  - healThumbs: обложка не загрузилась — ещё две попытки вместо значка битой картинки;
 //  - peekFrames: навели на обложку — по очереди кадры из самого видео;
-//  - wheelThrough: колесо над кнопками, лежащими поверх страницы, крутит то, что под ними.
+//  - wheelThrough: колесо над кнопками, лежащими поверх страницы, крутит то, что под ними;
+//  - freeScroll: наш список прокручивается, даже когда под ним открыто меню YouTube.
 (() => {
   if (globalThis.__ytcsPage) return;
 
@@ -96,6 +97,20 @@
     box.scrollTop += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? box.clientHeight : 1);
     return true;
   }
+
+  // Пока открыто меню или окно YouTube, он отменяет прокрутку всюду, кроме него (обработчик
+  // на document) — и в нашем окне поверх. Над своим списком до YouTube событие не пускаем.
+  const POPUP = "tp-yt-iron-dropdown, tp-yt-paper-dialog";
+  function freeScroll(e) {
+    const path = e.composedPath();
+    const own = path.findIndex((x) => typeof x.id === "string" && x.id.startsWith("ytcs"));
+    if (own < 0) return false;
+    const list = path.slice(0, own + 1).some((x) => x.nodeType === 1 && x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY));
+    if (!list || ![...document.querySelectorAll(POPUP)].some((x) => x.getClientRects().length)) return false;
+    e.stopImmediatePropagation();
+    return true;
+  }
+  if (globalThis.location?.hostname === "www.youtube.com") for (const t of ["wheel", "touchmove"]) window.addEventListener(t, freeScroll, { capture: true, passive: true });
 
   // Обложка не загрузилась (сеть моргнула, VPN переключился) — пробуем ещё раз через 2 и 8 с,
   // не вышло — прячем значок битой картинки, остаётся ровный фон карточки.

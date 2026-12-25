@@ -1091,7 +1091,7 @@
       start: startAt,
       end: Math.min(duration, startAt + DEFAULT_LEN),
       mode: "hd720",
-      title: document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, ""),
+      title: globalThis.__ytcsPage?.openNow().title || document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube$/, ""),
       videoId: new URLSearchParams(location.search).get("v"),
       busy: null,
       prevFocus: document.activeElement,
