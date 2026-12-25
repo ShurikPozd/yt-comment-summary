@@ -160,12 +160,17 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
     }
     // расшифровка видео («О видео», «Поиск по речи»): панель get_panel в нынешнем виде
     if (p === "/youtubei/v1/get_panel" && method === "POST") {
+      // окно «Выберите плейлист»: строка, которая закрывает окно, и обычная
+      if (u.searchParams.get("e2e") === "playlists")
+        return json({ items: [{ hideSheetCommand: {} }, { hideSnackbarCommand: {} }].map((c) => ({ toggleableListItemViewModel: { rendererContext: {},
+          defaultListItem: { listItemViewModel: { rendererContext: { commandContext: { onTap: { serialCommand: { commands: [{ innertubeCommand: c }] } } } } } } } })) });
       log.innertube.push("get_panel");
       return json({ items: TRANSCRIPT.map(([t, text]) => ({ macroMarkersPanelItemViewModel: {
         item: { timelineItemViewModel: { contentItems: [{ transcriptSegmentViewModel: { simpleText: text, timestamp: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` } }] } },
         onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds: t } } } } })) });
     }
     // «Сохранить в плейлисты»: семь плейлистов, как в родном окне из run.mjs
+    if (p === "/youtubei/v1/browse/edit_playlist") return json({ status: u.searchParams.has("fail") ? "STATUS_FAILED" : "STATUS_SUCCEEDED" });
     if (p === "/youtubei/v1/playlist/get_add_to_playlist")
       return json({ contents: [{ addToPlaylistRenderer: { playlists: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ playlistAddToOptionRenderer: { playlistId: "PLe2e" + n, title: { simpleText: "Список " + n }, privacy: "PRIVATE", containsSelectedVideos: "NONE" } })) } }] });
     if (p.startsWith("/youtubei/")) return json({ responseContext: {} });

@@ -854,6 +854,24 @@ await step("«Выберите плейлист»: подходящие — св
   await again(true);
   await sleep(600);
   must((await evalIn(W, "document.querySelectorAll('#e2e-pop [data-ytcs-fit]').length")) === 0, "два одинаковых названия — а плейлист выбран");
+  // выбрали плейлист — окно не закрывается; не сохранилось — отметка возвращается; щелчок мимо строк закрывает как обычно
+  const stay = await evalIn(W, `(async () => {
+    const pop = document.getElementById("e2e-pop"), it = pop.querySelector("toggleable-list-item-view-model"), out = {};
+    let closed = 0, own = 0;
+    pop.polymerController = { closeSheet: () => closed++ };
+    it.addEventListener("click", (e) => e.target === it && own++);
+    const wait = () => new Promise((r) => setTimeout(r, 400));
+    const pick = async (q) => { it.querySelector(".ytListItemViewModelTitle").click(); pop.polymerController.closeSheet(); await fetch("/youtubei/v1/browse/edit_playlist" + q, { method: "POST", body: "{}" }); await wait(); return closed + ":" + own; };
+    out.before = await pick("");
+    const j = await (await fetch("/youtubei/v1/get_panel?e2e=playlists", { method: "POST", body: "{}" })).json();
+    out.cmd = JSON.stringify(j.items.map((x) => x.toggleableListItemViewModel.rendererContext?.commandContext?.onTap || null));
+    out.pick = await pick("");
+    out.fail = await pick("?fail=1");
+    document.body.click(); pop.polymerController.closeSheet();
+    out.other = closed + ":" + own;
+    return JSON.stringify(out);
+  })()`);
+  must(stay === JSON.stringify({ before: "1:0", cmd: '[{"serialCommand":{"commands":[{}]}},null]', pick: "1:0", fail: "1:1", other: "2:1" }), `окно после выбора: ${stay}`);
   await evalIn(W, "document.getElementById('e2e-pop').remove()");
   // заголовок вкладки испорчен — в шапке окна всё равно название со страницы
   const ext = async (expression) => (await b.send("Runtime.evaluate", { expression, contextId: extCtx.get(W), returnByValue: true }, W)).result?.value;
