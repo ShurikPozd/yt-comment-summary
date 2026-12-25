@@ -1,4 +1,4 @@
-// Фон для окна «О чём видео» на обложках (video-actions.js): контент-скрипт сам в
+// Фон для окна «О чём видео» на обложках (video-actions.js), библиотеки и вкладки «О видео» в панели: контент-скрипт сам в
 // сеть к боту не ходит — открывает порт "ytcs-tldr", а фон грузит расшифровку
 // (transcript.js), пересказывает (общее ядро tldr-core.js, стрим) и шлёт
 // этапы и текст по мере написания. Задача живёт по videoId: закрыли окно —
@@ -6,20 +6,22 @@
 // задачу. Отменяет только кнопка «Отменить».
 //
 // Протокол порта. Из страницы: {type:"start", vid, title, duration, force},
-// {type:"cancel", vid}. В страницу: {type:"progress", vid, phase, frac, about, points}
+// {type:"attach", vid} — подписаться, если уже пишется, {type:"cancel", vid}. В страницу: {type:"progress", vid, phase, frac, about, points}
 // (уже разобранный текст по мере написания), {type:"done", vid, data, copy},
 // {type:"nosubs", vid, music}, {type:"error", vid, kind, text}.
 
 import "./transcript.js";
 import { GroqProxy, createPacer } from "./groq.js";
+import { PACE } from "./analyze-core.js";
+import { keepAlive } from "./keep-alive.js";
 import { serverSettings } from "./bot-settings.js";
 import { runTldr, loadTldr, parseTldr, tldrCopyText, tldrErrorText } from "./tldr-core.js";
 
 export const TLDR_PORT = "ytcs-tldr";
 
-// Свой бюджет лимитов (панель ведёт свой — повторы на 429 в ядре страхуют
-// от их пересечения). Значения — как у панели.
-const pacer = createPacer({ itpm: 6000, otpm: 900, gapMs: 1500, maxOut: 800 });
+// Бюджет лимитов фона: пересказы и анализ комментариев (analyze-bg.js). У панели свой,
+// о запросах они сообщают друг другу ("ai:spent").
+export const pacer = createPacer({ ...PACE, onSpend: (i, o) => void chrome.runtime.sendMessage({ type: "ai:spent", in: i, out: o }).catch(() => {}) });
 const jobs = new Map(); // vid → { ac, ports:Set, last }
 
 function send(job, msg) {
@@ -77,6 +79,7 @@ function start(vid, { title, duration }, port) {
 
 async function runJob(job, vid, title, duration) {
   const signal = job.ac.signal;
+  const release = keepAlive();
   const state = { phase: "Загружаю субтитры…", frac: 0.04, live: "" };
   const progress = () => {
     const { about, points } = parseTldr(state.live);
@@ -86,6 +89,7 @@ async function runJob(job, vid, title, duration) {
   const s = await serverSettings();
   const proxy = new GroqProxy({ baseUrl: s.baseUrl, token: s.token, model: s.model });
   if (!proxy.configured) {
+    release();
     send(job, { type: "error", vid, kind: "setup" });
     if (jobs.get(vid) === job) jobs.delete(vid);
     return;
@@ -114,11 +118,12 @@ async function runJob(job, vid, title, duration) {
     const kind = /^transcript:/.test(String(e?.message)) ? "transcript" : "ai";
     send(job, { type: "error", vid, kind, text: tldrErrorText(e) });
   } finally {
+    release();
     if (jobs.get(vid) === job) jobs.delete(vid);
   }
 }
 
-chrome.runtime.onConnect.addListener((port) => {
+globalThis.chrome?.runtime?.onConnect.addListener((port) => {
   if (port.name !== TLDR_PORT) return;
   const mine = new Set(); // задачи, на которые подписан этот порт
   port.onMessage.addListener(async (msg) => {
@@ -132,7 +137,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       return;
     }
-    if (msg.type !== "start") return;
+    if (msg.type !== "start" && msg.type !== "attach") return;
     mine.add(vid);
     const job = jobs.get(vid);
     if (job) {
@@ -141,6 +146,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (job.last) port.postMessage(job.last);
       return;
     }
+    if (msg.type === "attach") return; // не пишется — и начинать не просили
     if (!msg.force) {
       const cached = await loadTldr(vid);
       if (cached) {

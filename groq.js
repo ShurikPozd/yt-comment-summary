@@ -399,8 +399,10 @@ export function isRateLimitError(e) {
  * pace() ждёт, пока запрос влезет в окно, и возвращает «слот» выходных токенов;
  * settle() после ответа меняет резерв на фактический размер;
  * pushAfterOutputError() отмечает окно занятым после 429 по OTPM.
+ * Панель и фон ведут каждый свой бюджет одного лимита: onSpend(вход, выход) сообщает о
+ * своём запросе, note(вход, выход) учитывает чужой.
  */
-export function createPacer({ itpm = 6000, otpm = 900, gapMs = 1500, maxOut = 800 } = {}) {
+export function createPacer({ itpm = 6000, otpm = 900, gapMs = 1500, maxOut = 800, onSpend = null } = {}) {
   const logIn = []; // { t: Date.now(), n: входные }
   const logOut = []; // { t: Date.now(), n: выходные }
   let lastAt = 0;
@@ -438,6 +440,7 @@ export function createPacer({ itpm = 6000, otpm = 900, gapMs = 1500, maxOut = 80
           logIn.push({ t: now, n: estIn });
           logOut.push(slot);
           lastAt = now;
+          onSpend?.(estIn, outEst);
           return slot;
         }
         // ждём, пока освободится столько, сколько нужно именно этому запросу
@@ -448,6 +451,12 @@ export function createPacer({ itpm = 6000, otpm = 900, gapMs = 1500, maxOut = 80
         // короткими шагами, чтобы обратный отсчёт тикал
         await sleep(Math.min(waitMs, onWait ? 5000 : 60000));
       }
+    },
+    note(estIn, estOut) {
+      const t = Date.now();
+      logIn.push({ t, n: Number(estIn) || 0 });
+      logOut.push({ t, n: Number(estOut) || 0 });
+      lastAt = t;
     },
     // Резерв делается «с запасом» до ответа; после — меняем на факт
     // (у бота reasoning_effort=none, скрытых токенов нет). ~2.5 символа на токен.

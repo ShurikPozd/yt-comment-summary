@@ -13,10 +13,6 @@ import {
   isRateLimitError,
 } from "../groq.js";
 import {
-  CHUNK_ANALYZE_SYSTEM,
-  chunkUser,
-  FINAL_SYSTEM,
-  finalUser,
   SEARCH_SYSTEM,
   searchUser,
   ASK_SYSTEM,
@@ -31,11 +27,10 @@ import {
   topMoments,
   commentStats,
   pickForBudget,
-  mergeTopics,
-  dedupeTexts,
   newSince,
 } from "./insights.js";
 import { DEFAULTS } from "../config.js";
+import { FAIL_KEY, HIST_INDEX, HIST_PREFIX, PACE, estimateRequestTokens, safeSessionSet, unpackSummary } from "../analyze-core.js";
 import { icon, hydrateIcons } from "./icons.js";
 import { NOT_SET_UP, SHARE_KEY_PREFIX, SHARE_PATH, SHARE_TIMEOUT_MS, linkRecord, revokeResult, savedLink, shareBody, shareResult } from "../share-core.js";
 import { initSelfCheckUI } from "./selfcheck-ui.js";
@@ -207,97 +202,15 @@ window.addEventListener("error", (e) => {
 window.addEventListener("unhandledrejection", (e) => {
   showFatal("Ошибка в панели (promise).", e.reason?.message || String(e.reason));
 });
-// Анализ пачками. Лимиты Groq free на qwen/qwen3.8-27b (одна учётка на бота и расширение):
-//   ITPM ~7000 входных токенов/мин, OTPM 1000 ВЫХОДНЫХ токенов/мин.
-// OTPM жёстче: любой запрос с max_tokens > 1000 отклоняется целиком (429), поэтому
-// max_tokens держим заметно ниже лимита, а выходные токены тоже учитываем в паузах.
-// Вход части без учёта промпта. Крупнее часть — меньше раз повторяется
-// системный промпт; 2400 + промпт укладываются в ~3 тыс., по 2 части в минуту.
-const CHUNK_MAX_TOKENS = 2400;
-const CHUNK_MAX_OUTPUT_TOKENS = 800; // < OTPM 1000, с запасом
-const ITPM_BUDGET_PER_MIN = 6000; // < ~7000, с запасом: ключ общий с ботом
-const OTPM_BUDGET_PER_MIN = 900; // фактический выход всех запросов за минуту
-// минимальный перерыв между запросами — Groq не любит ОЧЕНЬ частые мелкие вызовы
-const MIN_REQUEST_GAP_MS = 1500;
 
-// грубая оценка «токенов» комментария для нарезки (1 токен ≈ 3 символа-ru,
-// с запасом; лучше переоценить — меньше риска 413)
-function tokensOf(text) {
-  const t = String(text || "");
-  return Math.ceil(t.length / 3);
-}
-
-// Сколько комментариев максимум отдаём ИИ за один анализ (самые залайканные).
-const ANALYZE_MAX = 200;
-
-// Индексы комментариев для анализа: все, если их немного; иначе самые
-// залайканные, но в исходном порядке (так соседние по ветке остаются рядом).
-function analysisPool(comments, max = ANALYZE_MAX) {
-  const idx = comments.map((_, i) => i);
-  if (idx.length <= max) return idx;
-  return idx
-    .sort((a, b) => (comments[b].likes || 0) - (comments[a].likes || 0) || a - b)
-    .slice(0, max)
-    .sort((a, b) => a - b);
-}
-
-function buildChunks(comments) {
-  const chunks = [];
-  let cur = [];
-  let curTokens = 0;
-  for (const c of comments) {
-    // текст режется до 300 символов в chunkUser(); + «№|» и перевод строки
-    const t = tokensOf(String(c.text || "").slice(0, 300)) + 4;
-    if (cur.length && curTokens + t > CHUNK_MAX_TOKENS) {
-      chunks.push(cur);
-      cur = [];
-      curTokens = 0;
-    }
-    cur.push(c);
-    curTokens += t;
-  }
-  if (cur.length) chunks.push(cur);
-  return chunks;
-}
-
-// Скользящий бюджет входных (ITPM) и выходных (OTPM) токенов — общий для анализа
-// комментариев и «О видео» (логика — createPacer в groq.js).
-const pacer = createPacer({
-  itpm: ITPM_BUDGET_PER_MIN,
-  otpm: OTPM_BUDGET_PER_MIN,
-  gapMs: MIN_REQUEST_GAP_MS,
-  maxOut: CHUNK_MAX_OUTPUT_TOKENS,
-});
-const paceRequest = (estIn, estOut = CHUNK_MAX_OUTPUT_TOKENS, onWait = null) => pacer.pace(estIn, estOut, onWait);
-const settleOutput = (slot, text) => pacer.settle(slot, text);
-
-function waitNote(prefix, el = $) {
-  return (sec) => {
-    el("summary-placeholder").textContent = `${prefix} Бесплатный лимит ИИ занят, жду ~${sec} с…`;
-  };
-}
-
-// После 429 по OTPM окно уже занято — отмечаем его в бюджете (см. createPacer).
-const pushBudgetAfterOutputError = (waitMs) => pacer.pushAfterOutputError(waitMs);
-
-// прикидка входных токенов запроса: системный промпт + юзер + накладные (roles/json)
-function estimateRequestTokens(sysText, userText) {
-  return tokensOf(sysText) + tokensOf(userText) + 120;
-}
+// Бюджет лимитов Groq для запросов самой панели (поиск, «О видео»). Анализ идёт в фоне со
+// своим — о запросах они сообщают друг другу.
+const pacer = createPacer({ ...PACE, onSpend: (i, o) => void chrome.runtime.sendMessage({ type: "ai:spent", in: i, out: o }).catch(() => {}) });
 
 // Виды ошибок лимитов Groq (retryAfterMs, isOutputLimitError, isInputLimitError,
 // isSizeLimitError, isRateLimitError) — в groq.js, общие с фоном.
 function errorText(e) {
   return String(e?.message || e || "");
-}
-
-// Прежнее имя оставлено для совместимости: теперь это «любой лимит/429».
-function isItpmError(e) {
-  return isRateLimitError(e);
-}
-
-function isItpmOrServerError(e) {
-  return isRateLimitError(e) || /Модель не ответила|502|таймаут|timeout/i.test(errorText(e));
 }
 
 let expandedTopic = null;
@@ -824,120 +737,11 @@ async function saveSettings(showFeedback = true) {
 
 // ---------------- Загрузка состояния ----------------
 
-const ORDER_KEY = "svc:order";
-// Запись в session с вытеснением старых видео при переполнении квоты (10 МБ):
-// комментарии всех просмотренных видео накапливаются, пока браузер открыт,
-// поэтому при Resource::kQuotaBytes удаляем кэш совсем старых видео (кроме активного).
-async function safeSessionSet(patch, { keepVideoId = null } = {}) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      await chrome.storage.session.set(patch);
-      return;
-    } catch (e) {
-      if (!/quota|QuotaBytes/i.test(String(e?.message || e))) throw e;
-      let order;
-      try {
-        const o = await chrome.storage.session.get(ORDER_KEY);
-        order = Array.isArray(o[ORDER_KEY]) ? o[ORDER_KEY].slice() : [];
-      } catch (er) {
-        order = [];
-      }
-      const victims = order.filter((v) => v !== keepVideoId);
-      if (!victims.length) {
-        try {
-          const all = await chrome.storage.session.get(null);
-          const stale = Object.keys(all)
-            .filter((k) => /^(comments|collect|meta):/i.test(k))
-            .filter((k) => !keepVideoId || !k.endsWith(":" + keepVideoId));
-          if (stale.length) await chrome.storage.session.remove(stale);
-        } catch (er) {
-          /* partial */
-        }
-        break;
-      }
-      const victim = victims[victims.length - 1];
-      const keys = ["comments:", "collect:", "meta:", "summary:"].map((p) => p + victim);
-      try {
-        await chrome.storage.session.remove(keys);
-        order = order.filter((v) => v !== victim);
-        await chrome.storage.session.set({ [ORDER_KEY]: order.slice(0, 30) });
-      } catch (er) {
-        break;
-      }
-    }
-  }
-}
 // ---------------- История сводок (storage.local, переживает перезапуск) ----------------
 // storage.session живёт до закрытия браузера; сводка — самое дорогое по токенам
 // Groq, поэтому готовые сводки храним в local и показываем сразу при повторном
 // открытии видео. Темы ссылаются на комментарии по их id, а не по индексу:
 // после пересбора порядок комментариев может отличаться.
-const HIST_PREFIX = "hist:";
-const HIST_INDEX = "hist:index";
-const HIST_MAX = 60;
-
-// Темы в сохранённой сводке ссылаются на комментарии по id, а не по номеру:
-// после пересбора порядок комментариев меняется (и в сессии, и в истории).
-// индексы → id комментариев и обратно (для хранения: набор мог пересобраться)
-const SENT_KINDS = ["positive", "neutral", "negative"];
-
-function packSummary(summary, comments) {
-  const sentimentCids = summary.sentimentCids || {};
-  if (summary.sentimentIds) {
-    for (const k of SENT_KINDS) sentimentCids[k] = (summary.sentimentIds[k] || []).map((i) => comments[i]?.id).filter(Boolean);
-  }
-  const { sentimentIds, ...rest } = summary;
-  return {
-    ...rest,
-    sentimentCids,
-    topics: (summary.topics || []).map((t) => ({
-      name: t.name,
-      count: t.count,
-      cids: t.cids || (t.ids || []).map((i) => comments[i]?.id).filter(Boolean),
-    })),
-  };
-}
-
-function unpackSummary(entry, comments) {
-  if (!entry) return null;
-  const pos = new Map(comments.map((c, i) => [c.id, i]));
-  const sentimentIds = {};
-  for (const k of SENT_KINDS) {
-    sentimentIds[k] = (entry.sentimentCids?.[k] || []).map((id) => pos.get(id)).filter((i) => i !== undefined);
-  }
-  return {
-    ...entry,
-    sentimentIds,
-    // сводка из версии, которая ещё не отмечала примеры по тональности
-    sentimentLegacy: !entry.sentimentCids,
-    topics: (entry.topics || []).map((t) => ({
-      name: t.name,
-      count: t.count,
-      ids: t.cids ? t.cids.map((id) => pos.get(id)).filter((i) => i !== undefined) : t.ids || [],
-    })),
-  };
-}
-
-async function saveHistory(videoId, summary, comments, meta) {
-  try {
-    const entry = {
-      ...packSummary(summary, comments),
-      commentCount: summary.commentCount || comments.length,
-      // id собранных комментариев — чтобы в следующий раз показать новые
-      seenIds: comments.slice(0, 1000).map((c) => c.id).filter(Boolean),
-      title: meta?.title || "",
-      savedAt: Date.now(),
-    };
-    const idx = (await chrome.storage.local.get(HIST_INDEX))[HIST_INDEX] || [];
-    const next = [videoId, ...idx.filter((v) => v !== videoId)];
-    const evicted = next.slice(HIST_MAX);
-    await chrome.storage.local.set({ [HIST_PREFIX + videoId]: entry, [HIST_INDEX]: next.slice(0, HIST_MAX) });
-    if (evicted.length) await chrome.storage.local.remove(evicted.map((v) => HIST_PREFIX + v));
-  } catch (e) {
-    console.warn("history save:", e);
-  }
-}
-
 async function loadHistory(videoId, comments) {
   let entry;
   try {
@@ -1005,13 +809,14 @@ async function loadFor(videoId) {
     `comments:${videoId}`,
     `summary:${videoId}`,
     `collect:${videoId}`,
+    FAIL_KEY,
   ]);
   if (seq !== loadSeq) return;
   const switched = state.videoId !== videoId;
-  // Открыли другое видео посреди анализа — анализ прошлого прерываем
-  // (его сводка, если успеет, всё равно сохранится в историю своего видео).
-  if (switched && state.analyzing) detachAnalysis();
+  if (switched && jobHere()) showToast(JOB_GOES_ON);
   state.videoId = videoId;
+  state.fail = obj[FAIL_KEY]?.vid === videoId && !jobHere() ? obj[FAIL_KEY].error : null;
+  renderJob();
   state.meta = obj[`meta:${videoId}`] || (switched ? null : state.meta);
   state.comments = obj[`comments:${videoId}`] || [];
   const comments = state.comments;
@@ -1045,6 +850,7 @@ async function loadFor(videoId) {
     state.comments[state.comments.length - 1]?.id,
     state.summary?.updatedAt,
     state.meta?.duration,
+    state.fail,
   ].join("|");
   if (sig === lastRenderSig && !switched) return;
   lastRenderSig = sig;
@@ -1286,77 +1092,111 @@ function setTab(name) {
 
 // ---------------- Сводка ----------------
 
-// Каждый запуск анализа получает номер. Смена видео или «Собрать заново»
-// увеличивают счётчик — старый запуск видит это и тихо сворачивается, а его
-// результат (если успел) уходит в историю своего видео, а не текущего.
-let analyzeRun = 0;
+// Анализ идёт в фоне (analyze-bg.js): панель просит начать и показывает ход. Закрыли панель
+// или ушли на другое видео — сводка допишется и сохранится.
+let job = null; // { vid, title, startedAt, note, frac, text, warn }
+let jobAt = 0; // когда фон последний раз о нём сообщал
+let jobWarn = "";
+const JOB_GOES_ON = "Сводка прошлого видео допишется в фоне и сохранится в историю";
+const jobHere = () => Boolean(job && job.vid === state.videoId);
+const shortTitle = (t, n) => (t.length > n ? t.slice(0, n - 2).replace(/\s+\S*$/, "") + "…" : t);
+const SUMMARY_TITLE = `<div class="summary-title">${icon("summary", { size: 14 })}Что говорят в комментариях</div>`;
 
-function resetAnalyzeUi() {
-  state.analyzing = false;
-  $("btn-cancel-analyze").classList.add("hidden");
-  $("btn-analyze").disabled = state.collect?.status === "loading";
-  $("btn-analyze").classList.remove("busy");
-  setProgress("analyze-progress", null);
-  $("summary-placeholder").textContent = "";
-  $("summary-text").innerHTML = "";
+function renderJob() {
+  const here = jobHere();
+  state.analyzing = here;
+  $("btn-cancel-analyze").classList.toggle("hidden", !here);
+  $("btn-analyze").disabled = here || state.collect?.status === "loading";
+  $("btn-analyze").classList.toggle("busy", here);
+  setProgress("analyze-progress", here ? job.frac : null);
+  renderBgRun();
+  if (!here) return;
+  $("summary-history").classList.add("hidden");
+  $("summary-cta").classList.add("hidden");
+  const ph = $("summary-placeholder");
+  ph.classList.remove("hidden");
+  if (ph.textContent !== job.note || ph.firstElementChild) ph.textContent = job.note;
+  // null — до итоговой сводки не дошли (на экране прежняя, если была), "" — вот-вот начнётся
+  if (job.text !== null) {
+    setHtml($("summary-text"), SUMMARY_TITLE + (job.text ? esc(job.text) : '<div class="skeleton"><i></i><i></i><i></i></div>'));
+  }
 }
 
-// Явная отмена («Отменить анализ», «Собрать заново»): запуск останавливается,
-// результат НЕ сохраняется.
-// Сетевая отмена текущего анализа: запрос к серверу обрывается сразу, а не
-// дорабатывает впустую (и не держит очередь для следующего запуска).
-let analyzeAbort = null;
+// Анализ другого видео: видно и можно отменить.
+function renderBgRun() {
+  const el = $("bg-run");
+  const show = Boolean(job) && !jobHere();
+  el.classList.toggle("hidden", !show);
+  const name = job?.title || "другого видео";
+  setHtml(
+    el,
+    show
+      ? `<span class="dot pulse"></span><span class="bg-run-text" title="Сводка «${esc(name)}» пишется в фоне">В фоне пишется сводка «${esc(shortTitle(name, 40))}»</span><button class="link-btn" data-bg-cancel>Отменить</button>`
+      : ""
+  );
+}
 
-function cancelAnalysis(reason) {
-  if (!state.analyzing) return;
-  analyzeAbort?.abort();
-  analyzeRun++;
-  resetAnalyzeUi();
+// Почему не получилось — и если это случилось, пока панель была закрыта.
+function renderFail() {
+  if (!state.fail) return;
+  const ph = $("summary-placeholder");
+  const msg = esc(friendlyError(new Error(state.fail)));
+  ph.classList.remove("hidden");
+  ph.innerHTML = state.summary
+    ? `<div class="error-box"><b>Не получилось обновить сводку</b> — ниже прежняя.<br>${msg}</div>`
+    : `<div class="error-box"><b>Не получилось проанализировать.</b><br>${msg}</div>`;
+}
+
+function onJobUpdate(next) {
+  job = next;
+  jobAt = Date.now();
+  if (job.warn && job.warn !== jobWarn) showToast(job.warn);
+  jobWarn = job.warn;
+  renderJob();
+}
+
+function onJobEnd({ vid, title, startedAt, ok, error }) {
+  if (job && job.startedAt !== startedAt) return; // уже идёт другой
+  job = null;
+  renderJob();
+  if (vid !== state.videoId) {
+    if (ok) showToast(`Сводка «${shortTitle(title || "другого видео", 48)}» готова — она в «Недавних сводках»`);
+    return;
+  }
+  if (error) state.fail = error;
+  if (!ok) return renderSummary();
+  lastRenderSig = "";
+  void loadFor(vid).then(() => state.videoId === vid && setTab("summary"));
+}
+
+/** Что сейчас делает фон: при открытии панели и если он давно молчит. */
+async function syncJob() {
+  const was = job;
+  const r = await chrome.runtime.sendMessage({ type: "an:state" }).catch(() => null);
+  if (job !== was) return; // пока спрашивали, пришло свежее
+  if (r?.job) return onJobUpdate(r.job);
+  if (!was) return;
+  // фон о работе не знает: закончил, а мы не услышали, или его перезапустили
+  const key = `summary:${was.vid}`;
+  const done = (await chrome.storage.session.get(key))[key];
+  if (job !== was) return;
+  onJobEnd({ ...was, ...(done?.updatedAt >= was.startedAt ? { ok: true } : { error: "Анализ прервался: Chrome перезапустил расширение. Запустите ещё раз." }) });
+}
+setInterval(() => job && Date.now() - jobAt > 40000 && void syncJob(), 10000);
+
+function cancelJob(vid, reason) {
+  void chrome.runtime.sendMessage({ type: "an:cancel", vid }).catch(() => {});
+  job = null;
+  renderJob();
   if (reason) showToast(reason);
 }
 
-// Ушли на другое видео посреди анализа: анализ продолжает работать в фоне для
-// своего видео (видео и комментарии в нём зафиксированы) и сохраняет сводку в
-// историю, а панель сразу свободна для нового видео. Новый запуск анализа
-// остановит фоновый (лимит Groq общий).
-const detachedRuns = new Set();
-// Анализ, ушедший в фон при смене видео: видно и можно отменить.
-let bgRun = null; // { run, title }
-
-function renderBgRun() {
-  const el = $("bg-run");
-  if (!bgRun) {
-    el.classList.add("hidden");
-    el.innerHTML = "";
-    return;
-  }
-  const t = bgRun.title.length > 40 ? bgRun.title.slice(0, 38).replace(/\s+\S*$/, "") + "…" : bgRun.title;
-  el.innerHTML = `<span class="dot pulse"></span><span class="bg-run-text" title="Сводка «${esc(bgRun.title)}» пишется в фоне">В фоне пишется сводка «${esc(t)}»</span><button class="link-btn" data-bg-cancel>Отменить</button>`;
-  el.classList.remove("hidden");
-}
-
-function cancelBgRun() {
-  if (!bgRun) return;
-  if (bgRun.run === analyzeRun) {
-    analyzeAbort?.abort();
-    analyzeRun++;
-  }
-  bgRun = null;
-  renderBgRun();
-  showToast("Фоновая сводка отменена");
-}
-
-function detachAnalysis() {
-  if (!state.analyzing) return;
-  detachedRuns.add(analyzeRun);
-  bgRun = { run: analyzeRun, title: state.meta?.title || "прошлого видео" };
-  renderBgRun();
-  resetAnalyzeUi();
-  showToast("Сводка прошлого видео допишется в фоне и сохранится в историю");
+function cancelAnalysis(reason) {
+  if (jobHere()) cancelJob(job.vid, reason);
 }
 
 async function analyze() {
-  if (state.analyzing) return;
+  if (jobHere()) return;
   if (!proxy.configured) {
     showToast("Заполните в настройках «Сервер с ИИ»: адрес, секрет, модель.");
     setTab("settings");
@@ -1382,392 +1222,25 @@ async function analyze() {
     }
     return;
   }
-  state.analyzing = true;
-  $("btn-cancel-analyze").classList.remove("hidden");
-  // новый запуск останавливает и фоновый (лимит Groq общий)
-  analyzeAbort?.abort();
-  const ac = (analyzeAbort = new AbortController());
-  const run = ++analyzeRun;
-  const live = () => run === analyzeRun;
-  // анализируем именно это видео и этот набор комментариев, что бы ни случилось с панелью
-  const vid = state.videoId;
-  const comments = state.comments;
-  const meta0 = state.meta;
-  const lang = state.settings.lang;
-  // На экране ли этот анализ (не отменён, не ушёл в фон, то же видео)? Если нет —
-  // записи в интерфейс уходят в отсоединённый элемент и никому не мешают.
-  const onScreen = () => live() && !detachedRuns.has(run) && state.videoId === vid;
-  const sink = document.createElement("div");
-  const uiEl = (id) => (onScreen() ? $(id) : sink);
-  const uiProgress = (f) => {
-    if (onScreen()) setProgress("analyze-progress", f);
-  };
-  $("btn-analyze").disabled = true;
-  $("btn-analyze").classList.add("busy");
+  state.fail = null;
+  const mine = (job = { vid: state.videoId, title: state.meta?.title || "", startedAt: Date.now(), note: "Готовлю комментарии…", frac: 0.03, text: null, warn: "" });
+  jobAt = Date.now();
   setTab("summary");
-  $("summary-history").classList.add("hidden");
-  $("summary-cta").classList.add("hidden");
-  uiEl("summary-placeholder").classList.remove("hidden");
-  uiEl("summary-placeholder").textContent = "Готовлю комментарии…";
-  uiProgress(0.03);
+  renderJob();
+  const { baseUrl, token, model } = proxy;
   try {
-    // Пул для ИИ: при большом сборе берём самые залайканные (в исходном
-    // порядке) — иначе 2000 комментариев на бесплатном лимите это ~20 минут.
-    // Обзор, моменты и поиск по тексту всё равно работают по всем.
-    let pool = analysisPool(comments);
-    let poolComments = pool.map((i) => comments[i]);
-    let nodes = buildChunks(poolComments);
-    if (!nodes.length) throw new Error("Нет комментариев для анализа.");
-    // Запас ИИ на сегодня: не хватает даже вместе с запасной моделью — разбираем меньше
-    // (самые залайканные), чтобы анализ дошёл до конца, а не оборвался на середине.
-    const need = (ns) =>
-      ns.reduce((s, n) => s + estimateRequestTokens(CHUNK_ANALYZE_SYSTEM, chunkUser(n, [])) + 280, 0) + 2200;
-    const reserve = await proxy.limits({ timeoutMs: 3500 });
-    if (!live()) return;
-    if (reserve) {
-      const usable = (reserve.main?.left || 0) + (reserve.fallback?.left || 0);
-      const want = need(nodes);
-      if (usable < want && pool.length > 40) {
-        const k = Math.max(40, Math.floor((pool.length * Math.max(0, usable * 0.9 - 2200)) / Math.max(1, want - 2200)));
-        if (k < pool.length) {
-          const before = pool.length;
-          pool = analysisPool(comments, k);
-          poolComments = pool.map((i) => comments[i]);
-          nodes = buildChunks(poolComments);
-          showToast(`Запас ИИ на сегодня почти кончился — разбираю ${k} самых залайканных комментариев из ${before}.`);
-        }
-      } else if ((reserve.main?.left || 0) < want && reserve.fallback?.left) {
-        uiEl("summary-placeholder").textContent = "Основная модель на сегодня почти исчерпана — часть разберёт запасная…";
-      }
-    }
-
-    let baseOffset = 0;
-    let partLabel = "";
-    const topicMap = {}; // name -> { ids: Set(globalIndices), n }
-    const points = [];
-    const notableIds = [];
-    const sentiment = { positive: 0, neutral: 0, negative: 0 };
-    const sentimentIds = { positive: [], neutral: [], negative: [] };
-    const notableComments = [];
-    // локальный № внутри части → индекс в comments; номер за пределами своей
-    // части отбрасываем (иначе модель «дотягивалась» до соседней части)
-    const toGlobal = (localBase, id, len) => {
-      const n = Number(id);
-      if (!Number.isInteger(n) || n < 0 || n >= len) return -1;
-      const k = localBase + n;
-      return k < pool.length ? pool[k] : -1;
-    };
-    // Самые крупные темы на данный момент — подсказка следующим частям,
-    // чтобы модель называла одну тему одинаково.
-    const knownTopics = () =>
-      Object.entries(topicMap)
-        .sort((a, b) => b[1].n - a[1].n)
-        .slice(0, 10)
-        .map(([name]) => name);
-
-    const absorb = (data, localBase, len) => {
-      if (!data) return;
-      if (data.topics && typeof data.topics === "object") {
-        for (const [name, val] of Object.entries(data.topics)) {
-          const nm = clean(name);
-          // новый формат {n, ids}; старый — просто массив номеров
-          const ids = Array.isArray(val) ? val : Array.isArray(val?.ids) ? val.ids : null;
-          if (!nm || !ids) continue;
-          const t = (topicMap[nm] ||= { ids: new Set(), n: 0 });
-          let added = 0;
-          for (const id of ids) {
-            const g = toGlobal(localBase, id, len);
-            if (g >= 0 && !t.ids.has(g)) {
-              t.ids.add(g);
-              added++;
-            }
-          }
-          t.n += Math.max(Number(val?.n) || 0, added);
-        }
-      }
-      if (Array.isArray(data.points)) {
-        for (const p of data.points) {
-          const pg = clean(p);
-          if (pg) points.push(pg.slice(0, 160));
-        }
-      }
-      if (Array.isArray(data.notable)) {
-        for (const id of data.notable) {
-          const g = toGlobal(localBase, id, len);
-          if (g >= 0 && !notableIds.includes(g)) notableIds.push(g);
-        }
-      }
-      const s = data.sentiment || {};
-      sentiment.positive += Number(s.positive) || 0;
-      sentiment.neutral += Number(s.neutral) || 0;
-      sentiment.negative += Number(s.negative) || 0;
-      // примеры по тональности — для клика по цветной полосе
-      const ex = data.ex || {};
-      for (const [key, kind] of [["p", "positive"], ["u", "neutral"], ["n", "negative"]]) {
-        if (!Array.isArray(ex[key])) continue;
-        for (const id of ex[key].slice(0, 4)) {
-          const g = toGlobal(localBase, id, len);
-          if (g >= 0 && !sentimentIds[kind].includes(g)) sentimentIds[kind].push(g);
-        }
-      }
-    };
-
-    // Рекурсивно разбираем порцию комментариев: нормальный размер → 1 запрос;
-    // при лимите ВХОДНЫХ токенов делим пополам (обе половины!), при лимите
-    // ВЫХОДНЫХ — ждём окно и повторяем ту же порцию (дробление не помогает).
-    // rateTries ограничивает повторы при OTPM, чтобы не уйти в бесконечный цикл:
-    // depth тут не растёт, поэтому сторож дроблений его бы не поймал.
-    // Возвращает true, если вся порция разобрана без ошибок.
-    const processPortion = async (portion, localBase, depth, rateTries = 0) => {
-      if (!portion.length) return true;
-      if (!live()) return false;
-      if (depth > 6) throw new Error("Комментарии слишком большие или лимит ИИ закончился");
-      if (rateTries > 3) throw new Error("Лимит ИИ не освободился за 3 минуты — сделайте перерыв и запустите анализ ещё раз.");
-
-      // оцениваем токены порции; если она уже мала для лимита, но всё равно
-      // получили 429 — значит уперлись в общий бюджет бота+расширения: ждём окно.
-      const userText = chunkUser(portion, knownTopics());
-      const est = estimateRequestTokens(CHUNK_ANALYZE_SYSTEM, userText);
-      // В OTPM Groq считает ФАКТИЧЕСКИ сгенерированные токены, а не max_tokens.
-      // Компактный формат ответа — ~200 токенов на часть; резерв с запасом,
-      // после ответа settleOutput() поправит его на факт.
-      const estOut = 280;
-      const slot = await paceRequest(est, estOut, waitNote(partLabel, uiEl));
-      if (!live()) return false; // отменили, пока ждали окно лимита
-      try {
-        const raw = await proxy.chat(
-          [
-            { role: "system", content: CHUNK_ANALYZE_SYSTEM },
-            { role: "user", content: userText },
-          ],
-          // сервер сам ждёт окно Groq (до 3 попыток с паузами) — даём ему время
-          { jsonMode: true, maxTokens: CHUNK_MAX_OUTPUT_TOKENS, timeoutMs: 330000, signal: ac.signal }
-        );
-        settleOutput(slot, raw);
-        const data = extractJson(raw);
-        if (!data) throw new Error("Модель вернула не JSON");
-        absorb(data, localBase, portion.length);
-        return true;
-      } catch (e) {
-        // OTPM (лимит ВЫХОДНЫХ токенов) дроблением НЕ лечится: меньше входа —
-        // не меньше выхода, а запросов станет больше и OTPM только усугубится.
-        // Лечится паузой на минутное окно (Groq сам пишет, сколько ждать).
-        if (isOutputLimitError(e)) {
-          const waitMs = Math.max(30000, retryAfterMs(e, 30000));
-          uiEl("summary-placeholder").textContent =
-            `Бесплатный лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
-          // Сдвигаем и локальный бюджет, иначе paceRequest сразу повторит запрос.
-          pushBudgetAfterOutputError(waitMs);
-          await sleep(waitMs);
-          // Повторяем ту же порцию (глубина не растёт — растёт счётчик rateTries).
-          return processPortion(portion, localBase, depth, rateTries + 1);
-        }
-        // Настоящий лимит ВХОДНЫХ токенов (413/ITPM) — тут помогает дробление.
-        if (isInputLimitError(e) && portion.length > 1) {
-          uiEl("summary-placeholder").textContent = `Комментариев много — делю на части…`;
-          await sleep(2000);
-          const half = Math.ceil(portion.length / 2);
-          const okFirst = await processPortion(portion.slice(0, half), localBase, depth + 1);
-          const okSecond = await processPortion(portion.slice(half), localBase + half, depth + 1);
-          return okFirst && okSecond;
-        }
-        // Не влезает по размеру даже одиночная порция: ждать минутное окно тут
-        // нечего, надо уменьшать объём — показываем честный текст ошибки.
-        if (isSizeLimitError(e)) {
-          throw e;
-        }
-        // Портция уже мала, а входной лимит всё равно упёрся: занят общий
-        // ITPM-бюджет (бот + расширение). Ждём окно и пробуем ту же порцию.
-        if (isInputLimitError(e)) {
-          const waitMs = Math.max(60000, retryAfterMs(e, 60000));
-          uiEl("summary-placeholder").textContent =
-            `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
-          await sleep(waitMs);
-          return processPortion(portion, localBase, depth, rateTries + 1);
-        }
-        // Прочий 429 (лимит запросов в минуту, иная формулировка Groq) — тоже
-        // ждём окно, а не выбрасываем всё уже разобранное.
-        if (isRateLimitError(e) && rateTries < 3) {
-          const waitMs = Math.max(20000, retryAfterMs(e, 30000));
-          uiEl("summary-placeholder").textContent = `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
-          await sleep(waitMs);
-          return processPortion(portion, localBase, depth, rateTries + 1);
-        }
-        throw e;
-      }
-    };
-
-    // Сбой одной части (сервер, лимит, кривой ответ) не перечёркивает остальные:
-    // сводка строится по разобранным частям, и панель честно пишет, сколько их.
-    let partsFailed = 0;
-    let lastPartError = null;
-    for (let ci = 0; ci < nodes.length; ci++) {
-      if (!live()) return;
-      partLabel = nodes.length > 1 ? `Часть ${ci + 1} из ${nodes.length}.` : "";
-      uiEl("summary-placeholder").textContent =
-        nodes.length > 1 ? `Читаю комментарии: часть ${ci + 1} из ${nodes.length}…` : "Читаю комментарии…";
-      uiProgress((ci + 0.3) / (nodes.length + 1));
-      try {
-        await processPortion(nodes[ci], baseOffset, 0);
-      } catch (pe) {
-        if (pe?.cancelled || !live()) return;
-        // размер не лечится следующими частями — дальше пробовать бессмысленно
-        if (isSizeLimitError(pe) || nodes.length === 1) throw pe;
-        partsFailed++;
-        lastPartError = pe;
-        // не warn: сбой части обработан (панель покажет «разобрано N из M частей») и не должен
-        // попадать в «Ошибки» на chrome://extensions
-        console.info("часть анализа не удалась:", pe?.message || pe);
-      }
-      baseOffset += nodes[ci].length;
-    }
-    if (!live()) return;
-    if (partsFailed === nodes.length) throw lastPartError;
-    uiProgress(nodes.length / (nodes.length + 1));
-
-    const topics = mergeTopics(Object.entries(topicMap).map(([name, t]) => ({ name, ids: [...t.ids], n: t.n })))
-      .map((t) => ({ name: t.name, count: t.n, ids: t.ids }))
-      .slice(0, 12);
-
-    // Яркие — по одному-два из каждой части; оставляем 6 самых залайканных.
-    for (const g of notableIds
-      .slice()
-      .sort((a, b) => (comments[b].likes || 0) - (comments[a].likes || 0))
-      .slice(0, 6)) {
-      notableComments.push(comments[g]);
-    }
-
-    uiEl("summary-placeholder").textContent = "Пишу итоговую сводку…";
-    uiEl("summary-text").innerHTML =
-      `<div class="summary-title">${icon("summary", { size: 14 })}Что говорят в комментариях</div><div class="skeleton"><i></i><i></i><i></i></div>`;
-    const liveSummary = uiEl("summary-text");
-    // Финальный запрос идёт сразу после чанков — OTPM ещё выбран, поэтому
-    // заранее ждём место в окне под его выходные токены.
-    if (!live()) return;
-    const finIn = estimateRequestTokens(FINAL_SYSTEM, finalUser({ topics, points, sentiment, notableComments, lang }));
-    // Сводка ≤380 символов ≈ 150–200 токенов: резервируем 350, а не max_tokens.
-    const finSlot = await paceRequest(finIn, 350, waitNote("Осталась итоговая сводка.", uiEl));
-    if (!live()) return;
-    uiEl("summary-placeholder").textContent = "Пишу итоговую сводку…";
-    let fin = "";
-    // Финал обычно последний и самый «весомый» — именно он чаще всего упирается
-    // в OTPM. На OTPM ждём окно и повторяем (дробление тут невозможно), на прочих
-    // ошибках — одна попытка, дальше покажем пользователю текст.
-    for (let finTry = 0; finTry <= 3; finTry++) {
-      if (!live()) return;
-      try {
-        fin = await proxy.chatStream(
-          [
-            { role: "system", content: FINAL_SYSTEM },
-            { role: "user", content: finalUser({ topics, points, sentiment, notableComments, lang }) },
-          ],
-          { jsonMode: false, maxTokens: 700, timeoutMs: 330000, signal: ac.signal },
-          (full) => {
-            if (!live()) return;
-            uiEl("summary-text").innerHTML = `<div class="summary-title">${icon("summary", { size: 14 })}Что говорят в комментариях</div>` + esc(tidySummary(full));
-          }
-        );
-        break;
-      } catch (fe) {
-        if (isOutputLimitError(fe) && finTry < 3) {
-          const waitMs = Math.max(30000, retryAfterMs(fe, 30000));
-          uiEl("summary-placeholder").textContent =
-            `Осталась общая сводка, лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
-          pushBudgetAfterOutputError(waitMs);
-          await sleep(waitMs);
-          continue;
-        }
-        if (isRateLimitError(fe) && finTry < 3) {
-          const waitMs = Math.max(20000, retryAfterMs(fe, 30000));
-          uiEl("summary-placeholder").textContent = `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
-          await sleep(waitMs);
-          continue;
-        }
-        throw fe;
-      }
-    }
-    settleOutput(finSlot, fin);
-    const summary = tidySummary(fin) || "Сводка не получена.";
-    // по каждой тональности — до 12 примеров, сначала самые залайканные
-    const byLikes = (a, b) => (comments[b]?.likes || 0) - (comments[a]?.likes || 0);
-    for (const k of Object.keys(sentimentIds)) sentimentIds[k] = sentimentIds[k].sort(byLikes).slice(0, 12);
-    const result = {
-      summary,
-      topics,
-      sentimentIds,
-      points: dedupeTexts(points, 6),
-      notable: notableComments,
-      sentiment,
-      updatedAt: Date.now(),
-      commentCount: comments.length,
-      analyzed: pool.length,
-      ...(partsFailed ? { parts: { failed: partsFailed, total: nodes.length } } : {}),
-    };
-    // Явно отменённый запуск не сохраняем; ушедший в фон — сохраняем для СВОЕГО видео.
-    if (!live()) return;
-    await safeSessionSet({ [`summary:${vid}`]: packSummary(result, comments) }, { keepVideoId: vid });
-    void saveHistory(vid, result, comments, meta0);
-    if (!onScreen()) {
-      const full = meta0?.title || "прошлого видео";
-      const t = full.length > 48 ? full.slice(0, 46).replace(/\s+\S*$/, "") + "…" : full;
-      showToast(`Сводка «${t}» готова — она в «Недавних сводках»`);
-      // вернулись на то видео, пока сводка дописывалась в фоне, — сразу покажем её
-      if (state.videoId === vid && !state.analyzing) {
-        lastRenderSig = "";
-        void loadFor(vid);
-      }
-      return;
-    }
-    uiEl("summary-text").innerHTML = `<div class="summary-title">${icon("summary", { size: 14 })}Что говорят в комментариях</div>` + esc(summary);
-    // позиции тем и ярких — по набору, который анализировали; если за это
-    // время комментарии пересобрались, переносим их по id
-    state.summary = state.comments === comments ? result : unpackSummary(packSummary(result, comments), state.comments);
-    state.newIds = new Set();
-    if (state.commentFilter === "new") state.commentFilter = "all";
-    uiEl("summary-placeholder").textContent = "";
-    // Снимаем флаг до отрисовки: renderSummary() во время анализа ничего не
-    // рисует (бережёт живой прогресс), и без этого темы/тональность/мнения
-    // не появлялись до следующего переключения вкладки.
-    state.analyzing = false;
-    renderSummary();
-    renderTopics();
-    setTab("summary");
+    await chrome.runtime.sendMessage({
+      type: "an:start",
+      vid: mine.vid,
+      title: mine.title,
+      startedAt: mine.startedAt,
+      comments: state.comments,
+      lang: state.settings.lang,
+      server: { baseUrl, token, model },
+    });
   } catch (e) {
-    if (!onScreen()) return; // анализ отменён или в фоне — ошибку не показываем
-    const msg = friendlyError(e);
-    if (state.summary) {
-      // «Обновить сводку» не удалось — прежняя сводка остаётся целиком
-      state.analyzing = false;
-      renderSummary();
-      renderTopics();
-      uiEl("summary-placeholder").classList.remove("hidden");
-      uiEl("summary-placeholder").innerHTML = `<div class="error-box"><b>Не получилось обновить сводку</b> — ниже прежняя.<br>${esc(msg)}</div>`;
-    } else {
-      uiEl("summary-text").innerHTML = "";
-      uiEl("summary-placeholder").classList.remove("hidden");
-      uiEl("summary-placeholder").innerHTML = `<div class="error-box"><b>Не получилось проанализировать.</b><br>${esc(msg)}</div>`;
-    }
-  } finally {
-    if (bgRun?.run === run) {
-      bgRun = null;
-      renderBgRun();
-    }
-    if (onScreen()) {
-      state.analyzing = false;
-      $("btn-cancel-analyze").classList.add("hidden");
-      $("btn-analyze").disabled = state.collect?.status === "loading";
-      $("btn-analyze").classList.remove("busy");
-      uiProgress(null);
-    }
+    if (job === mine) onJobEnd({ ...mine, error: errorText(e) });
   }
-}
-
-// Лёгкая чистка итоговой сводки: только markdown и обёртка в кавычки целиком.
-// Один и тот же вид во время стрима и после — текст не «прыгает» в конце.
-function tidySummary(text) {
-  return normalizeSummary(String(text || ""), 2000)
-    .replace(/^\s*["«„](.*)["»“]\s*$/s, "$1")
-    .trim();
 }
 
 // какая доля настроения раскрыта (positive | neutral | negative | null)
@@ -1836,8 +1309,13 @@ function renderAnalyzeLabel() {
 }
 
 function renderSummary() {
+  drawSummary();
+  if (jobHere()) renderJob(); // поверх — живой ход анализа
+  else renderFail();
+}
+
+function drawSummary() {
   renderAnalyzeLabel();
-  if (state.analyzing) return; // не затираем живой прогресс и стрим
   const s = state.summary;
   const ph = $("summary-placeholder");
   const hist = $("summary-history");
@@ -1866,7 +1344,7 @@ function renderSummary() {
   $("summary-cta").querySelector(".cta-title").textContent = needSetup ? "Подключите сервер с ИИ" : "Сводка обсуждения от ИИ";
   $("summary-cta").querySelector(".cta-text").textContent = needSetup
     ? "Для сводки нужен адрес сервера и секрет. Обзор, моменты и поиск по тексту работают и без этого."
-    : "Темы, настроение зрителей, главные мнения и яркие комментарии. Бесплатно, обычно около минуты.";
+    : "Темы, настроение зрителей, главные мнения и яркие комментарии. Бесплатно, обычно около минуты — панель можно закрыть, сводка допишется сама.";
   $("btn-cta-settings").classList.toggle("hidden", !needSetup);
   renderServerHint();
   if (!s) {
@@ -2769,7 +2247,7 @@ async function runSearch() {
       renderSearchResults();
       const sys = ask ? ASK_SYSTEM : SEARCH_SYSTEM;
       const user = ask ? askUser(q, subset) : searchUser(q, subset);
-      const slot = await paceRequest(estimateRequestTokens(sys, user), 300, (sec) => {
+      const slot = await pacer.pace(estimateRequestTokens(sys, user), 300, (sec) => {
         $("search-info").textContent = `Бесплатный лимит ИИ занят, жду ~${sec} с…`;
       });
       const raw = await proxy.chat(
@@ -2779,7 +2257,7 @@ async function runSearch() {
         ],
         { jsonMode: true, maxTokens: 500, timeoutMs: 120000 }
       );
-      settleOutput(slot, raw);
+      pacer.settle(slot, raw);
       if (seq !== searchSeq || vid !== state.videoId) return; // новый поиск или другое видео
       const data = extractJson(raw);
       const ids = [...new Set((Array.isArray(data?.ids) ? data.ids : []).map(Number).filter(Number.isFinite))];
@@ -3000,6 +2478,9 @@ async function revokeShare(vid, link) {
 
 function onRuntimeMessage(msg, sender) {
   if (!msg || typeof msg.type !== "string") return;
+  if (msg.type === "an:job") return onJobUpdate(msg.job);
+  if (msg.type === "an:end") return onJobEnd(msg);
+  if (msg.type === "ai:spent") return pacer.note(msg.in, msg.out);
   if (!msg.type.startsWith("yt:")) return;
   if (sender?.tab?.id != null && state.tabId != null && sender.tab.id !== state.tabId) return;
   if (msg.type === "yt:meta") {
@@ -3030,8 +2511,10 @@ function onRuntimeMessage(msg, sender) {
     void loadFor(state.videoId || msg.videoId);
   } else if (msg.type === "yt:away") {
     if (!state.videoId) return;
-    detachAnalysis();
+    if (jobHere()) showToast(JOB_GOES_ON);
     state.videoId = null;
+    state.fail = null;
+    renderJob();
     state.meta = null;
     state.summary = null;
     state.comments = [];
@@ -3252,8 +2735,9 @@ function bindEvents() {
       $("quick-max").value = v;
       await saveSettings(false);
     }
-    await chrome.storage.session.remove([`comments:${state.videoId}`, `summary:${state.videoId}`, `collect:${state.videoId}`]);
+    await chrome.storage.session.remove([`comments:${state.videoId}`, `summary:${state.videoId}`, `collect:${state.videoId}`, FAIL_KEY]);
     state.comments = [];
+    state.fail = null;
     state.summary = null;
     state.commentLimit = COMMENTS_PAGE;
     renderAll();
@@ -3402,7 +2886,7 @@ function bindEvents() {
     }, 120);
   });
   $("bg-run").addEventListener("click", (e) => {
-    if (e.target.closest("[data-bg-cancel]")) cancelBgRun();
+    if (e.target.closest("[data-bg-cancel]") && job) cancelJob(job.vid, "Фоновая сводка отменена");
   });
   $("btn-more-comments").addEventListener("click", () => {
     state.commentLimit += COMMENTS_PAGE;
@@ -3660,18 +3144,8 @@ async function main() {
       setTab("settings");
     },
   });
-  // «О видео»: пересказ по субтитрам — общий с анализом клиент и бюджет лимитов Groq
-  tldrDeps = {
-    proxy,
-    getState: () => state,
-    pacer,
-    friendlyError,
-    findActiveVideoTab,
-    seekTo,
-    showToast,
-    setTab,
-    esc,
-  };
+  // «О видео»: пересказ по субтитрам (делает фон)
+  tldrDeps = { proxy, getState: () => state, seekTo, showToast, setTab, esc };
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
   // Переключатели плеера могут поменять из контекстного меню — держим панель
   // в курсе, иначе следующее «Сохранить» вернуло бы старые значения.
@@ -3691,6 +3165,7 @@ async function main() {
     $("set-hide-progress").checked = Boolean(nv.hideProgress);
   });
   void wakeServer();
+  await syncJob();
   await refreshFromActiveTab();
   bootDone();
   // Возвращаемся на вкладку, открытую в прошлый раз (кроме настроек).

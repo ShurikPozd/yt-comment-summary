@@ -1,6 +1,7 @@
 // Service worker: открытие боковой панели и контекстное меню.
 import { sanitizeFilename } from "./groq.js";
 import "./tldr-bg.js"; // окно «О чём видео» на ленте: пересказ через порт
+import { isAnalyzing } from "./analyze-bg.js"; // анализ комментариев: идёт и при закрытой панели
 import { setupOmnibox } from "./omnibox.js"; // «yt» + пробел в адресной строке — поиск по библиотеке
 import { saveVideo } from "./archive-bg.js"; // «В архив Telegram»: видео в бот-архив
 import { statsAdd } from "./stats-bg.js"; // статистика просмотра: прибавки от вкладок, счётчики очереди
@@ -69,7 +70,7 @@ async function devAutoReload() {
     const self = await chrome.management.getSelf();
     if (self.installType !== "development") return;
     const disk = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
-    if (disk?.version && disk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();
+    if (disk?.version && disk.version !== chrome.runtime.getManifest().version && !isAnalyzing()) chrome.runtime.reload();
   } catch (e) {
     /* файл в процессе записи — проверим в следующий раз */
   }

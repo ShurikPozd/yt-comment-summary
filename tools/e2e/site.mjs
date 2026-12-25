@@ -5,6 +5,7 @@
 // скриптов и атрибутов с данными). Ответы youtubei — fixtures/next-*.json.
 // Бот сводок (onrender.com) и Groq — заглушка, запросы к ним записываются.
 import { readFileSync } from "node:fs";
+import { CHUNK_ANALYZE_SYSTEM, FINAL_SYSTEM, TLDR_DIRECT_SYSTEM } from "../../prompts.js";
 
 const FX = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const PLAYER_JS = readFileSync(new URL("./player.js", import.meta.url));
@@ -182,8 +183,15 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
   if (host.endsWith(".onrender.com") || host === "api.groq.com" || host === "localhost") {
     if (u.pathname === "/api/chat") {
       log.ai.push({ url, body: postData });
-      // поток как у бота: дельты и [DONE]
+      if (log.fail) return text("{}", "application/json", 403);
       const evt = (o) => `data: ${JSON.stringify(o)}\n\n`;
+      // анализ комментариев: разбор части (обычный ответ) и итоговая сводка (поток)
+      const system = JSON.parse(postData || "{}").messages?.[0]?.content || "";
+      if (system === CHUNK_ANALYZE_SYSTEM)
+        return json({ content: JSON.stringify({ topics: { "Утепление стен": { n: 2, ids: [0, 1] } }, points: ["Объяснение понятное"], notable: [0], sentiment: { positive: 2, neutral: 1, negative: 0 }, ex: { p: [0] } }) });
+      if (system === FINAL_SYSTEM) return text(evt({ delta: "Зрители хвалят " }) + evt({ delta: "понятное объяснение." }) + "data: [DONE]\n\n", "text/event-stream");
+      if (system === TLDR_DIRECT_SYSTEM) return text(evt({ delta: "Как утеплить дом.\n0:37 — Тёплый пол\n" }) + "data: [DONE]\n\n", "text/event-stream");
+      // поток как у бота: дельты и [DONE]
       return text(evt({ delta: '{"summary":"Заглушка сквозного теста."}' }) + "data: [DONE]\n\n", "text/event-stream");
     }
     log.ai.push({ url, body: postData });

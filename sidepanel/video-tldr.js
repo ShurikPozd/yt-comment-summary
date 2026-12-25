@@ -1,18 +1,14 @@
 // Вкладка «О видео»: краткий пересказ самого видео по его субтитрам.
 //
-// Расшифровку отдаёт контент-скрипт вкладки (yt:transcript, см. transcript.js
-// и content.js); если он не отвечает (вкладку открыли до обновления
-// расширения) — тот же запрос делаем прямо из панели.
-// Сам пересказ (map/reduce, стрим, кеш) — общее ядро tldr-core.js: им же
-// пользуется окно «О чём видео» на обложках (video-actions.js через фон), кеш общий.
-// Бюджет лимитов Groq — общий с анализом комментариев (pacer из sidepanel.js).
+// Субтитры грузит и пересказывает фон (tldr-bg.js) — тот же, что для окна «О чём видео» на
+// обложках и для библиотеки; кеш общий. Здесь — только отрисовка.
 
-import { runTldr, parseTldr, loadTldr, tldrCopyText, cancelledError, TLDR_CACHE_PREFIX } from "../tldr-core.js";
+import { loadTldr, tldrCopyText, TLDR_CACHE_PREFIX } from "../tldr-core.js";
 import { fmtTime } from "./insights.js";
 import { icon } from "./icons.js";
 
 let D = null; // зависимости из sidepanel.js (initVideoTldr)
-const runs = new Map(); // videoId → { ac, phase, frac, live, startedAt }
+const runs = new Map(); // videoId → { title, duration, phase, frac, about, points }
 const errors = new Map(); // videoId → { kind, text }
 let viewVid = null;
 let entry = null; // пересказ из кеша для viewVid
@@ -28,30 +24,70 @@ function plural(n, one, few, many) {
   return many;
 }
 
-// ---------------- Расшифровка ----------------
+// ---------------- Пересказ делает фон (tldr-bg.js) ----------------
 
-async function getTranscript(vid, signal) {
-  let tabErr = null;
-  try {
-    const tab = await D.findActiveVideoTab();
-    if (tab?.id) {
-      const r = await chrome.tabs.sendMessage(tab.id, { type: "yt:transcript", videoId: vid });
-      if (r?.ok) return r;
-      if (r?.error && r.error !== "other-video") tabErr = new Error(r.error);
+// Порт — один на панель. Закрыли панель — пересказ дописывается сам, открыли снова —
+// подписываемся на него же ("attach").
+let port = null;
+const wanted = new Set(); // чьи сообщения слушаем: отменённое не воскресает
+
+function getPort() {
+  if (port) return port;
+  port = chrome.runtime.connect({ name: "ytcs-tldr" });
+  port.onMessage.addListener(onPortMessage);
+  port.onDisconnect.addListener(() => {
+    port = null;
+    // фон перезапустился посреди пересказа — один раз переспрашиваем
+    for (const [vid, run] of runs) {
+      if (!run.retried) {
+        run.retried = true;
+        start(vid, run, false);
+      } else fail(vid, { kind: "ai", text: "Связь с расширением прервалась. Попробуйте ещё раз." });
     }
-  } catch (e) {
-    tabErr = e; // контент-скрипт не ответил — устарел или вкладка закрыта
-  }
-  if (signal.aborted) throw cancelledError();
-  // запасной путь: тот же запрос к YouTube прямо из панели
-  const api = globalThis.__ytcsTranscript;
-  if (!api) throw tabErr || new Error("transcript:unavailable");
-  return api.fetchTranscript(vid, { signal });
+  });
+  return port;
 }
 
-// ---------------- Запуск ----------------
+function start(vid, run, force) {
+  wanted.add(vid);
+  try {
+    getPort().postMessage({ type: "start", vid, title: run.title, duration: run.duration, force });
+  } catch (e) {
+    fail(vid, { kind: "ai", text: "Связь с расширением прервалась. Попробуйте ещё раз." });
+  }
+}
 
-async function summarize(vid) {
+function fail(vid, err) {
+  runs.delete(vid);
+  wanted.delete(vid);
+  errors.set(vid, err);
+  if (viewVid === vid) paint();
+}
+
+function onPortMessage(msg) {
+  const vid = msg?.vid;
+  if (!wanted.has(vid)) return;
+  if (msg.type === "progress") {
+    const isNew = !runs.has(vid);
+    const run = runs.get(vid) || { title: "", duration: 0 };
+    Object.assign(run, { phase: msg.phase, frac: msg.frac, about: msg.about || "", points: msg.points || [] });
+    runs.set(vid, run);
+    if (viewVid === vid) isNew ? paint() : paintRun(vid);
+  } else if (msg.type === "done") {
+    const title = runs.get(vid)?.title || "";
+    runs.delete(vid);
+    wanted.delete(vid);
+    if (viewVid === vid) {
+      entry = msg.data;
+      paint();
+    } else D.showToast(`Пересказ «${title.length > 40 ? title.slice(0, 38) + "…" : title || "видео"}» готов`);
+  } else if (msg.type === "nosubs") fail(vid, { kind: "nosubs", music: msg.music });
+  else if (msg.type === "error") {
+    fail(vid, msg.kind === "setup" ? { kind: "ai", text: "Заполните настройки сервера с ИИ (адрес и секрет)." } : { kind: msg.kind, text: msg.text || "" });
+  }
+}
+
+function summarize(vid) {
   if (runs.has(vid)) return;
   if (!D.proxy.configured) {
     D.showToast("Заполните настройки сервера с ИИ (адрес и секрет).");
@@ -60,56 +96,21 @@ async function summarize(vid) {
   }
   const st = D.getState();
   const meta = st.videoId === vid ? st.meta : null;
-  const title = meta?.title || "";
-  const run = { ac: new AbortController(), phase: "Загружаю субтитры видео…", frac: 0.04, live: "", startedAt: Date.now() };
-  const signal = run.ac.signal;
+  const run = { title: meta?.title || "", duration: Number(meta?.duration) || 0, phase: "Загружаю субтитры видео…", frac: 0.04, about: "", points: [] };
   runs.set(vid, run);
   errors.delete(vid);
-  const update = (patch) => {
-    Object.assign(run, patch);
-    if (viewVid === vid) paintRun(vid);
-  };
   paint();
-  try {
-    const tr = await getTranscript(vid, signal);
-    if (signal.aborted) return;
-    const data = await runTldr({
-      vid,
-      transcript: tr,
-      title,
-      duration: Number(meta?.duration) || 0,
-      lang: st.settings?.lang || "ru",
-      proxy: D.proxy,
-      pacer: D.pacer,
-      signal,
-      onUpdate: update,
-    });
-    if (signal.aborted) return;
-    if (data.nosubs) {
-      errors.set(vid, { kind: "nosubs", music: data.music });
-      return;
-    }
-    if (viewVid === vid) entry = data;
-    else D.showToast(`Пересказ «${title.length > 40 ? title.slice(0, 38) + "…" : title || "видео"}» готов`);
-  } catch (e) {
-    if (e?.cancelled || signal.aborted) return;
-    const s = String(e?.message || e);
-    if (/^transcript:/.test(s)) {
-      errors.set(vid, { kind: "transcript", text: s });
-    } else {
-      errors.set(vid, { kind: "ai", text: D.friendlyError(e) });
-    }
-  } finally {
-    if (runs.get(vid) === run) runs.delete(vid);
-    if (viewVid === vid) paint();
-  }
+  start(vid, run, true);
 }
 
 function cancel(vid) {
-  const run = runs.get(vid);
-  if (!run) return;
-  run.ac.abort();
-  runs.delete(vid);
+  if (!runs.delete(vid)) return;
+  wanted.delete(vid);
+  try {
+    getPort().postMessage({ type: "cancel", vid });
+  } catch (e) {
+    /* фона нет — отменять нечего */
+  }
   paint();
 }
 
@@ -162,12 +163,11 @@ function resultHtml(e) {
 }
 
 function runHtml(vid, run) {
-  const parsed = parseTldr(run.live || "");
   return `<div class="tldr-run" data-run="${D.esc(vid)}">
       <div class="placeholder tldr-phase">${D.esc(run.phase)}</div>
       <div class="progress tldr-progress"><i style="width:${Math.round(run.frac * 100)}%"></i></div>
       <div class="analyze-actions tldr-cancel-row"><button class="link-btn" data-tldr="cancel">Отменить</button></div>
-      <div class="tldr-live">${aboutCard(parsed.about, { live: true })}${pointsBlock(parsed.points)}</div>
+      <div class="tldr-live">${aboutCard(run.about, { live: true })}${pointsBlock(run.points)}</div>
     </div>`;
 }
 
@@ -185,7 +185,7 @@ function errorHtml(err) {
   const head = err.kind === "transcript" ? "Не получилось загрузить субтитры" : "Не получилось пересказать видео";
   const text =
     err.kind === "transcript"
-      ? /timeout|network/.test(err.text)
+      ? /не ответил/.test(err.text)
         ? "YouTube не ответил — проверьте интернет и попробуйте ещё раз."
         : "YouTube не отдал субтитры. Обновите вкладку с видео (F5) и попробуйте ещё раз."
       : err.text;
@@ -233,9 +233,8 @@ function paintRun(vid) {
   if (!run || !root || root.dataset.run !== vid) return paint();
   root.querySelector(".tldr-phase").textContent = run.phase;
   root.querySelector(".tldr-progress i").style.width = `${Math.round(run.frac * 100)}%`;
-  if (run.live) {
-    const parsed = parseTldr(run.live);
-    root.querySelector(".tldr-live").innerHTML = aboutCard(parsed.about, { live: true }) + pointsBlock(parsed.points);
+  if (run.about || run.points.length) {
+    root.querySelector(".tldr-live").innerHTML = aboutCard(run.about, { live: true }) + pointsBlock(run.points);
   }
 }
 
@@ -254,6 +253,15 @@ export async function renderVideoTldr() {
     const e = await loadTldr(vid);
     if (seq !== loadSeq || viewVid !== vid) return;
     entry = e;
+    // пересказ мог начаться до закрытия панели — подхватываем
+    if (!runs.has(vid)) {
+      wanted.add(vid);
+      try {
+        getPort().postMessage({ type: "attach", vid });
+      } catch (e) {
+        /* нет связи с фоном — просто кнопка */
+      }
+    }
   }
   paint();
 }
@@ -280,8 +288,7 @@ export function initVideoTldr(deps) {
     }
     const act = ev.target.closest("[data-tldr]")?.dataset.tldr;
     if (!act || !viewVid) return;
-    if (act === "go") void summarize(viewVid);
-    else if (act === "redo") void summarize(viewVid);
+    if (act === "go" || act === "redo") summarize(viewVid);
     else if (act === "cancel") cancel(viewVid);
     else if (act === "settings") D.setTab("settings");
     else if (act === "copy" && entry) {

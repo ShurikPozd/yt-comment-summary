@@ -79,6 +79,7 @@ b.on(async (m) => {
       b.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sid).catch(() => {});
       return;
     }
+    if (request.url.endsWith("/api/chat")) await log.hold; // «ИИ думает», пока тест не отпустит
     b.send(
       "Fetch.fulfillRequest",
       {
@@ -972,6 +973,102 @@ await step("сводка комментариев доходит до запро
   must(all.includes("Наконец-то понятное объяснение"), "в запросе к ИИ нет собранных комментариев");
   must(body.model === "e2e-model", "в запросе не та модель: " + body.model);
   return `запрос к ${new URL(req.url).host}${new URL(req.url).pathname}, сообщений: ${body.messages?.length}, модель ${body.model}`;
+});
+
+const openPanel = async () => {
+  await b.send("Target.activateTarget", { targetId: watch.targetId });
+  const p = await openTab(`chrome-extension://${EXT}/sidepanel/sidepanel.html`, { newWindow: true });
+  must(await until(p.sid, "document.readyState === 'complete' && !document.documentElement.classList.contains('booting')", 10000), "панель не загрузилась");
+  return p;
+};
+const chats = () => log.ai.filter((x) => x.url.endsWith("/api/chat")).length;
+
+await step("«О видео»: пересказ не прерывается, если закрыть панель", async () => {
+  const key = `tldr:${VIDEO.id}`;
+  // анализ из прошлого шага дописывается в фоне — его запросы не путаем со своими
+  await until(sw, `chrome.storage.session.get("summary:${VIDEO.id}").then((o) => Boolean(o["summary:${VIDEO.id}"]))`, 8000);
+  await swEval(`chrome.storage.local.remove("${key}")`);
+  let release;
+  log.hold = new Promise((r) => (release = r));
+  try {
+    let p = await openPanel();
+    const before = chats();
+    await evalIn(p.sid, "document.querySelector('.tab[data-tab=video]').click()");
+    must(await until(p.sid, "Boolean(document.querySelector('#tldr [data-tldr=go]'))", 4000), "нет кнопки «Пересказать видео»");
+    await evalIn(p.sid, "document.querySelector('#tldr [data-tldr=go]').click()");
+    for (let i = 0; i < 30 && chats() === before; i++) await sleep(200);
+    must(chats() === before + 1, "пересказ не начался");
+    await b.send("Target.closeTarget", { targetId: p.targetId });
+    await sleep(300);
+    p = await openPanel();
+    must(await until(p.sid, "Boolean(document.querySelector('#tldr .tldr-run'))", 4000), "после открытия панели не видно, что пересказ идёт");
+    await b.send("Target.closeTarget", { targetId: p.targetId });
+    release();
+    must(await until(sw, `chrome.storage.local.get("${key}").then((o) => o["${key}"]?.about || "")`, 8000), "без панели пересказ не дописался");
+    p = await openPanel();
+    shotSid = p.sid;
+    const got = await until(p.sid, "/Как утеплить дом[^]*Тёплый пол/.test(document.getElementById('tldr').textContent)", 4000);
+    must(got && chats() === before + 1, `готового пересказа в панели нет (запросов: ${chats() - before})`);
+  } finally {
+    release();
+    log.hold = null;
+  }
+});
+
+// панель закрыли посреди анализа — он идёт в фоне; открыли — тот же ход, потом готовая сводка
+await step("анализ не прерывается, если закрыть панель", async () => {
+  const key = `summary:${VIDEO.id}`;
+  const run = "(() => { const c = document.getElementById('btn-cancel-analyze'); return c && !c.classList.contains('hidden') && document.getElementById('summary-placeholder').textContent; })()";
+  // прошлый шаг мог оставить сводку или анализ
+  for (const t of await b.send("Target.getTargets").then((r) => r.targetInfos)) if (t.url.includes("/sidepanel/")) await b.send("Target.closeTarget", { targetId: t.targetId });
+  await until(sw, `chrome.storage.session.get("${key}").then((o) => Boolean(o["${key}"]))`, 8000);
+  await swEval(`Promise.all([chrome.storage.session.remove("${key}"), chrome.storage.local.remove("hist:${VIDEO.id}")])`);
+  let release;
+  log.hold = new Promise((r) => (release = r));
+  try {
+    let p = await openPanel();
+    const before = chats();
+    await evalIn(p.sid, "document.getElementById('btn-analyze').click()");
+    for (let i = 0; i < 30 && chats() === before; i++) await sleep(200);
+    must(chats() === before + 1, "анализ не начался");
+    await b.send("Target.closeTarget", { targetId: p.targetId });
+    await sleep(500);
+    // открыли снова: анализ идёт, второй раз не запускается
+    p = await openPanel();
+    const note = await until(p.sid, run, 4000);
+    must(/Читаю комментарии/.test(note || ""), `после открытия панели не видно, что анализ идёт: ${note}`);
+    must(await evalIn(p.sid, "document.getElementById('btn-analyze').disabled"), "кнопка «Анализировать» доступна посреди анализа");
+    await b.send("Target.closeTarget", { targetId: p.targetId });
+    await sleep(300);
+    release();
+    must(await until(sw, `chrome.storage.session.get("${key}").then((o) => o["${key}"]?.summary || "")`, 10000), "без панели сводка не дописалась");
+    must(chats() === before + 2, `запросов к ИИ: ${chats() - before}, а нужно 2`);
+    p = await openPanel();
+    shotSid = p.sid;
+    const got = await until(p.sid, "(() => { const t = document.getElementById('summary-text').innerText; return /хвалят понятное/.test(t) && t + ' | ' + document.getElementById('summary-topics').innerText; })()", 5000);
+    must(got && /Утепление стен/.test(got), `готовой сводки в панели нет: ${got}`);
+    // отмена и ошибка: кнопка снова доступна, причина видна и после закрытия панели
+    log.hold = new Promise((r) => (release = r));
+    await evalIn(p.sid, "document.getElementById('btn-analyze').click()");
+    must(await until(p.sid, run, 3000), "повторный анализ не начался");
+    await evalIn(p.sid, "document.getElementById('btn-cancel-analyze').click()");
+    must(await until(p.sid, "!document.getElementById('btn-analyze').disabled && /хвалят понятное/.test(document.getElementById('summary-text').innerText)", 3000), "после отмены прежняя сводка не вернулась");
+    release();
+    log.fail = true;
+    await evalIn(p.sid, "document.getElementById('btn-analyze').click()");
+    await sleep(100);
+    await b.send("Target.closeTarget", { targetId: p.targetId });
+    must(await until(sw, 'chrome.storage.session.get("analyze:fail").then((o) => o["analyze:fail"]?.error || "")', 10000), "ошибка анализа не записалась");
+    p = await openPanel();
+    const err = await until(p.sid, "document.querySelector('#summary-placeholder .error-box')?.innerText || ''", 4000);
+    must(/Не получилось обновить/.test(err || ""), `причина сбоя не видна: ${err}`);
+    must(/хвалят понятное/.test(await evalIn(p.sid, "document.getElementById('summary-text').innerText")), "прежняя сводка пропала из-за ошибки");
+  } finally {
+    release();
+    log.hold = null;
+    log.fail = false;
+  }
+  return "закрыли дважды — дописалась; отмена и ошибка";
 });
 
 // ---------- итог ----------
