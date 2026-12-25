@@ -11,6 +11,7 @@
 import { openPanel } from "../panel-window.js";
 import { icon } from "../sidepanel/icons.js";
 import { sync, useCatalog } from "./catalog.js";
+import { inField } from "./keep.js";
 import "./more-menu.js"; // «⋯ Ещё» в шапке: редкие действия (в нём и #where)
 import { loadQueue, onQueueGridClick, refreshTabsCount } from "./queue-view.js";
 import { $, EMBED, SORTS, STALE, esc, state } from "./state.js";
@@ -204,7 +205,7 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName || "");
+  const typing = inField(document.activeElement);
   if (!typing && (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k"))) {
     e.preventDefault();
     $("#q").focus();

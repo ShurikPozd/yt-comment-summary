@@ -536,7 +536,13 @@
     .pill.main:hover { background: #c80027; }
     :host([dark]) .pill.main:hover { background: #ff2149; }
     button:focus-visible, input:focus-visible { outline: 2px solid #ff3b5c; outline-offset: 2px; }
-    .list { list-style: none; margin: 0; padding: 6px 8px 8px; max-height: min(420px, 55vh); overflow: auto; scrollbar-width: thin; }
+    .list { list-style: none; margin: 0; padding: 6px 8px 8px; max-height: min(420px, 55vh); overflow: auto; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .list::-webkit-scrollbar { width: 12px; }
+    .list::-webkit-scrollbar-track { background: transparent; }
+    .list::-webkit-scrollbar-button { display: none; }
+    .list::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(127, 127, 127, .5) content-box; }
+    .list::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 127, 127, .8); }
     .list.scroll { overscroll-behavior: contain; }
     .row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 4px 4px 8px; border-radius: 10px; }
     .row:hover, .row:focus-within { background: rgba(0,0,0,.05); }

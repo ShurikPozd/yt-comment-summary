@@ -12,6 +12,7 @@
 import "../notes-core.js";
 import { serverSettings } from "../bot-settings.js";
 import { icon } from "../sidepanel/icons.js";
+import { inField } from "./keep.js";
 import { saveHash } from "./library.js";
 import { $, esc, nf, state } from "./state.js";
 import { fmtLen } from "./view-lib.js";
@@ -269,17 +270,28 @@ function renderBody() {
       </div></div>`;
     return;
   }
-  const keep = nv.editing ? box.querySelector(".nt-in")?.value : null;
+  const keep = draft(box);
   box.innerHTML = list.map((v) => cardHtml(v, ws)).join("");
   focusEdit(box, keep);
+}
+
+// недописанная правка той же заметки — переживает перерисовку
+function draft(root) {
+  const inp = root.querySelector(".nt-in");
+  const row = inp?.closest(".nt-row");
+  if (!row || row.dataset.vid !== nv.editing?.id || Number(row.dataset.at) !== nv.editing.at) return null;
+  return { text: inp.value, from: inp.selectionStart, to: inp.selectionEnd, focus: document.activeElement === inp };
 }
 
 function focusEdit(root, keep) {
   const inp = root.querySelector(".nt-in");
   if (!inp) return;
-  if (keep != null) inp.value = keep;
+  if (keep) inp.value = keep.text;
+  // поле только что открыли — курсор в конец; дорисовали под рукой — курсор, где был,
+  // а если человек уже ушёл в поиск, фокус у него не отбираем
+  if (keep && !keep.focus) return;
   inp.focus({ preventScroll: true });
-  inp.setSelectionRange(inp.value.length, inp.value.length);
+  inp.setSelectionRange(keep?.from ?? inp.value.length, keep?.to ?? inp.value.length);
 }
 
 // ---------- заметки под встроенным плеером (любой раздел) ----------
@@ -305,7 +317,7 @@ function renderUnder() {
   const r = watch.rec;
   if (v && r && (!v.title || !v.channel)) void mutate((s) => C.setMeta(s, id, { title: r.title, channel: r.channel, len: r.len }));
   const items = v?.items || [];
-  const keep = nv.editing?.id === id ? box.querySelector(".nt-in")?.value : null;
+  const keep = draft(box);
   box.innerHTML = `<div class="w-nh"><span class="w-nt">${SVG(NOTE)}<b>Заметки</b><span>${items.length ? C.notesWord(items.length) : "нет заметок"} · новая — <kbd>N</kbd></span></span>
       ${items.length ? `<button type="button" class="ghost" data-nt="copy-v" data-vid="${esc(id)}" title="Скопировать заметки с таймкодами-ссылками">${icon("copy", { size: 16 })}Копировать</button>` : ""}</div>
     ${items.length ? `<ol class="nt-items">${items.map((n) => rowHtml(id, n)).join("")}</ol>` : ""}`;
@@ -498,7 +510,7 @@ document.addEventListener("keydown", (e) => {
   // N во встроенном плеере, когда фокус на странице, а не в плеере: передаём плееру
   // (notes.js во фрейме откроет поле заметки) и отдаём ему фокус
   if (!enabled || !watch.on || !watch.frame || e.code !== "KeyN" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName || "")) return;
+  if (inField(e.target)) return;
   e.preventDefault();
   watch.frame.focus();
   watch.frame.contentWindow?.postMessage({ ytcsNote: "open" }, "https://www.youtube.com");

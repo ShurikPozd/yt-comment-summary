@@ -25,6 +25,7 @@ import { MODULES, createLoader } from "../lazy-bg.js";
 import { moveIds, rangeIds, restoreAt, snapshot } from "../library/multi-core.js";
 import { moveBefore, moveSteps, undoSteps } from "../queue-core.js";
 import * as QT from "../library/queue-tidy-core.js";
+import { inField, openList } from "../library/keep.js";
 import { SHIFT, addDoc, chunkSegments, createIndex, decodeBlocks, encodeBlocks, pack, searchSubs, snippet, unpack, words } from "../library/subs-core.js";
 
 let failed = 0;
@@ -2978,6 +2979,15 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(M.cardTime(cid, `/watch?v=${cid}&t=120s`, `/watch?v=${cid}&t=120s`) === 0 && M.cardTime(cid, "", `/watch?v=${cid}&t=120s`) === 0, "карточка: «продолжить с места» YouTube — меню с начала");
   ok(M.cardTime(cid, `/watch?v=${cid}&t=754s`, `/watch?v=${cid}&t=120s`) === 754 && M.cardTime(cid, `/watch?v=${cid}&t=90s`, `/watch?v=${cid}`) === 90, "ссылка на момент в карточке (главы) — её время");
   ok(M.cardTime(cid, "/watch?v=zzzzzzzzzzz&t=90s", `/watch?v=${cid}`) === 0 && M.cardTime(cid, `/watch?v=${cid}`, `/watch?v=${cid}`) === 0 && M.cardTime(cid, "/@channel", "") === 0, "чужое видео, без времени, канал — 0");
+}
+
+// поля и раскрытые списки: клавиши — туда, а не странице
+{
+  const el = (up, open = false) => ({ closest: (q) => (q.split(", ").includes(up) ? {} : null), matches: () => open });
+  ok(inField(el("select")) && inField(el("input")) && inField({ isContentEditable: true }), "строка открытого списка и поле — это ввод");
+  ok(!inField(el("button")) && !inField(null) && !inField({}), "кнопка и пустота — не ввод");
+  const lists = [el("select"), el("select", true)];
+  ok(openList({ querySelectorAll: () => lists }) === lists[1] && openList({ querySelectorAll: () => [] }) === null, "открытый список находится среди закрытых");
 }
 
 console.log(`автопроверки: ${passed} прошло${failed ? `, ${failed} не прошло` : ""}`);

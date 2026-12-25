@@ -153,7 +153,7 @@
     .top { display: flex; align-items: flex-start; gap: 12px; margin: 0 -20px; padding: 0 20px 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
     .heads { flex: 1; min-width: 0; }
     h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; }
-    .sub { margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a6a6ad; font-size: 13px; }
+    .sub { margin-top: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #a6a6ad; font-size: 13px; line-height: 17px; }
 
     button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center;
       justify-content: center; gap: 6px; height: 36px; padding: 0 14px 1px; border-radius: 10px;
@@ -174,16 +174,21 @@
     input::placeholder { color: #8e8e95; }
     input:focus { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5); }
 
-    .list { flex: 1 1 auto; flex-shrink: 1; min-height: 120px; max-height: 52vh; overflow: auto; overscroll-behavior: contain; margin: 0 -8px;
-      padding: 0 8px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+    .list { flex: 1 1 auto; flex-shrink: 1; min-height: 120px; max-height: 52vh; overflow: auto; overscroll-behavior: contain; margin: 0 -12px 0 -8px;
+      padding: 0 0 0 8px; scrollbar-gutter: stable; } /* полоса — в поле окна, строки вровень с поиском */
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .list::-webkit-scrollbar { width: 12px; }
+    .list::-webkit-scrollbar-track { background: transparent; }
+    .list::-webkit-scrollbar-button { display: none; }
+    .list::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .28) content-box; }
+    .list::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .5); }
     .sec { padding: 10px 4px 6px; color: #8e8e95; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
     .sec.act { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 4px 4px; }
     .tune { height: 34px; padding: .7px 12px 0; font-size: 13px; }
     .back { flex: none; padding: 3px 14px 0 8px; gap: 2px; }
-    .back svg { transform: translateY(-1.4px); }
+    .back svg { transform: translateY(-1.8px); }
     .back[hidden], .all[hidden] { display: none; }
     .all { height: 42px; padding: 1px 16px 0; font-size: 15px; }
-    .wrap.tuning .sub { white-space: normal; }
     .row { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 56px; padding: 6px 8px;
       border-radius: 12px; background: none; text-align: left; font-weight: 500; }
     .row:hover { background: rgba(255, 255, 255, .07); }
@@ -193,7 +198,7 @@
     .thumb svg { width: 20px; height: 20px; }
     .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .txt { flex: 1; min-width: 0; }
-    .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14.5px; color: #f1f1f1; }
+    .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; line-height: 19px; font-size: 14.5px; color: #f1f1f1; }
     .t mark { background: rgba(255, 59, 92, .32); color: #fff; border-radius: 3px; padding: 0 1px; }
     .m { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: #8e8e95; font-size: 12.5px;
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

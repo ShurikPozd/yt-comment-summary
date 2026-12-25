@@ -1108,10 +1108,16 @@
     /* ножницы — контурные: линии толще, чтобы не выглядели бледнее залитых значков YouTube */
     .ytcs-clipbtn svg { stroke-width: 2.2; }
     :is(.ytcs-btn, .ytcs-pbtn):hover { opacity: 1; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .ytcs-menu::-webkit-scrollbar { width: 12px; }
+    .ytcs-menu::-webkit-scrollbar-track { background: transparent; }
+    .ytcs-menu::-webkit-scrollbar-button { display: none; }
+    .ytcs-menu::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .28) content-box; }
+    .ytcs-menu::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .5); }
     .ytcs-menu {
       position: absolute; right: 12px; bottom: 64px; z-index: 75;
       width: 300px; max-width: calc(100% - 24px); padding: 8px 0;
-      box-sizing: border-box; max-height: calc(100% - 76px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; /* маленький плеер — меню прокручивается, а не обрезается */
+      box-sizing: border-box; max-height: calc(100% - 76px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; /* маленький плеер — меню прокручивается, а не обрезается */
       background: rgba(28, 28, 30, .86);
       -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
       border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .06);

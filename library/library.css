@@ -85,9 +85,39 @@
 
 * {
   box-sizing: border-box;
-  /* скроллбары — тонкие, в цвет расширения (как в боковой панели) */
+}
+
+/* Полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок, в цвет темы. Место под неё
+   закреплено (scrollbar-gutter), чтобы содержимое не прыгало, когда список вырос или сжался */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 44px;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+/* выпадающий список рисует свою полосу сам: псевдоэлементы прокрутки ему недоступны */
+select::picker(select) {
   scrollbar-width: thin;
-  scrollbar-color: var(--bg-hover) transparent;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
 }
 
 /* ленты кнопок, которые листаются вбок (колесом мыши тоже): затухание у края */
@@ -102,6 +132,10 @@
 .h-scroll.at-end {
   -webkit-mask-image: none;
   mask-image: none;
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 html,
@@ -445,18 +479,18 @@ body[data-view="queue"] .seg .modes {
 }
 
 @supports (appearance: base-select) {
-  .sort select,
-  .sort select::picker(select) {
+  :is(.sort, .q-offer) select,
+  :is(.sort, .q-offer) select::picker(select) {
     appearance: base-select;
   }
-  .sort select {
+  :is(.sort, .q-offer) select {
     display: flex;
     align-items: center;
     gap: 12px;
     background-image: none;
     padding-right: 14px;
   }
-  .sort select::picker-icon {
+  :is(.sort, .q-offer) select::picker-icon {
     content: "";
     width: 12px;
     height: 12px;
@@ -465,10 +499,10 @@ body[data-view="queue"] .seg .modes {
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5l3-3'/%3E%3C/svg%3E") center / contain no-repeat;
     transition: rotate var(--t-fast) var(--ease);
   }
-  .sort select:open::picker-icon {
+  :is(.sort, .q-offer) select:open::picker-icon {
     rotate: 180deg;
   }
-  .sort select::picker(select) {
+  :is(.sort, .q-offer) select::picker(select) {
     margin-top: 4px;
     padding: 4px;
     border: 1px solid var(--border-strong);
@@ -482,16 +516,16 @@ body[data-view="queue"] .seg .modes {
     transition: opacity 0.16s ease-out, scale 0.16s var(--ease), overlay 0.16s allow-discrete, display 0.16s allow-discrete;
   }
   @starting-style {
-    .sort select:open::picker(select) {
+    :is(.sort, .q-offer) select:open::picker(select) {
       opacity: 0;
       scale: 0.97;
     }
   }
-  .sort select:not(:open)::picker(select) {
+  :is(.sort, .q-offer) select:not(:open)::picker(select) {
     opacity: 0;
     scale: 0.97;
   }
-  .sort option {
+  :is(.sort, .q-offer) option {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -501,12 +535,12 @@ body[data-view="queue"] .seg .modes {
     font-size: 0.92rem;
     cursor: pointer;
   }
-  .sort option:hover,
-  .sort option:focus-visible {
+  :is(.sort, .q-offer) option:hover,
+  :is(.sort, .q-offer) option:focus-visible {
     outline: none;
     background: var(--bg-hover);
   }
-  .sort option::checkmark {
+  :is(.sort, .q-offer) option::checkmark {
     order: 1;
     margin-left: auto;
     content: "";
@@ -515,7 +549,7 @@ body[data-view="queue"] .seg .modes {
     background: var(--accent);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5'/%3E%3C/svg%3E") center / contain no-repeat;
   }
-  .sort option:checked {
+  :is(.sort, .q-offer) option:checked {
     font-weight: 600;
   }
 }
@@ -569,9 +603,10 @@ body[data-view="queue"] .seg .modes {
   gap: 2px;
   overflow: auto;
   overscroll-behavior: contain;
-  margin: 0 -6px;
-  padding: 0 6px 8px;
-  scrollbar-width: thin;
+  /* полоса — в промежутке между колонками, строки доходят до края колонки */
+  margin: 0 -12px 0 -6px;
+  padding: 0 0 8px 6px;
+  scrollbar-gutter: stable;
 }
 
 .pl {
@@ -612,10 +647,14 @@ body[data-view="queue"] .seg .modes {
 }
 
 .pl-name {
-  font-weight: 560;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  padding-bottom: 1px; /* Segoe: заглавные ниже середины */
+  font-weight: 560;
+  line-height: round(1.3em, 2px);
 }
 
 .pl-count {
@@ -728,9 +767,8 @@ mark {
   margin-top: -4px;
   color: var(--muted);
   font-size: 0.88rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: round(1.45em, 1px);
+  overflow-wrap: break-word; /* не помещается — переносится целыми словами, без «…» */
 }
 
 .pls {
@@ -847,10 +885,12 @@ mark {
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
+    scrollbar-gutter: auto;
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     gap: 8px;
-    padding-bottom: 2px;
+    margin: 0 -6px;
+    padding: 0 6px 2px;
   }
   .pl-list.at-end {
     -webkit-mask-image: none;
@@ -864,6 +904,9 @@ mark {
     border-radius: 999px;
     background: var(--bg-3);
     flex: none;
+  }
+  .pl .pl-name {
+    -webkit-line-clamp: 1;
   }
   .pl-thumb,
   .pl-sep {
@@ -1198,8 +1241,9 @@ body.l-none #list-bar {
   gap: 12px;
   overflow: auto;
   overscroll-behavior: contain;
+  margin-right: -12px;
   padding-bottom: 8px;
-  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .q-card {
@@ -1266,6 +1310,22 @@ details.q-set[open] > summary::after {
 
 details.q-set:not([open]) > summary {
   margin: 0;
+}
+
+/* раскрывается плавно */
+@media (prefers-reduced-motion: no-preference) {
+  details.q-set {
+    interpolate-size: allow-keywords;
+  }
+  details.q-set::details-content {
+    height: 0;
+    overflow: clip;
+    overflow-clip-margin: 6px;
+    transition: height 0.28s var(--ease), content-visibility 0.28s allow-discrete;
+  }
+  details.q-set[open]::details-content {
+    height: auto;
+  }
 }
 
 /* заголовок карточки колонки — как остальные заголовки: крупно и обычными буквами */
@@ -1426,7 +1486,8 @@ details.q-set[open] > summary.q-h {
   gap: 8px;
 }
 
-.q-offer select {
+/* :where — чтобы вид раскрытого списка (@supports выше) был главнее */
+:where(.q-offer) select {
   height: 2.3rem;
   padding: 0 2.2rem 0 12px;
   border-radius: var(--r-s);
@@ -1767,8 +1828,8 @@ body[data-watch] .body {
 .w-list {
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 8px 10px;
-  scrollbar-width: thin;
+  padding: 0 0 10px 12px;
+  scrollbar-gutter: stable;
 }
 
 .w-item {
@@ -1872,6 +1933,7 @@ body[data-triage] .watch {
 
 .t-top {
   display: flex;
+  min-height: 50px; /* чётная высота — карточка и кнопки ниже стоят на целых px */
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
@@ -1951,6 +2013,8 @@ body[data-triage] .watch {
 
 .t-thumb {
   position: relative;
+  width: round(down, 100%, 16px); /* высота — целые px: кнопки ниже стоят ровно */
+  margin: 0 auto;
   aspect-ratio: 16 / 9;
   border-radius: var(--r-l);
   overflow: hidden;
@@ -1978,11 +2042,12 @@ body[data-triage] .watch {
 .t-info h2 {
   margin: 0;
   font-size: 1.45rem;
-  line-height: 1.3;
+  line-height: round(1.3em, 2px);
 }
 
 .t-facts {
   margin-top: 6px;
+  line-height: round(1.45em, 2px);
   color: var(--muted);
 }
 
@@ -2385,6 +2450,7 @@ button.primary:hover .key {
 /* кнопка, нет субтитров, ошибки — ровно по центру панели */
 .tt-empty {
   margin: auto;
+  padding-bottom: 1.5px; /* кнопка — на целых px: плашка «Пробел» не размывается */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2395,8 +2461,8 @@ button.primary:hover .key {
 .tt-ic {
   display: grid;
   place-items: center;
-  width: 3.3rem;
-  height: 3.3rem;
+  width: round(3.3rem, 2px);
+  height: round(3.3rem, 2px);
   margin-bottom: 14px;
   border-radius: 50%;
   background: var(--accent-soft);
@@ -2406,13 +2472,13 @@ button.primary:hover .key {
 .tt-empty b {
   font-size: 1.2rem;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: round(1.3em, 2px);
 }
 
 .tt-empty p {
   margin: 8px 0 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: round(1.5em, 2px);
   text-wrap: pretty;
 }
 
@@ -2424,7 +2490,8 @@ button.primary:hover .key {
   font: 600 0.85rem "Segoe UI", Roboto, sans-serif;
 }
 
-.tt-go {
+button.primary.tt-go {
+  height: round(2.9rem, 2px);
   margin-top: 18px;
 }
 
@@ -5205,6 +5272,11 @@ button.ghost > svg,
   top: 0.055em;
 }
 
+/* мелкие кнопки карточек стоят на дробных px — значок чуть выше, чтобы не уходил ниже подписи */
+.chip.act > svg {
+  top: 0.5px;
+}
+
 /* в пустых состояниях кнопки крупнее (2.9rem) — там подпись и так по центру (замер) */
 :is(.empty, .d-ebtns) button.ghost {
   padding-bottom: 0;
@@ -5234,7 +5306,7 @@ button.ghost > svg,
 /* «Разобрать завалы»: крупные кнопки решений — подпись в span, line-height: 1 */
 .t-btn > :is(span, svg) {
   position: relative;
-  top: -1px;
+  top: -0.5px;
 }
 
 /* «Закончить» в шапке разбора: общая добавка .ghost здесь лишняя (текст был на 1px выше) */
@@ -5507,7 +5579,6 @@ body.embed .bk-pick > svg {
   background: var(--bg-2);
   color: var(--fg);
   box-shadow: var(--shadow);
-  scrollbar-width: thin;
   outline: none;
   animation: ctx-in 0.12s var(--ease);
 }
@@ -5849,7 +5920,9 @@ body.embed .pl-pick-btn {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  margin-right: -8px; /* полоса — в поле окошка, строки одной ширины с поиском */
+  padding-right: 0;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -5862,8 +5935,8 @@ body.embed .pl-pick-btn {
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: round(2.6rem, 1px);
-  padding: 0 10px 0.11em; /* Segoe: заглавные ниже середины — строку чуть выше */
+  min-height: round(2.6rem, 1px);
+  padding: 4px 10px 6px; /* Segoe: заглавные ниже середины — строку чуть выше; целые px — строки ниже не съезжают */
   border: 0;
   border-radius: var(--r-s);
   background: transparent;
@@ -5899,9 +5972,12 @@ body.embed .pl-pick-btn {
 }
 
 .pp-name {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  line-height: round(1.3em, 2px);
 }
 
 .pp-n {
@@ -6055,6 +6131,26 @@ body.embed .pl-pick-btn {
   .d-chead .d-gt {
     flex: 1 1 9rem;
   }
+  /* кнопки — ровной сеткой во всю ширину, без одиноких */
+  .d-chead > button.ghost {
+    flex: 1 1 100%;
+  }
+  .d-chead > .d-gacts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .d-chead button.ghost {
+    justify-content: center;
+    padding-inline: 8px;
+  }
+  .d-chead > .d-gacts > :is(:first-child, .danger, :nth-child(2):last-child) {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 340px) {
+    .d-chead > .d-gacts > :not(:first-child) svg {
+      display: none;
+    }
+  }
   .sc .st-range {
     display: flex;
     width: 100%;
@@ -6068,6 +6164,13 @@ body.embed .pl-pick-btn {
     /* 16:9 в целых пикселях — иначе кнопки ниже встают на доли */
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 10px;
+  }
+  /* «Досмотрено» на маленькой обложке — без галочки: иначе плашка упирается в край */
+  .st-v-th .fin {
+    padding: 0 6px;
+  }
+  .st-v-th .fin svg {
+    display: none;
   }
   .st-v-tx b {
     overflow-wrap: break-word;

@@ -2,6 +2,7 @@
 
 import { icon } from "../sidepanel/icons.js";
 import { sync } from "./catalog.js";
+import { keepFocus } from "./keep.js";
 import { saveHash } from "./library.js";
 import { qCardHtml, updateQueue } from "./queue-view.js";
 import { highlight, search } from "./search.js";
@@ -153,6 +154,10 @@ function renderLibSearch() {
 }
 
 export function update({ keep = false } = {}) {
+  // обновились данные, а не раздел — фокус с клавиатуры остаётся, где был
+  return keep ? keepFocus(document.body, () => paint(true)) : paint(false);
+}
+function paint(keep) {
   // «Плейлисты» ещё собираются — строка над видео не нужна (ни счёта, ни порядка)
   document.body.classList.toggle("l-none", state.view === "lib" && !state.cat);
   // каталог ещё собирается — плашку не показываем (пустая, с одним ×, ничего не говорит)

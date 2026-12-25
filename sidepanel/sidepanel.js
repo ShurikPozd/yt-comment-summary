@@ -951,6 +951,8 @@ async function loadHistory(videoId, comments) {
 
 // Список «Недавние сводки» в настройках: клик открывает видео, а панель
 // сразу покажет сохранённую сводку.
+const HIST_SHOWN = 6;
+let histAll = false; // «Показать ещё» нажали
 async function renderHistoryList() {
   const box = $("history-list");
   let entries = [];
@@ -965,7 +967,9 @@ async function renderHistoryList() {
     box.innerHTML = '<div class="hint">Пока пусто — сводки появятся здесь после анализа.</div>';
     return;
   }
-  box.innerHTML = entries
+  // список короткий, остальное — по кнопке: прокрутка внутри прокрутки неудобна
+  const rest = histAll ? 0 : Math.max(0, entries.length - HIST_SHOWN);
+  box.innerHTML = (rest ? entries.slice(0, HIST_SHOWN) : entries)
     .map(
       (e) => `<a class="history-item${e.id === state.videoId ? " current" : ""}" href="https://www.youtube.com/watch?v=${esc(e.id)}" target="_blank" rel="noreferrer">
         <img src="https://i.ytimg.com/vi/${esc(e.id)}/default.jpg" alt="" loading="lazy" />
@@ -975,7 +979,11 @@ async function renderHistoryList() {
         </span>
       </a>`
     )
-    .join("");
+    .join("") + (rest ? `<button type="button" class="ghost hist-more">Показать ещё ${fmtNum(rest)}</button>` : "");
+  box.querySelector(".hist-more")?.addEventListener("click", () => {
+    histAll = true;
+    void renderHistoryList().then(() => box.children[HIST_SHOWN]?.focus({ preventScroll: true }));
+  });
 }
 
 async function clearHistory() {

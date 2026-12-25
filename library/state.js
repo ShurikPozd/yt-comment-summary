@@ -26,6 +26,7 @@ export const $ = (s) => document.querySelector(s);
 export const EMBED = new URLSearchParams(location.search).has("panel");
 if (EMBED) document.body.classList.add("embed");
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const nbsp = (s) => String(s).replace(/ /g, "\u00a0"); // не разрывать: «добавлено 1 день назад» переносится целиком
 export const nf = new Intl.NumberFormat("ru-RU");
 export const plural = (n, one, few, many) => {
   const a = Math.abs(n) % 100;

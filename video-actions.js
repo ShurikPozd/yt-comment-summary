@@ -229,8 +229,13 @@
     .x:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
     .x svg { width: 20px; height: 20px; }
 
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 18px;
-      scrollbar-width: thin; scrollbar-color: var(--bg-3) transparent; }
+    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 8px 18px 20px; scrollbar-gutter: stable; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .body::-webkit-scrollbar { width: 12px; }
+    .body::-webkit-scrollbar-track { background: transparent; }
+    .body::-webkit-scrollbar-button { display: none; }
+    .body::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(127, 127, 127, .5) content-box; }
+    .body::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 127, 127, .8); }
     .phase { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--muted); }
     .bar { height: 4px; margin: 10px 0 16px; border-radius: 99px; background: var(--bg-3); overflow: hidden; }
     .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--acc); transition: width .4s ease-out; }

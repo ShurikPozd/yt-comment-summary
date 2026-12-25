@@ -11,6 +11,7 @@
 
 import { icon } from "../sidepanel/icons.js";
 import { STATS_KEY, VID_DAYS, WATCHED_KEY, cleanStats, cleanWatched, dayKey, watchedList, dayStart, fmtDur, hasData, shiftDay, summarize, totals } from "../stats-core.js";
+import { keepFocus } from "./keep.js";
 import { saveHash } from "./library.js";
 import { $, esc, nf, plural, state } from "./state.js";
 import { closeWatch } from "./watch.js";
@@ -106,7 +107,7 @@ function withSilence(sum) {
 chrome.storage.onChanged.addListener(async (ch, area) => {
   if (area !== "local" || !sv.on || !(ch[STATS_KEY] || ch.settings || ch.silenceSaved)) return;
   await load();
-  render();
+  keepFocus($("#stats"), render);
 });
 
 const statsHash = () => location.hash === "#stats" || new URLSearchParams(location.hash.slice(1)).get("v") === "stats";
@@ -141,7 +142,8 @@ const pct = (x) => {
 };
 // значение и единицы раздельно — число крупно, «ч» и «мин» мельче
 function durHtml(sec) {
-  return esc(fmtDur(sec)).replace(/(\d[\d\s ]*)/g, "<b>$1</b>");
+  // число — без пробела после него: крупный пробел раздвигал «42  ч 22  мин»
+  return esc(fmtDur(sec)).replace(/(\d(?:[\d\s ]*\d)?)/g, "<b>$1</b>");
 }
 
 // ---------- отрисовка ----------

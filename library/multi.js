@@ -10,6 +10,7 @@
 import { icon } from "../sidepanel/icons.js";
 import { sync, useCatalog } from "./catalog.js";
 import { hideMany, queueMany, toast } from "./digest.js";
+import { inField } from "./keep.js";
 import { rangeIds, snapshot } from "./multi-core.js";
 import { qmsg } from "./queue-view.js";
 import { $, EV, esc, nf, state, videosWord } from "./state.js";
@@ -179,7 +180,7 @@ document.addEventListener(
   (e) => {
     if (!sel.ids.size || overlayOpen()) return;
     const t = e.target;
-    if (t && (t.isContentEditable || t.matches?.("input, textarea, select"))) return;
+    if (inField(t)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopImmediatePropagation();

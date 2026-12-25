@@ -8,6 +8,7 @@
 // кнопка «Пересказать» или Пробел; клик по пункту — смотреть с этого места.
 
 import { icon } from "../sidepanel/icons.js";
+import { inField, openList } from "./keep.js";
 import { fmtHours, loadQueue, qLeft, qmsg } from "./queue-view.js";
 import { $, esc, nf, state, videosWord } from "./state.js";
 import { tldrKey, tldrPanelHtml, tldrPreload, tldrShow, tldrStop } from "./triage-tldr.js";
@@ -193,8 +194,10 @@ document.addEventListener(
   "keydown",
   (e) => {
     if (!tri.on || e.altKey || e.metaKey) return;
-    const t = e.composedPath()[0];
-    if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+    // в раскрытом списке «Порядок» стрелки выбирают строку, а Esc закрывает его, а не разбор
+    // (список закрыт, но в фокусе — Esc уже к разбору)
+    const at = e.composedPath()[0];
+    if (openList($("#triage")) || (inField(at) && !(at.tagName === "SELECT" && e.key === "Escape"))) return;
     const k = e.key;
     if ((e.ctrlKey && (k === "z" || k === "я")) || (e.ctrlKey && e.code === "KeyZ")) {
       e.preventDefault();

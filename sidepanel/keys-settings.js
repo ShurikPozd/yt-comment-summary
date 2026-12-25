@@ -15,7 +15,7 @@ function render() {
   const l = C.layout(custom);
   const focus = document.activeElement?.dataset?.key;
   box.innerHTML =
-    `<p class="hint key-msg" role="status">${esc(msg || "Щёлкните по клавишам и нажмите новое сочетание. Esc — отмена, Backspace — выключить.")}</p>` +
+    `<p class="hint key-msg" role="status">${msg ? esc(msg) : "Щёлкните по клавишам и нажмите новое сочетание. <kbd>Esc</kbd> — отмена, <kbd>Backspace</kbd> — выключить."}</p>` +
     LIST.filter(([id]) => !off.includes(id)).map(
       ([id, name, def]) => `<div class="sc key-row"><span>${esc(name)}</span>
         <button type="button" class="key-reset" data-reset="${id}" title="Вернуть ${esc(C.parts(def).join("+"))}" aria-label="Вернуть клавиши по умолчанию: ${esc(name)}" ${l[id] === def ? "hidden" : ""}>↺</button>

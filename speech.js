@@ -134,8 +134,13 @@
     .again:hover, .again:focus-visible { background: #e8002d; outline: none; }
     /* Roboto: заглавные выше середины строки — подпись на 1 px ниже (как в окне заметки) */
     .again span { position: relative; top: 1px; }
-    .list { flex: 1 1 auto; min-height: 0; margin: 6px 0 0; padding: 0 2px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain;
-      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; }
+    .list { flex: 1 1 auto; min-height: 0; margin: 6px 0 0; padding: 0 2px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .list::-webkit-scrollbar { width: 12px; }
+    .list::-webkit-scrollbar-track { background: transparent; }
+    .list::-webkit-scrollbar-button { display: none; }
+    .list::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .28) content-box; }
+    .list::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .5); }
     .list:empty { display: none; }
     .it { display: flex; align-items: flex-start; gap: 12px; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
     .it:hover { background: rgba(255, 255, 255, .06); }

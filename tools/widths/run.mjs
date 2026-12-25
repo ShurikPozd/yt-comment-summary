@@ -4,7 +4,8 @@
 //   WIDTHS_OUT  — папка для снимков (без неё снимки не делаются);
 //   WIDTHS_CDP  — порт уже запущенного Chrome с --remote-debugging-port (например, на Mac через ssh -L);
 //   WIDTHS_ORIGIN — адрес сервера стендов, каким его видит этот Chrome (ssh -R);
-//   WIDTHS_DPR  — плотность экрана (2); WIDTHS_ONLY=360,756 — только эти ширины.
+//   WIDTHS_DPR  — плотность экрана (2); WIDTHS_ONLY=360,756 — только эти ширины;
+//   WIDTHS_SET=700,1920 — страницы (не панель) на этих ширинах вместо обычных.
 // Допустимое — allow.txt рядом: «ключ@ширина | текст :: причина» (регулярные выражения).
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +20,7 @@ const ORIGIN = process.env.WIDTHS_ORIGIN || `http://127.0.0.1:${PORT}`;
 const OUT = process.env.WIDTHS_OUT || "";
 const DPR = Number(process.env.WIDTHS_DPR || 2);
 const only = (process.env.WIDTHS_ONLY || "").split(",").filter(Boolean).map(Number);
+const SET = (process.env.WIDTHS_SET || "").split(",").filter(Boolean).map(Number);
 const keys = process.argv.slice(2);
 // окно Chrome на MacBook 14" — 949 вместе с шапкой Chrome и панелью закладок
 const MUST_H = Number(process.env.WIDTHS_MUST_H || 800);
@@ -38,7 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jobs = [];
 for (const p of PLAN) {
   if (keys.length && !keys.some((k) => (k.endsWith("*") ? p.key.startsWith(k.slice(0, -1)) : p.key === k))) continue;
-  for (const w of p.widths) if (!only.length || only.includes(w)) jobs.push({ ...p, w, tag: `${p.key}@${w}` });
+  for (const w of SET.length && !p.key.startsWith("panel") && !p.key.endsWith("-panel") ? SET : p.widths) if (!only.length || only.includes(w)) jobs.push({ ...p, w, tag: `${p.key}@${w}` });
 }
 if (!jobs.length) {
   console.error("нет таких стендов; есть:", PLAN.map((p) => p.key).join(", "));

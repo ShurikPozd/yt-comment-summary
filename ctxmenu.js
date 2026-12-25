@@ -129,10 +129,16 @@
       overflow: auto; overscroll-behavior: contain; padding: 6px; border-radius: 14px;
       background: var(--bg); color: var(--fg); box-shadow: var(--shadow), 0 0 0 1px var(--line);
       font: 500 15px/20px Roboto, "YouTube Sans", Arial, sans-serif; -webkit-font-smoothing: antialiased;
-      outline: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+      outline: none;
       animation: ctx-in .12s cubic-bezier(.2, .8, .2, 1); }
     :host([glass]) .m { -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
     .m[hidden] { display: none; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .m::-webkit-scrollbar { width: 12px; }
+    .m::-webkit-scrollbar-track { background: transparent; }
+    .m::-webkit-scrollbar-button { display: none; }
+    .m::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(127, 127, 127, .5) content-box; }
+    .m::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 127, 127, .8); }
     @keyframes ctx-in { from { opacity: 0; scale: .97; } }
 
     /* о чём меню — название видео; высота целыми px, чтобы пункты не вставали на долю пикселя */

@@ -451,7 +451,7 @@
     if (!s) return "";
     const h = Math.floor(s / 3600);
     const m = Math.round((s % 3600) / 60);
-    return h ? `${h} ч ${m} мин` : `${Math.max(1, m)} мин`;
+    return (h ? `${h} ч ${m} мин` : `${Math.max(1, m)} мин`).replace(/ /g, "\u00a0"); // время не рвём на две строки
   };
 
   const CSS = `
@@ -499,8 +499,13 @@
     button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     /* галерея: текущее — крупно на всю ширину, остальные — плиткой в две колонки */
     .list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-height: min(640px, 70vh); overflow: auto;
-      overscroll-behavior: contain; padding: 0 8px 10px; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.22) transparent; }
-    :host([dark]) .list { scrollbar-color: rgba(255,255,255,.24) transparent; }
+      overscroll-behavior: contain; padding: 0 0 10px 12px; scrollbar-gutter: stable; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .list::-webkit-scrollbar { width: 12px; }
+    .list::-webkit-scrollbar-track { background: transparent; }
+    .list::-webkit-scrollbar-button { display: none; }
+    .list::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(127, 127, 127, .5) content-box; }
+    .list::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 127, 127, .8); }
     .row { display: flex; flex-direction: column; gap: 7px; min-width: 0; width: 100%; padding: 6px; border: 0; border-radius: 12px;
       background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; transition: background-color .15s ease; }
     .row:hover { background: rgba(0,0,0,.05); }
@@ -521,7 +526,7 @@
     .rt { min-width: 0; padding: 0 2px; }
     .rt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 500 14px/1.35 Roboto, Arial, sans-serif; }
     .row.hero .rt b { font-size: 16px; }
-    .rt span { display: block; margin-top: 3px; color: #606060; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rt span { display: block; margin-top: 3px; color: #606060; font-size: 12px; line-height: 1.35; overflow-wrap: break-word; }
     @media (prefers-reduced-motion: reduce) { .th img { transition: none; } }
     :host([dark]) .rt span { color: #aaa; }
     /* шапка: «Выбрать» и «Вся очередь» рядом */
@@ -532,6 +537,21 @@
     .hbtns .all:not(.sort) { height: 36px; border-radius: 18px; }
     .sort select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 400 14px Roboto, Arial, sans-serif; color-scheme: light; }
     :host([dark]) .sort select { color-scheme: dark; background: #212121; color: #f1f1f1; }
+    /* раскрытый список — в цветах панели, а не системный с синей строкой */
+    @supports (appearance: base-select) {
+      .sort select, .sort select::picker(select) { appearance: base-select; }
+      .sort select { opacity: 1; border: 0; padding: 0; background: none; color: transparent; font-size: 0; }
+      :host([dark]) .sort select { background: none; color: transparent; }
+      .sort select::picker-icon { display: none; }
+      .sort select::picker(select) { position-area: block-end span-inline-start; margin: 6px 0 0; padding: 6px; border: 1px solid rgba(0,0,0,.13);
+        border-radius: 12px; background: #fff; color: #0f0f0f; box-shadow: 0 12px 32px rgba(0,0,0,.22); }
+      :host([dark]) .sort select::picker(select) { border-color: rgba(255,255,255,.14); background: #282828; color: #f1f1f1; }
+      .sort option { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; border-radius: 8px; font: 400 14px Roboto, Arial, sans-serif; cursor: pointer; }
+      .sort option:hover, .sort option:focus-visible { outline: none; background: rgba(127,127,127,.18); }
+      .sort option:checked { font-weight: 500; }
+      .sort option::checkmark { order: 1; margin-left: auto; content: ""; width: 12px; height: 12px; background: #ff3b5c;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5'/%3E%3C/svg%3E") center / contain no-repeat; }
+    }
     .sort:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
     .sline { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 8px; min-height: 28px;
       color: #606060; font-size: 14px; }
@@ -611,8 +631,8 @@
   let host = null;
   let renderTimer = 0;
   const sortOpen = () => {
-    const s = host?.shadowRoot.activeElement;
-    if (s?.tagName !== "SELECT") return false;
+    const s = host?.shadowRoot.activeElement?.closest("select"); // в раскрытом списке фокус — на его строке
+    if (!s) return false;
     try {
       return s.matches(":open");
     } catch (e) {
@@ -657,7 +677,7 @@
       host.shadowRoot.addEventListener("change", (e) => {
         if (e.target.tagName === "SELECT") setSort(e.target.value);
       });
-      host.shadowRoot.addEventListener("focusout", (e) => e.target.tagName === "SELECT" && listDirty && setTimeout(schedule, 350)); // не раньше, чем пройдёт щелчок, закрывший список
+      host.shadowRoot.addEventListener("focusout", (e) => e.target.closest?.("select") && listDirty && setTimeout(schedule, 350)); // не раньше, чем пройдёт щелчок, закрывший список
       host.shadowRoot.addEventListener("dragstart", (e) => e.preventDefault());
       place.prepend(host);
     }
@@ -688,7 +708,7 @@
     host.shadowRoot.innerHTML = `<style>${CSS}</style>
       <div class="box" role="region" aria-label="Очередь">
         <div class="head">
-          <div class="ttl"><b>Очередь</b><span>${i >= 0 ? `${i + 1} из ${total}` : total ? `${total} видео` : "больше ничего нет"}${leftAll ? ` · осталось ≈ ${fmtDur(leftAll)}` : ""}</span></div>
+          <div class="ttl"><b>Очередь</b><span>${i >= 0 ? `${i + 1} из ${total}` : total ? `${total} видео` : "больше ничего нет"}${leftAll ? ` · осталось\u00a0≈\u00a0${fmtDur(leftAll)}` : ""}</span></div>
           <div class="hbtns">
             ${total > 2 ? `<label class="all sort${ordered ? "" : " on"}" title="Порядок: ${esc(SORTS.find(([v]) => v === sort)?.[1].toLowerCase())}">${svg("sort", 18)}<select aria-label="Порядок видео в панели">${SORTS.map(([v, l]) => `<option value="${v}"${v === sort ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
             <button class="all${selMode ? " on" : ""}" data-act="select" aria-pressed="${selMode}" title="Выбрать несколько видео — убрать, наверх или в конец разом (или Ctrl/Shift+клик по видео)" aria-label="Выбрать">${svg("pick", 18)}<span class="lbl">Выбрать</span></button>
@@ -1089,7 +1109,7 @@
 
   // Esc — выйти из выбора
   window.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !selMode || !host?.isConnected) return;
+    if (e.key !== "Escape" || !selMode || !host?.isConnected || sortOpen()) return; // открыт «Порядок» — Esc закрывает его
     selMode = false;
     sel.clear();
     anchor = null;
@@ -1105,7 +1125,7 @@
       // настоящая цель нажатия — даже внутри shadow DOM (окна плейлистов и клипа);
       // на русской раскладке [ и ] — это «х» и «ъ», их печатают
       const t = e.composedPath()[0];
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(t.tagName || ""))) return;
       if (document.getElementById("ytcs-playlists") || document.getElementById("ytcs-clip")) return;
       const id = curId();
       if (e.code === "BracketRight") {

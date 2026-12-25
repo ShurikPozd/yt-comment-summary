@@ -13,9 +13,10 @@
 
 import { icon } from "../sidepanel/icons.js";
 import { DIGEST_STALE, MAX_PAGES, READ_MAX, chKey, channelsOf, enough, groupItems, isNew, isSoon, markAllRead, mergeFeed, newCount, norm, queueable, visible } from "./digest-core.js";
+import { keepFocus } from "./keep.js";
 import { qmsg } from "./queue-view.js";
 import { buildIndex, search } from "./search.js";
-import { $, esc, nf, plural, setSearchHint, state, videosWord } from "./state.js";
+import { $, esc, nbsp, nf, plural, setSearchHint, state, videosWord } from "./state.js";
 import { kv } from "./store.js";
 import { ago, fmtLen, mark } from "./view-lib.js";
 import { openWatch, watchHere } from "./watch.js";
@@ -208,6 +209,9 @@ function searched(list) {
 }
 
 export function updateDigest({ keep = false } = {}) {
+  return keep ? keepFocus(document.body, () => paint(true)) : paint(false);
+}
+function paint(keep) {
   const box = $("#digest");
   setSearchHint($("#q"), dg.items.length ? `Поиск в подписках: ${videosWord(base().length)}` : "", "Поиск в подписках", "Поиск");
   renderStatus();
@@ -245,7 +249,7 @@ function whenText(it) {
   if (it.upAt) return `начнётся ${fmtDate.format(new Date(it.upAt)).replace(",", " в")}`;
   if (it.upText) return it.upText.replace(/^Премьера:\s*/i, "премьера ");
   if (it.ago) return it.ago;
-  return it.seenAt ? `появилось ${ago(it.seenAt)}` : "";
+  return it.seenAt ? nbsp(`появилось ${ago(it.seenAt)}`) : "";
 }
 
 function avatarHtml(url, name, cls = "d-ava") {

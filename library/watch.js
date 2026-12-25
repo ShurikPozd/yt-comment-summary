@@ -2,6 +2,7 @@
 
 import { openPanel } from "../panel-window.js";
 import { icon } from "../sidepanel/icons.js";
+import { inField } from "./keep.js";
 import { myWindowId, saveHash } from "./library.js";
 import { loadQueue, qLeft, qmsg, renderQueueSide } from "./queue-view.js";
 import { $, EMBED, esc, nf, state } from "./state.js";
@@ -286,8 +287,7 @@ document.addEventListener(
   "keydown",
   (e) => {
     if (!watch.on || e.ctrlKey || e.altKey || e.metaKey) return;
-    const t = e.composedPath()[0];
-    if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+    if (inField(e.composedPath()[0])) return;
     if (e.key === "Escape") {
       e.preventDefault();
       closeWatch();

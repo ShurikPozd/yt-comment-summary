@@ -558,7 +558,13 @@
     button svg { width: 20px; height: 20px; flex: none; }
     .x { width: 40px; padding: 0; border-radius: 50%; }
     .list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px;
-      display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
+      display: flex; flex-direction: column; gap: 10px; }
+    /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
+    .list::-webkit-scrollbar { width: 12px; }
+    .list::-webkit-scrollbar-track { background: transparent; }
+    .list::-webkit-scrollbar-button { display: none; }
+    .list::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 6px; background: rgba(127, 127, 127, .5) content-box; }
+    .list::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 127, 127, .8); }
     /* галерея: обложка во всю ширину, под ней название — читается и в узкой колонке */
     .it { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 10px; border-radius: 14px; }
     .it:hover { background: var(--btn); }

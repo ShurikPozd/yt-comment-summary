@@ -1,9 +1,10 @@
 // «Моя библиотека»: раздел «Очередь».
 
 import { icon } from "../sidepanel/icons.js";
+import { keepFocus, onListClosed, openList } from "./keep.js";
 import { saveHash } from "./library.js";
 import { buildIndex, search } from "./search.js";
-import { $, esc, nf, plural, setSearchHint, state, videosWord } from "./state.js";
+import { $, esc, nbsp, nf, plural, setSearchHint, state, videosWord } from "./state.js";
 import { syncMore } from "./more-menu.js";
 import { ago, durOk, fmtLen, mark, more, update } from "./view-lib.js";
 import { openWatch, refreshWatchSide, watch, watchHere } from "./watch.js";
@@ -145,8 +146,8 @@ export function qCardHtml({ d, hits }) {
   const t = state.qpos[r.id] || 0;
   const pct = r.len && t > 5 ? Math.min(100, Math.round((t / r.len) * 100)) : 0;
   const href = qUrl(r);
-  const when = r.addedAt ? `добавлено ${ago(r.addedAt)}` : "";
-  const dur = r.len ? (t > 5 ? `осталось ${fmtHours(qLeft(r))}` : "") : "";
+  const when = r.addedAt ? nbsp(`добавлено ${ago(r.addedAt)}`) : "";
+  const dur = r.len ? (t > 5 ? nbsp(`осталось ${fmtHours(qLeft(r))}`) : "") : "";
   const sub = [r.channel || (r.short ? "Shorts" : ""), dur, when].filter(Boolean);
   const title = r.title || "Видео без названия";
   return `<article class="card" data-qid="${esc(r.id)}">
@@ -201,12 +202,22 @@ export function renderQueueSummary() {
 }
 
 export function renderQueueSide() {
+  const box = $("#q-side");
+  // открыт список «В конце видео предлагать» — перерисовка его бы захлопнула; дорисуем, когда закроют
+  const list = openList(box);
+  if (list) return onListClosed(list, () => state.view === "queue" && renderQueueSide());
+  const y = box.scrollTop;
+  keepFocus(box, () => paintQueueSide(box));
+  box.scrollTop = y;
+}
+
+function paintQueueSide(box) {
   const q = state.queue;
   const leftAll = q.reduce((a, r) => a + qLeft(r), 0);
   const undo = state.qundo && Date.now() - state.qundo.at < 24 * 3600 * 1000 && state.qundo.tabs?.length ? state.qundo : null;
   const fresh = undo && (state.justCollected || Date.now() - undo.at < 2 * 60 * 1000);
   const sw = (key, title, hint) => `<label class="switch"><span>${title}<small>${hint}</small></span><input type="checkbox" data-opt="${key}" ${state.qopts[key] ? "checked" : ""} /></label>`;
-  $("#q-side").innerHTML = `
+  box.innerHTML = `
     ${wlCardHtml()}
     ${
       undo
