@@ -406,7 +406,7 @@
 
           <div class="settings-block">
             <h3>Недавние сводки</h3>
-            <p class="hint">Готовые сводки хранятся на этом компьютере (до 60 видео): при повторном открытии видео сводка появляется сразу, без запросов к Groq.</p>
+            <p class="hint">Готовые сводки хранятся на этом компьютере (до 60 видео): при повторном открытии видео сводка появляется сразу.</p>
             <div id="history-list" class="history-list"></div>
             <button id="btn-clear-history" class="ghost">Очистить историю</button>
             <span id="history-status" class="hint"></span>
@@ -414,16 +414,16 @@
 
           <div class="settings-block">
             <h3>Сервер с ИИ</h3>
-            <label>URL сервера
+            <label>Адрес сервера
               <input id="set-base-url" type="text" placeholder="https://my-bot.onrender.com" spellcheck="false" />
             </label>
-            <label>Секрет (EXT_SECRET из .env бота)
+            <label>Секрет бота
               <input id="set-token" type="password" spellcheck="false" />
             </label>
-            <label>Модель Groq
+            <label>Модель ИИ
               <input id="set-model" type="text" value="qwen/qwen3.8-27b" spellcheck="false" />
             </label>
-            <p class="hint">Расширение зовёт <code>{URL}/api/chat</code> с заголовком <code>X-Sec-Token</code>. Ключ Groq хранится на сервере и не попадает в браузер.</p>
+            <p class="hint">Сводки пишет ИИ через ваш сервер. Секрет — тот же, что в настройках бота.</p>
             <button id="btn-test" class="ghost">Проверить связь</button>
             <span id="test-result"></span>
             <!-- запас бесплатного ИИ на сегодня (сервер /api/limits) -->

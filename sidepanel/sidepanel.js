@@ -273,7 +273,7 @@ const settleOutput = (slot, text) => pacer.settle(slot, text);
 
 function waitNote(prefix, el = $) {
   return (sec) => {
-    el("summary-placeholder").textContent = `${prefix} Жду окно бесплатного лимита Groq: ~${sec} с…`;
+    el("summary-placeholder").textContent = `${prefix} Бесплатный лимит ИИ занят, жду ~${sec} с…`;
   };
 }
 
@@ -651,26 +651,26 @@ function friendlyError(e) {
   // подменяли текстом про входные токены.
   if (isOutputLimitError(e)) {
     const wait = retryAfterMs(e, 0);
-    const tail = wait ? ` Groq велит подождать ~${Math.round(wait / 1000)} с.` : "";
-    return `Groq не принял запрос: превышен лимит ВЫХОДНЫХ токенов (OTPM на free-тарифе — ~1000 ток/мин на всю учётку, бот и расширение делят один ключ).${tail} Расширение подождёт и попробует снова; можно и просто запустить анализ ещё раз.`;
+    const tail = wait ? ` Подождать нужно ~${Math.round(wait / 1000)} с.` : "";
+    return `Бесплатный лимит ИИ на эту минуту закончился (бот и расширение делят его).${tail} Запустите анализ ещё раз чуть позже.`;
   }
   if (isSizeLimitError(e)) {
-    return "Запрос не влезает в контекст модели — это НЕ лимит токенов в минуту, ждать нечего. Уменьшите «Максимум комментариев» в настройках или запустите анализ на меньшем объёме.";
+    return "Комментариев слишком много для одного запроса, ждать не поможет. Уменьшите «Максимум комментариев» в настройках.";
   }
   if (isInputLimitError(e)) {
-    return "Groq не принял запрос: превышен лимит ВХОДНЫХ токенов (ITPM на free-тарифе, ~7000 ток/мин на всю учётку — бот и расширение делят один ключ). Расширение ждёт окно и режет комментарии на части автоматически — просто запустите анализ ещё раз.";
+    return "Бесплатный лимит ИИ на эту минуту закончился (бот и расширение делят его). Подождите минуту и запустите анализ ещё раз.";
   }
   if (/Модель не ответила/.test(s)) {
-    return "Модель Groq не ответила (временный сбой или лимит). Запустите анализ ещё раз — обычно со второй попытки проходит.";
+    return "ИИ не ответил (временный сбой или лимит). Запустите анализ ещё раз — обычно со второй попытки проходит.";
   }
   if (/таймаут|timeout|Сервер недоступен|Failed to fetch|fetch failed/i.test(s)) {
-    return "Не удалось связаться с сервером: возможно, Render спит (холодный старт ~50 сек) или нет связи с интернетом. Нажмите «Проверить связь» в настройках и попробуйте ещё раз.";
+    return "Не удалось связаться с сервером: возможно, он просыпается (это до минуты) или нет интернета. Нажмите «Проверить связь» в настройках и попробуйте ещё раз.";
   }
   if (/403|Отказано прокси|forbidden/i.test(s)) {
-    return "Прокси-сервер отклонил запрос: проверьте правильность URL, секрета и то, что сервер обновлён (Render деплоит из GitHub автоматически).";
+    return "Сервер отклонил запрос: проверьте адрес и секрет в настройках.";
   }
   if (/400|413/.test(s)) {
-    return "Запрос слишком большой или отклонён прокси: попробуйте уменьшить «Максимум комментариев» в настройках.";
+    return "Запрос слишком большой: попробуйте уменьшить «Максимум комментариев» в настройках.";
   }
   return s || "Неизвестная ошибка";
 }
@@ -1358,7 +1358,7 @@ function detachAnalysis() {
 async function analyze() {
   if (state.analyzing) return;
   if (!proxy.configured) {
-    showToast("Заполни настройки прокси (URL, секрет, модель).");
+    showToast("Заполните в настройках «Сервер с ИИ»: адрес, секрет, модель.");
     setTab("settings");
     return;
   }
@@ -1521,8 +1521,8 @@ async function analyze() {
     const processPortion = async (portion, localBase, depth, rateTries = 0) => {
       if (!portion.length) return true;
       if (!live()) return false;
-      if (depth > 6) throw new Error("Слишком много дроблений (комментарии слишком большие или лимит исчерпан)");
-      if (rateTries > 3) throw new Error("Groq держит лимит выходных токенов дольше 3 минут — сделайте перерыв и запустите анализ ещё раз.");
+      if (depth > 6) throw new Error("Комментарии слишком большие или лимит ИИ закончился");
+      if (rateTries > 3) throw new Error("Лимит ИИ не освободился за 3 минуты — сделайте перерыв и запустите анализ ещё раз.");
 
       // оцениваем токены порции; если она уже мала для лимита, но всё равно
       // получили 429 — значит уперлись в общий бюджет бота+расширения: ждём окно.
@@ -1555,7 +1555,7 @@ async function analyze() {
         if (isOutputLimitError(e)) {
           const waitMs = Math.max(30000, retryAfterMs(e, 30000));
           uiEl("summary-placeholder").textContent =
-            `Groq: лимит выходных токенов (OTPM) — жду окно ~${Math.round(waitMs / 1000)} с, затем повтор…`;
+            `Бесплатный лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
           // Сдвигаем и локальный бюджет, иначе paceRequest сразу повторит запрос.
           pushBudgetAfterOutputError(waitMs);
           await sleep(waitMs);
@@ -1564,7 +1564,7 @@ async function analyze() {
         }
         // Настоящий лимит ВХОДНЫХ токенов (413/ITPM) — тут помогает дробление.
         if (isInputLimitError(e) && portion.length > 1) {
-          uiEl("summary-placeholder").textContent = `Лимит входных токенов Groq — дроблю и жду окно…`;
+          uiEl("summary-placeholder").textContent = `Комментариев много — делю на части…`;
           await sleep(2000);
           const half = Math.ceil(portion.length / 2);
           const okFirst = await processPortion(portion.slice(0, half), localBase, depth + 1);
@@ -1581,7 +1581,7 @@ async function analyze() {
         if (isInputLimitError(e)) {
           const waitMs = Math.max(60000, retryAfterMs(e, 60000));
           uiEl("summary-placeholder").textContent =
-            `Groq: лимит входных токенов (ITPM) — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
+            `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
           await sleep(waitMs);
           return processPortion(portion, localBase, depth, rateTries + 1);
         }
@@ -1589,7 +1589,7 @@ async function analyze() {
         // ждём окно, а не выбрасываем всё уже разобранное.
         if (isRateLimitError(e) && rateTries < 3) {
           const waitMs = Math.max(20000, retryAfterMs(e, 30000));
-          uiEl("summary-placeholder").textContent = `Groq: лимит запросов — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
+          uiEl("summary-placeholder").textContent = `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
           await sleep(waitMs);
           return processPortion(portion, localBase, depth, rateTries + 1);
         }
@@ -1672,14 +1672,14 @@ async function analyze() {
         if (isOutputLimitError(fe) && finTry < 3) {
           const waitMs = Math.max(30000, retryAfterMs(fe, 30000));
           uiEl("summary-placeholder").textContent =
-            `Groq: лимит выходных токенов на финальной сводке — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
+            `Осталась общая сводка, лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
           pushBudgetAfterOutputError(waitMs);
           await sleep(waitMs);
           continue;
         }
         if (isRateLimitError(fe) && finTry < 3) {
           const waitMs = Math.max(20000, retryAfterMs(fe, 30000));
-          uiEl("summary-placeholder").textContent = `Groq: лимит запросов — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
+          uiEl("summary-placeholder").textContent = `Бесплатный лимит ИИ занят, жду ~${Math.round(waitMs / 1000)} с, затем повтор…`;
           await sleep(waitMs);
           continue;
         }
@@ -2770,7 +2770,7 @@ async function runSearch() {
       const sys = ask ? ASK_SYSTEM : SEARCH_SYSTEM;
       const user = ask ? askUser(q, subset) : searchUser(q, subset);
       const slot = await paceRequest(estimateRequestTokens(sys, user), 300, (sec) => {
-        $("search-info").textContent = `Жду окно бесплатного лимита Groq: ~${sec} с…`;
+        $("search-info").textContent = `Бесплатный лимит ИИ занят, жду ~${sec} с…`;
       });
       const raw = await proxy.chat(
         [

@@ -245,7 +245,7 @@ function paint() {
   } else if (d) {
     const pts = pickEven(d.points || [], MAX_POINTS);
     const note = [`Пересказ по субтитрам от ${fmtDate(d.updatedAt)}`, d.trimmed ? "видео длинное — по сокращённой расшифровке" : ""].filter(Boolean).join(" · ");
-    html = `${head(`<button type="button" class="tt-mini" data-tt="redo" title="Пересказать заново (потратит бесплатный лимит Groq)">${icon("refresh", { size: 14 })}Заново</button>`)}
+    html = `${head(`<button type="button" class="tt-mini" data-tt="redo" title="Пересказать заново (потратит бесплатный лимит ИИ)">${icon("refresh", { size: 14 })}Заново</button>`)}
       <div class="tt-body"><p class="tt-about">${esc(d.about || "")}</p>${pointsHtml(pts)}<div class="tt-note">${esc(note)}</div></div>`;
   } else if (!cache.has(vid)) {
     html = `${head()}<div class="tt-body">${skeleton}</div>`;

@@ -177,7 +177,7 @@ a {
   background-color: var(--muted);
 }
 
-/* выпадающий список рисует свою полосу сам: псевдоэлементы прокрутки ему недоступны */
+/* выпадающий список рисует свою полосу сам: тонкая, со стрелками (пользователю они нравятся) */
 select::picker(select) {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;

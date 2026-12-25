@@ -157,7 +157,7 @@ function resultHtml(e) {
     ${pointsBlock(e.points || [])}
     <div class="summary-actions tldr-actions">
       <button class="ghost copy-btn" data-tldr="copy" title="Скопировать пересказ текстом">${icon("copy", { size: 14 })}Скопировать</button>
-      <button class="ghost copy-btn" data-tldr="redo" title="Пересказать заново (потратит лимит Groq)">${icon("refresh", { size: 14 })}Пересказать заново</button>
+      <button class="ghost copy-btn" data-tldr="redo" title="Пересказать заново (потратит бесплатный лимит ИИ)">${icon("refresh", { size: 14 })}Пересказать заново</button>
     </div>`;
 }
 

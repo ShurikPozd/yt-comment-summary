@@ -116,7 +116,7 @@ function isTokenLimitErr(e) {
 // Текст «Сервер недоступен» / «таймаут» sidepanel распознаёт и показывает
 // дружелюбное сообщение — не менять формулировки без правки friendlyError().
 const NETWORK_ERR_MSG =
-  "Сервер недоступен (сеть): возможно Render спит (холодный старт ~50 с) или нет связи. Нажмите «Проверить связь» в настройках и попробуйте ещё раз.";
+  "Сервер недоступен (сеть): возможно, он просыпается (это до минуты) или нет интернета. Нажмите «Проверить связь» в настройках и попробуйте ещё раз.";
 const TIMEOUT_ERR_MSG = "Сервер не ответил вовремя (таймаут). Попробуйте ещё раз.";
 const CANCELLED_MSG = "Запрос отменён";
 const CUT_MSG = "Ответ сервера оборвался на середине. Запустите ещё раз.";
@@ -142,14 +142,14 @@ async function errorFromResponse(resp) {
   const data = await resp.json().catch(() => ({}));
   switch (resp.status) {
     case 403:
-      return proxyError("Отказано прокси (403): проверьте секрет / доступ к серверу.", false);
+      return proxyError("Сервер отказал (403): проверьте секрет в настройках.", false);
     case 400:
     case 413:
-      return proxyError(data.error || `Прокси отклонил запрос (${resp.status}).`, false);
+      return proxyError(data.error || `Сервер отклонил запрос (${resp.status}).`, false);
     case 502:
       return proxyError(friendlyLLMError(data), true);
     default:
-      return proxyError(`Прокси ответил ${resp.status}`, resp.status >= 500);
+      return proxyError(`Сервер ответил ошибкой ${resp.status}`, resp.status >= 500);
   }
 }
 
@@ -238,7 +238,7 @@ export class GroqProxy {
   }
 
   async _run(messages, opts) {
-    if (!this.configured) throw new Error("Настройки прокси не заполнены (URL/секрет/модель).");
+    if (!this.configured) throw new Error("Сервер с ИИ не настроен: нужны адрес, секрет и модель.");
     return this.queue.push(async () => {
       // запрос отменённого анализа, дождавшийся своей очереди, не отправляем
       if (opts.signal?.aborted) throw normalizeError(null, false, true);
@@ -298,7 +298,7 @@ export class GroqProxy {
 
       if (!stream) {
         const data = await resp.json();
-        if (!data || typeof data.content !== "string") throw proxyError("Пустой ответ прокси.", true);
+        if (!data || typeof data.content !== "string") throw proxyError("Сервер прислал пустой ответ.", true);
         return data.content;
       }
 
@@ -336,7 +336,7 @@ export class GroqProxy {
           }
         }
       }
-      if (!full) throw proxyError("Пустой ответ прокси.", true);
+      if (!full) throw proxyError("Сервер прислал пустой ответ.", true);
       // сервер всегда завершает поток меткой [DONE]; без неё ответ обрезан
       if (!finished) throw proxyError(CUT_MSG, false);
       return full;

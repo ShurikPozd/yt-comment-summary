@@ -189,7 +189,7 @@ export function cancelledError() {
 // Один запрос с ожиданием окна лимита и повтором на 429 (как у анализа комментариев).
 async function ask(messages, { proxy, pacer, estIn, estOut, maxTokens, stream = false, onDelta, signal, note }) {
   for (let tries = 0; ; tries++) {
-    const slot = await pacer.pace(estIn, estOut, (sec) => note(`Жду окно бесплатного лимита Groq: ~${sec} с…`));
+    const slot = await pacer.pace(estIn, estOut, (sec) => note(`Бесплатный лимит ИИ занят, жду ~${sec} с…`));
     if (signal.aborted) throw cancelledError();
     try {
       const out = stream
@@ -202,14 +202,14 @@ async function ask(messages, { proxy, pacer, estIn, estOut, maxTokens, stream = 
       if (tries >= 3 || isSizeLimitError(e)) throw e;
       if (isOutputLimitError(e)) {
         const w = Math.max(30000, retryAfterMs(e, 30000));
-        note(`Groq: лимит выходных токенов — жду ~${Math.round(w / 1000)} с и повторю…`);
+        note(`Бесплатный лимит ИИ занят — жду ~${Math.round(w / 1000)} с и повторю…`);
         pacer.pushAfterOutputError(w);
         await sleep(w);
         continue;
       }
       if (isRateLimitError(e)) {
         const w = Math.max(20000, retryAfterMs(e, 30000));
-        note(`Groq: лимит запросов — жду ~${Math.round(w / 1000)} с и повторю…`);
+        note(`Бесплатный лимит ИИ занят, жду ~${Math.round(w / 1000)} с и повторю…`);
         await sleep(w);
         continue;
       }
@@ -332,12 +332,12 @@ export function tldrErrorText(e) {
       : "YouTube не отдал субтитры. Обновите страницу (F5) и попробуйте ещё раз.";
   }
   if (isOutputLimitError(e) || isRateLimitError(e)) {
-    return "Бесплатный лимит Groq на эту минуту закончился (бот и расширение делят один ключ). Подождите минуту и попробуйте ещё раз.";
+    return "Бесплатный лимит ИИ на эту минуту закончился (бот и расширение делят один ключ). Подождите минуту и попробуйте ещё раз.";
   }
   if (isSizeLimitError(e)) return "Расшифровка не влезла в запрос к модели. Попробуйте ещё раз — или откройте пересказ в боковой панели.";
-  if (/Модель не ответила/.test(s)) return "Модель Groq не ответила (временный сбой). Попробуйте ещё раз — обычно со второй попытки проходит.";
+  if (/Модель не ответила/.test(s)) return "ИИ не ответил (временный сбой). Попробуйте ещё раз — обычно со второй попытки проходит.";
   if (/таймаут|timeout|Сервер недоступен|Failed to fetch|fetch failed/i.test(s)) {
-    return "Сервер с ИИ не ответил: возможно, Render просыпается (~50 с) или нет интернета. Попробуйте ещё раз через минуту.";
+    return "Сервер с ИИ не ответил: возможно, он просыпается (это до минуты) или нет интернета. Попробуйте ещё раз через минуту.";
   }
   if (/403|Отказано прокси|forbidden/i.test(s)) return "Сервер с ИИ отклонил запрос: проверьте адрес и секрет в настройках боковой панели.";
   return s || "Неизвестная ошибка";

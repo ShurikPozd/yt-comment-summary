@@ -113,13 +113,13 @@ function serverAllowed(url) {
 
 async function checkBot(server, update) {
   const base = String(server?.baseUrl || "").replace(/\/+$/, "");
-  if (!base) return item("bot", "fail", "Не указан адрес сервера.", "Впишите URL сервера в блоке «Сервер с ИИ» и нажмите «Сохранить».");
+  if (!base) return item("bot", "fail", "Не указан адрес сервера.", "Впишите адрес сервера в блоке «Сервер с ИИ».");
   if (!serverAllowed(base))
     return item("bot", "fail", "Этот адрес расширению не разрешён.", "Нужен адрес *.onrender.com или localhost:8080 — поправьте его в блоке «Сервер с ИИ».");
-  if (!server.token) return item("bot", "warn", "Не задан секрет — сводки не заработают.", "Впишите секрет (EXT_SECRET) в блоке «Сервер с ИИ» и нажмите «Сохранить».");
+  if (!server.token) return item("bot", "warn", "Не задан секрет — сводки не заработают.", "Впишите секрет бота в блоке «Сервер с ИИ».");
 
   // Render усыпляет бесплатный сервер: первый запрос будит его до минуты
-  const slow = setTimeout(() => update(item("bot", "run", "Будим сервер — бесплатный Render засыпает, это до минуты…")), 3000);
+  const slow = setTimeout(() => update(item("bot", "run", "Будим сервер — бесплатный сервер засыпает, это до минуты…")), 3000);
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 90000);
@@ -131,7 +131,7 @@ async function checkBot(server, update) {
     }
     if (!r.ok) return item("bot", "fail", `Сервер ответил ошибкой ${r.status}.`, "Загляните в панель Render: сервис мог упасть или ещё разворачивается. Повторите проверку через пару минут.");
   } catch (e) {
-    return item("bot", "fail", "Сервер не отвечает.", "Проверьте интернет и что сервис на Render запущен. Если он только что просыпался — повторите проверку.");
+    return item("bot", "fail", "Сервер не отвечает.", "Проверьте интернет и что сервер запущен. Если он только что просыпался — повторите проверку.");
   } finally {
     clearTimeout(slow);
   }
@@ -141,11 +141,11 @@ async function checkBot(server, update) {
     const ok = await proxy.test();
     return ok
       ? item("bot", "ok", `Сервер и модель отвечают (${server.model || "модель по умолчанию"}).`)
-      : item("bot", "fail", "Модель вернула пустой ответ.", "Обычно это временный сбой Groq — повторите через минуту.");
+      : item("bot", "fail", "Модель вернула пустой ответ.", "Обычно это временный сбой ИИ — повторите через минуту.");
   } catch (e) {
     const m = errText(e);
-    if (/403/.test(m)) return item("bot", "fail", "Сервер не принял секрет (403).", "Сверьте секрет в «Сервер с ИИ» с EXT_SECRET в настройках бота.");
-    if (/429|rate.?limit|tokens per/i.test(m)) return item("bot", "warn", "Сервер работает, но лимит Groq сейчас исчерпан.", "Подождите минуту-другую — лимит бесплатный и восстанавливается сам.");
+    if (/403/.test(m)) return item("bot", "fail", "Сервер не принял секрет (403).", "Сверьте секрет в блоке «Сервер с ИИ» с секретом в настройках бота.");
+    if (/429|rate.?limit|tokens per/i.test(m)) return item("bot", "warn", "Сервер работает, но лимит ИИ сейчас исчерпан.", "Подождите минуту-другую — лимит бесплатный и восстанавливается сам.");
     return item("bot", "fail", m.slice(0, 160), "Повторите проверку; если повторяется — загляните в журнал сервиса на Render.");
   }
 }
