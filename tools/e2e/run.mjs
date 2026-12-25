@@ -818,6 +818,17 @@ await step("«Выберите плейлист»: подходящие — св
   must(found === "1234567", `при поиске порядок: ${found}`);
   await type("");
   must((await evalIn(W, order)) === "5123467", "поиск стёрли — «Подходит» не вернулось");
+  // видео уже лежит в 7-м — он в самом верху, отдельным разделом; убрали прямо здесь — строка остаётся на месте
+  await evalIn(W, "document.querySelectorAll('#e2e-pop toggleable-list-item-view-model').forEach((x) => { const i = document.createElement('i'); i.setAttribute('aria-pressed', 'false'); x.append(i); })");
+  const press = (n, on) => evalIn(W, `document.querySelectorAll('#e2e-pop toggleable-list-item-view-model')[${n - 1}].querySelector('i').setAttribute('aria-pressed', '${on}')`);
+  await press(7, true);
+  must(await until(W, `(${order}) === '7512346'`, 3000), `уже добавленный не сверху: ${await evalIn(W, order)}`);
+  const secs = await evalIn(W, "[...document.querySelectorAll('#e2e-pop [data-ytcs-sec]')].map((x) => x.getAttribute('data-ytcs-sec') + ' ' + x.getAttribute('data-ytcs-pl').slice(-1)).sort().join(', ')");
+  must(secs === "Все плейлисты 1, Подходит 5, Уже добавлено 7", `разделы: ${secs}`);
+  await evalIn(W, "document.querySelectorAll('#e2e-pop toggleable-list-item-view-model')[6].querySelector('.ytListItemViewModelTitle').click()");
+  await press(7, false);
+  await sleep(200);
+  must((await evalIn(W, order)) === "7512346", `строка уехала после щелчка: ${await evalIn(W, order)}`);
   // «Какие плейлисты предлагать»: сняли галочку — плейлиста нет в «Подходит», порядок обычный
   const D = "document.getElementById('ytcs-playlists')?.shadowRoot";
   await evalIn(W, "(() => { document.cookie = 'SAPISID=e2e; path=/'; document.querySelector('#e2e-pop .ytcs-plq button').click(); })()"); // «вход в аккаунт» — только на этот шаг

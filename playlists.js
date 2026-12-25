@@ -356,7 +356,7 @@
     }
     const q = norm(ui.query);
     let html = "";
-    // «Настроить» — в первом же заголовке списка
+    // «Настроить» — у «Подходит», а без подсказок — в первом же заголовке списка
     const sec = (t, first) =>
       first && ui.fitReady ? `<div class="sec act"><span>${t}</span><button class="tune" title="Какие плейлисты предлагать">Настроить</button></div>` : `<div class="sec">${t}</div>`;
     if (ui.tune) {
@@ -373,17 +373,20 @@
       html += swapped ? rows + create : create + rows; // нашлось в другой раскладке — сначала оно
       if (!found.length) html += `<div class="empty">Плейлистов с «${esc(ui.query.trim())}» нет</div>`;
     } else {
-      const fit = ui.fit.map((f) => ({ f, p: ui.items.find((p) => p.id === f.id) })).filter((x) => x.p);
+      // где видео уже лежит (has — как было при открытии: отметили сейчас — строка не прыгает)
+      const inside = ui.items.filter((p) => p.has !== "none");
+      const fit = ui.fit.map((f) => ({ f, p: ui.items.find((p) => p.id === f.id) })).filter((x) => x.p && !inside.includes(x.p));
       const fitIds = fit.map((x) => x.p.id);
+      if (inside.length) html += `${sec("Уже добавлено", !fit.length)}${inside.map((p) => rowHtml(p, [])).join("")}`;
       if (fit.length) html += `${sec("Подходит", true)}${fit.map((x) => rowHtml(x.p, [], x.f.why)).join("")}`;
-      const recentIds = ui.recent.filter((id) => !fitIds.includes(id) && ui.items.some((p) => p.id === id)).slice(0, 5);
+      const recentIds = ui.recent.filter((id) => !fitIds.includes(id) && ui.items.some((p) => p.id === id && !inside.includes(p))).slice(0, 5);
       const recent = recentIds.map((id) => ui.items.find((p) => p.id === id));
       if (recent.length) {
-        html += `${sec("Недавние", !fit.length)}${recent.map((p) => rowHtml(p, [])).join("")}`;
+        html += `${sec("Недавние", !fit.length && !inside.length)}${recent.map((p) => rowHtml(p, [])).join("")}`;
       }
-      if (recent.length || fit.length || ui.fitReady) html += sec(`Все плейлисты · ${ui.items.length}`, !recent.length && !fit.length);
+      if (recent.length || fit.length || inside.length || ui.fitReady) html += sec(`Все плейлисты · ${ui.items.length}`, !recent.length && !fit.length && !inside.length);
       html += ui.items
-        .filter((p) => !recentIds.includes(p.id) && !fitIds.includes(p.id))
+        .filter((p) => !recentIds.includes(p.id) && !fitIds.includes(p.id) && !inside.includes(p))
         .map((p) => rowHtml(p, []))
         .join("");
     }
