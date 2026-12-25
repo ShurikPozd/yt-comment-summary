@@ -703,6 +703,51 @@ await step("свёрнутая плашка «Пропустить» не ска
   return `высота ${ys[0]} при любой панели, «Пропустить» и Enter → 4:40`;
 });
 
+// «Не запускать видео само»: щелчок запускает видео и на занятой странице (событие play
+// приходит через две секунды), и если щелчок достался анимации перехода YouTube (<html>);
+// без щелчка видео стоит, а начатое не гаснет от перехода без цели.
+await step("«Не запускать видео само»: щелчок запускает с первого раза", async () => {
+  await setX({ noAutoplay: true });
+  const { sid, targetId } = await openTab(watchUrl);
+  const V = "document.querySelector('#movie_player video')";
+  const wait = (ms) => `new Promise((r) => setTimeout(r, ${ms}))`;
+  const fresh = async () => {
+    await evalIn(sid, "sessionStorage.removeItem('ytcs:paused'); window.__old = 1");
+    await b.send("Page.navigate", { url: watchUrl }, sid);
+    must(await until(sid, `!window.__old && document.readyState === 'complete' && ${V}?.readyState > 0`, 10000), "видео не загрузилось");
+    // YouTube: сам просит играть, а по щелчку в плеер — запускает
+    return evalIn(sid, `(async () => { const p = document.getElementById("movie_player"), v = ${V}; v.muted = true;
+      p.addEventListener("click", () => { p.playVideo(); for (const z = performance.now(); window.__busy && performance.now() - z < 1800; ); });
+      p.playVideo(); await ${wait(300)}; return !v.paused; })()`);
+  };
+  const press = async () => {
+    const c = await centerOf(sid, V);
+    await mouse(sid, "mousePressed", c);
+    await mouse(sid, "mouseReleased", c);
+  };
+  try {
+    must(!(await fresh()), "видео запустилось само");
+    await evalIn(sid, "window.__busy = true");
+    await press();
+    await sleep(2300);
+    must(await evalIn(sid, `!${V}.paused`), "страница была занята — щелчок не запустил видео");
+    await evalIn(sid, "window.dispatchEvent(new CustomEvent('yt-navigate-start')); window.dispatchEvent(new CustomEvent('yt-navigate-finish'))");
+    await sleep(400);
+    must(await evalIn(sid, `!${V}.paused`), "переход без цели остановил начатое видео");
+    must(!(await fresh()), "видео запустилось само (второй раз)");
+    await evalIn(sid, "document.body.style.pointerEvents = 'none'; for (const e of document.body.querySelectorAll('*')) e.style.pointerEvents = 'none'");
+    await press();
+    await sleep(500);
+    must(await evalIn(sid, `${V}.paused`), "запустилось раньше, чем кончилась анимация");
+    await evalIn(sid, "document.body.style.pointerEvents = ''; for (const e of document.body.querySelectorAll('*')) e.style.pointerEvents = ''");
+    must(await until(sid, `!${V}.paused`, 3000), "щелчок во время анимации пропал");
+  } finally {
+    await setX({ noAutoplay: false });
+    await b.send("Target.closeTarget", { targetId });
+  }
+  return "занятая страница, анимация, переход без цели";
+});
+
 await step("выключенные функции: нет ни в меню, ни на клавишах", async () => {
   const keys = ["[data-act=note]", "[data-act=ab]", "[data-toggle=channelVolume]", "[data-toggle=audioOnlyChannels]"];
   const hidden = async () => {

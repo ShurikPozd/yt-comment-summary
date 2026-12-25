@@ -83,6 +83,22 @@
     allowedId = videoId();
   });
 
+  // Разрешение действует на видео, а не на полторы секунды после щелчка: пока страница
+  // занята или видео ещё грузится, play() приходит и позже. Решает этот скрипт, early.js
+  // узнаёт сразу — иначе один пропускал запуск, а другой тут же ставил на паузу.
+  const allow = (id) => {
+    if (!id) return;
+    allowedId = id;
+    document.dispatchEvent(new CustomEvent("ytcs-ok", { detail: id }));
+  };
+  const asked = () => {
+    gestureAt = Date.now();
+    if (!navigating && location.pathname === "/watch") allow(videoId());
+  };
+  // кнопки панели плеера, кроме «Смотреть», его меню и подсказки — не просьба играть
+  const isSideButton = (el) =>
+    Boolean(el.closest(".ytp-chrome-controls, .ytp-chrome-top, .ytp-popup, .ytp-ce-element, .ytp-endscreen-content") && !el.closest(".ytp-play-button"));
+
   // клик по таймкоду в описании или комментариях YouTube — тоже просьба играть
   const isTimecodeLink = (el) => {
     const a = el.closest?.("a[href]");
@@ -93,7 +109,41 @@
     (e) => {
       if (!e.isTrusted || !e.target.closest) return;
       if (e.target.closest(".ytcs-btn, .ytcs-pbtn, .ytcs-menu, #ytcs-clip, #ytcs-preview")) return;
-      if (e.target.closest("#movie_player, ytd-player, ytd-shorts") || isTimecodeLink(e.target)) gestureAt = Date.now();
+      if (!e.target.closest("#movie_player, ytd-player, ytd-shorts") && !isTimecodeLink(e.target)) return;
+      if (isSideButton(e.target)) gestureAt = Date.now();
+      else asked();
+    },
+    true
+  );
+  // Сразу после загрузки YouTube показывает анимацию перехода: 1–4 секунды щелчки достаются
+  // <html>, а не плееру. Видео ждёт вас — значит, щелчок по нему не теряем: запускаем,
+  // как только анимация кончится.
+  let lateClick = 0;
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!e.isTrusted || e.button !== 0 || e.target !== document.documentElement || location.pathname !== "/watch") return;
+      const waiting = () => {
+        const v = mainVideo();
+        return Boolean(v?.paused && !v.played.length);
+      };
+      if (!(on || heldReload || reloadHeld) || !waiting()) return;
+      const { clientX: x, clientY: y } = e;
+      const r = document.getElementById("movie_player")?.getBoundingClientRect();
+      if (!r || x <= r.left || x >= r.right || y <= r.top || y >= r.bottom) return;
+      const id = videoId();
+      const until = Date.now() + 6000;
+      clearInterval(lateClick);
+      lateClick = setInterval(() => {
+        const el = document.elementFromPoint(x, y);
+        const covered = !el || el === document.documentElement;
+        if (covered && Date.now() < until && videoId() === id) return;
+        clearInterval(lateClick);
+        if (covered || videoId() !== id || !waiting() || !el.closest("#movie_player") || isSideButton(el)) return;
+        if (el.closest("[class*='ytcs-'], [id^='ytcs-']")) return;
+        asked();
+        document.getElementById("movie_player")?.playVideo?.();
+      }, 80);
     },
     true
   );
@@ -102,14 +152,16 @@
     (e) => {
       if (!e.isTrusted) return;
       if (e.target.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
-      if ([" ", "k", "K", "л", "Л", "MediaPlayPause", "MediaPlay"].includes(e.key)) gestureAt = Date.now();
+      if ([" ", "k", "K", "л", "Л", "MediaPlayPause", "MediaPlay"].includes(e.key)) asked();
       // Enter по кнопке play в плеере (навигация с клавиатуры)
-      else if (e.key === "Enter" && e.target.closest?.("#movie_player, ytd-player")) gestureAt = Date.now();
+      else if (e.key === "Enter" && e.target.closest?.("#movie_player, ytd-player") && !isSideButton(e.target)) asked();
     },
     true
   );
+  let beforeNav = null; // что было разрешено до перехода с неизвестной целью
   window.addEventListener("yt-navigate-start", (e) => {
     navigating = true;
+    clearInterval(lateClick);
     gestureAt = 0;
     const d = e.detail || {};
     navTo = d.url || d.endpoint?.commandMetadata?.webCommandMetadata?.url || null;
@@ -121,6 +173,7 @@
     }
     // Разрешение снимаем только при переходе к другому видео: уход на главную
     // с мини-плеером и разворачивание его обратно — то же видео, не трогаем.
+    beforeNav = navTo ? null : allowedId;
     if (!navTo || (toVideo && toVideo !== allowedId)) allowedId = null;
     // early.js (изолированный мир) деталей события не видит — передаём строкой
     document.dispatchEvent(new CustomEvent("ytcs-nav", { detail: navTo || "" }));
@@ -128,13 +181,16 @@
   window.addEventListener("yt-navigate-finish", () => {
     navigating = false;
     navTo = null;
+    // цель была неизвестна, а видео осталось то же — вы его уже запускали
+    if (!allowedId && beforeNav && beforeNav === videoId()) allow(beforeNav);
+    beforeNav = null;
   });
 
   // Медиаклавиши (наушники, клавиатура, кнопки Chrome) приходят не событием
   // клавиатуры, а через MediaSession: YouTube регистрирует свой обработчик
   // «play». Оборачиваем его — нажатие медиаклавиши считается вашим действием.
   const markGesture = () => {
-    gestureAt = Date.now();
+    asked();
     document.dispatchEvent(new CustomEvent("ytcs-gesture")); // early.js тоже должен знать
   };
   try {
@@ -223,7 +279,7 @@
       else return Promise.reject(new DOMException("Автозапуск отключён расширением", "NotAllowedError"));
     }
     if (heldReload && isMainVideo(this) && targetUrl().pathname === "/watch") {
-      if (recentGesture() || targetUrl().searchParams.get("v") !== heldReload) freeReload();
+      if (recentGesture() || allowedId === heldReload || targetUrl().searchParams.get("v") !== heldReload) freeReload();
       else {
         reloadHeld = true;
         return Promise.reject(new DOMException("Видео стояло на паузе до обновления страницы", "NotAllowedError"));
@@ -231,7 +287,7 @@
     }
     if (on && targetUrl().pathname === "/watch" && isMainVideo(this)) {
       if (recentGesture()) {
-        allowedId = targetUrl().searchParams.get("v"); // это вы нажали play
+        allow(targetUrl().searchParams.get("v")); // это вы нажали play
       } else if ((navigating && !navTo) || !allowedId || allowedId !== targetUrl().searchParams.get("v")) {
         // во время перехода сравниваем с видео, к которому идём (мини-плеер
         // разворачивается в то же видео); цель неизвестна — блокируем

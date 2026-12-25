@@ -88,6 +88,7 @@
   const mainVideo = () => document.querySelector("#movie_player video, video.html5-main-video");
   let gestureAt = 0;
   let allowedId = null;
+  let beforeNav = null; // что было разрешено до перехода с неизвестной целью
   // шортс, с которого открылась страница, ждёт вашего действия (см. early-main.js)
   let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
   // F5 на паузе — видео и после обновления ждёт вас (запоминает early-main.js); здесь — запасная пауза
@@ -98,6 +99,11 @@
     /* хранилище закрыто — как обычно */
   }
   document.addEventListener("ytcs-reload-free", () => (heldReload = null));
+  // early-main.js пропустил запуск этого видео по вашему щелчку — здесь его уже не останавливаем,
+  // даже если событие «play» придёт поздно (страница занята, видео ещё грузится)
+  document.addEventListener("ytcs-ok", (e) => {
+    if (typeof e.detail === "string" && e.detail) allowedId = e.detail;
+  });
   let navigating = false;
   const recentGesture = () => Date.now() - gestureAt < 1500;
 
@@ -178,7 +184,7 @@
         if (location.pathname !== heldShort || recentGesture()) heldShort = null;
         else return v.pause();
       }
-      if (heldReload && (recentGesture() || targetVideo() !== heldReload)) heldReload = null;
+      if (heldReload && (recentGesture() || allowedId === heldReload || targetVideo() !== heldReload)) heldReload = null;
       if (!(prefs.noAutoplay || heldReload) || !isWatch()) return;
       if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player")) return;
       if (recentGesture()) {
@@ -209,11 +215,14 @@
     } catch (err) {
       /* без цели — как раньше */
     }
+    beforeNav = navTo ? null : allowedId;
     if (!navTo || (toVideo && toVideo !== allowedId)) allowedId = null;
   });
   window.addEventListener("yt-navigate-finish", () => {
     navigating = false;
     navTo = null;
+    if (!allowedId && beforeNav && beforeNav === videoId()) allowedId = beforeNav; // видео то же — вы его уже запускали
+    beforeNav = null;
     checkPlaying();
   });
 
