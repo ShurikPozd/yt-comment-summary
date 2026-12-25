@@ -68,11 +68,11 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  padding: 6px 0;
+  padding: 5px 0 7px; /* подпись — вровень с таблеткой скорости (замер tools/align) */
   color: var(--fg);
   font-size: 13px;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 17px;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
