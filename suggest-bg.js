@@ -19,8 +19,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type !== "pl:suggest") return;
   const videos = (Array.isArray(msg.videos) ? msg.videos : []).slice(0, 50).map((v) => ({ title: String(v?.title || "").slice(0, 300), channel: String(v?.channel || "").slice(0, 120) }));
   if (!videos.length) return void sendResponse({ ok: false });
-  profileNow()
-    .then((p) => sendResponse({ ok: true, items: p ? suggestMany(p, videos).map((x) => ({ ...x, title: p.lists.find((l) => l.id === x.id)?.title || "" })) : [] }))
+  // plNoFit — плейлисты, которые просили не предлагать («Настроить» в окне сохранения)
+  Promise.all([profileNow(), chrome.storage.local.get("plNoFit")])
+    .then(([p, { plNoFit }]) => {
+      const skip = new Set(Array.isArray(plNoFit) ? plNoFit : []);
+      sendResponse({ ok: true, ready: Boolean(p), items: p ? suggestMany(p, videos, { skip }).map((x) => ({ ...x, title: p.lists.find((l) => l.id === x.id)?.title || "" })) : [] });
+    })
     .catch(() => sendResponse({ ok: false }));
   return true;
 });

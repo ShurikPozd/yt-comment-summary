@@ -2872,6 +2872,22 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(SG.suggest(heap, { title: "Lego робот прайм сборка", channel: "Новый" }).map((x) => x.id).join() === "L,S", "подходит: совпало название плейлиста — выше общих слов");
   ok(ids({ title: "Обзор телефона", channel: "Гаджеты" }).length === 0, "подходит: ничего похожего — пусто");
   ok(!ids({ title: "Борщ", channel: "Шеф" }, { limit: 9 }).includes("LL"), "подходит: «Понравившиеся» не предлагаем");
+  ok(ids({ title: "Новый рецепт", channel: "Шеф" }, { skip: new Set(["A"]) }).length === 0, "подходит: просили не предлагать — не предлагаем");
+  // одно имя на двух языках
+  const T = await import("../library/translit-core.js");
+  const same = (a, b) => T.alike(T.sound(a), T.sound(b));
+  for (const p of "лего lego|соник sonic|трансформер transformer|майнкрафт minecraft|марвел marvel|роблокс roblox|фортнайт fortnite|бэтмен batman|покемон pokemon|наруто naruto|аниме anime|хоккей hockey|футбол football|спайдермен spiderman|варкрафт warcraft|дисней disney|поттер potter".split("|"))
+    ok(same(...p.split(" ")), `одно имя: ${p}`);
+  for (const p of "спорт spirit|спорт support|кот cat|лего leg|музыка minecraft|марвел marble|соник snake|игра great|танцы tennis|космос cosmetics".split("|")) ok(!same(...p.split(" ")), `разные слова: ${p}`);
+  const two = SG.buildProfile({
+    playlists: [{ id: "L", title: "Lego" }, { id: "S", title: "Соник" }, { id: "T", title: "Transformers" }, { id: "G", title: "Игры" }, { id: "X", title: "Прочее" }, { id: "Y", title: "Рецепты" }],
+    videos: [vid("Замок", "a", "L"), vid("Песня", "b", "S"), vid("Кино", "c", "T"), vid("Прохождение Minecraft", "d", "G"), vid("Minecraft дом", "e", "G"), vid("Minecraft уютный дом", "f", "G"), vid("Суп", "g", "Y")],
+  });
+  const top = (title) => SG.suggest(two, { title, channel: "Новый" })[0];
+  ok(top("Собираю огромный набор Лего")?.id === "L" && top("Собираю огромный набор Лего").why === "похоже по названию", "подходит: «Лего» → плейлист «Lego»");
+  ok(top("Sonic movie trailer")?.id === "S" && top("История Соника")?.id === "S" && top("Все игрушки трансформеров")?.id === "T", "подходит: Sonic → «Соник», «трансформеров» → «Transformers»");
+  ok(top("Строим дом в Майнкрафте")?.id === "G", "подходит: «Майнкрафт» — плейлист, где видео про Minecraft");
+  ok(!top("Как варить суп из ног"), "подходит: чужое не притягивается");
   ok(SG.suggestMany(prof, [{ title: "a", channel: "Шеф" }, { title: "b", channel: "Шеф" }, { title: "c", channel: "Blocks" }]).map((x) => x.id).join() === "A", "подходит: большинству выбранных");
 }
 

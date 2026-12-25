@@ -11,7 +11,7 @@ export const BACKUP_FORMAT = "ytcs-backup";
 
 /** cat — каталог, если он уже в памяти (библиотека); иначе читаем из IndexedDB. */
 export async function collectBackup(cat = null) {
-  const local = await chrome.storage.local.get(["queue", "queuePos", "queueOpts", "settings", "plRecent", "libWatchHere", "libraryWhere", "wlBackup", "tcNotes"]);
+  const local = await chrome.storage.local.get(["queue", "queuePos", "queueOpts", "settings", "plRecent", "plNoFit", "libWatchHere", "libraryWhere", "wlBackup", "tcNotes"]);
   const settings = { ...(local.settings || {}) };
   delete settings.token; // секрет бота — никогда в копию
   const c = cat || (await kv("catalog").catch(() => null));
@@ -24,7 +24,7 @@ export async function collectBackup(cat = null) {
     queuePos: local.queuePos || {},
     queueOpts: local.queueOpts || null,
     settings,
-    prefs: { plRecent: local.plRecent || [], libWatchHere: local.libWatchHere, libraryWhere: local.libraryWhere, wlBackup: local.wlBackup || null },
+    prefs: { plRecent: local.plRecent || [], plNoFit: local.plNoFit || [], libWatchHere: local.libWatchHere, libraryWhere: local.libraryWhere, wlBackup: local.wlBackup || null },
     notes: local.tcNotes || {},
     catalog: c ? { syncedAt: c.syncedAt, playlists: c.playlists, videos: c.videos, gone: c.gone || [] } : null,
   };

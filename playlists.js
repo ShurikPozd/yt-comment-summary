@@ -8,6 +8,7 @@
   const RECENT_KEY = "plRecent"; // id плейлистов, куда сохраняли последними
   const LIB_KEY = "plLibrary"; // обложки и «обновлено…» со страницы библиотеки
   const NAMES_KEY = "plNames"; // названия недавних плейлистов — для «Сохранить в «…»» в меню плеера
+  const NOFIT_KEY = "plNoFit"; // id плейлистов, которые не предлагать в «Подходит» (читает suggest-bg.js)
   const LIB_TTL = 6 * 3600 * 1000;
   const ERRORS = {
     loggedout: "Войдите в аккаунт YouTube, чтобы сохранять в плейлисты",
@@ -26,6 +27,7 @@
     search: SVG('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
     plus: SVG('<path d="M12 5v14"/><path d="M5 12h14"/>'),
     check: SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    back: SVG('<path d="M14.5 6l-6 6 6 6"/>'),
     dash: SVG('<path d="M6.5 12h11"/>'),
     lock: SVG('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     link: SVG('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
@@ -175,6 +177,13 @@
     .list { flex: 1 1 auto; flex-shrink: 1; min-height: 120px; max-height: 52vh; overflow: auto; overscroll-behavior: contain; margin: 0 -8px;
       padding: 0 8px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
     .sec { padding: 10px 4px 6px; color: #8e8e95; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+    .sec.act { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 4px 4px; }
+    .tune { height: 34px; padding: .7px 12px 0; font-size: 13px; }
+    .back { flex: none; padding: 3px 14px 0 8px; gap: 2px; }
+    .back svg { transform: translateY(-1.4px); }
+    .back[hidden], .all[hidden] { display: none; }
+    .all { height: 42px; padding: 1px 16px 0; font-size: 15px; }
+    .wrap.tuning .sub { white-space: normal; }
     .row { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 56px; padding: 6px 8px;
       border-radius: 12px; background: none; text-align: left; font-weight: 500; }
     .row:hover { background: rgba(255, 255, 255, .07); }
@@ -262,6 +271,70 @@
     </button>`;
   }
 
+  // «Какие плейлисты предлагать»: снята галочка — плейлиста нет в «Подходит», а сохранить в него можно как раньше
+  function tuneRow(p, words) {
+    const lib = ui.lib.get(p.id);
+    const src = lib?.thumb && !ui.badThumb.has(lib.thumb) ? lib.thumb : "";
+    return `<button class="row" role="checkbox" aria-checked="${!ui.noFit.has(p.id)}" data-id="${esc(p.id)}">
+      <span class="thumb">${ICON.list}${src ? `<img alt="" src="${esc(src)}">` : ""}</span>
+      <span class="txt"><div class="t">${mark(p.title, words)}</div><div class="m">${esc(lib?.updated || PRIVACY[p.privacy] || "")}</div></span>
+      <span class="box"><span class="ck1">${ICON.check}</span></span>
+    </button>`;
+  }
+  // «Понравившиеся» и «Смотреть позже» не предлагаются никогда — и в списке их нет
+  const tunable = () => ui.items.filter((p) => p.id !== "LL" && p.id !== "WL");
+  function toggleFit(id) {
+    ui.noFit.has(id) ? ui.noFit.delete(id) : ui.noFit.add(id);
+    save(NOFIT_KEY, [...ui.noFit]);
+    ui.root.querySelector(`.row[data-id="${CSS_ESCAPE(id)}"]`)?.setAttribute("aria-checked", String(!ui.noFit.has(id)));
+    renderFoot();
+  }
+  function toggleAllFit() {
+    const all = tunable();
+    const off = all.some((p) => !ui.noFit.has(p.id));
+    for (const p of all) off ? ui.noFit.add(p.id) : ui.noFit.delete(p.id);
+    save(NOFIT_KEY, [...ui.noFit]);
+    render();
+  }
+  function heads() {
+    ui.wrap.classList.toggle("tuning", ui.tune);
+    ui.$(".back").hidden = !ui.tune;
+    ui.$(".all").hidden = !ui.tune;
+    ui.$(".tg").hidden = ui.tune || !globalThis.__ytcsVideoActions?.archiveReady?.();
+    ui.$("h2").textContent = ui.tune ? "Какие плейлисты предлагать" : ui.head;
+    ui.$(".sub").textContent = !ui.tune
+      ? ui.subText
+      : ui.fitReady
+        ? "Без галочки плейлист не попадёт в «Подходит»"
+        : "Подсказки появятся, когда расширение соберёт ваши плейлисты: откройте «Мою библиотеку».";
+    ui.$("input").placeholder = ui.tune ? "Найти плейлист" : "Найти плейлист или создать новый";
+    ui.$(".go").textContent = ui.tune ? "Готово" : "Сохранить";
+  }
+  function setTune(on) {
+    ui.tune = on;
+    ui.query = ui.$("input").value = "";
+    heads();
+    render();
+    ui.$(".list").scrollTop = 0;
+    ui.$("input").focus({ preventScroll: true });
+  }
+  async function endTune() {
+    const mine = ui;
+    if (mine.saving) return;
+    if (mine.goBack?.()) return close(); // открыли из окна YouTube, и оно ещё на экране
+    mine.saving = true; // подбор заново — доли секунды
+    await Promise.race([getFit(mine), new Promise((r) => setTimeout(r, 1000))]);
+    mine.saving = false;
+    if (ui === mine) setTune(false);
+  }
+  function getFit(mine) {
+    return ask({ type: "pl:suggest", videos: mine.about }).then((r) => {
+      if (ui !== mine || !Array.isArray(r?.items)) return;
+      mine.fitReady = r.ready !== false;
+      mine.fit = r.items;
+    });
+  }
+
   function render() {
     if (!ui) return;
     const list = ui.$(".list");
@@ -276,7 +349,13 @@
     }
     const q = norm(ui.query);
     let html = "";
-    if (q) {
+    // «Настроить» — в первом же заголовке списка
+    const sec = (t, first) =>
+      first && ui.fitReady ? `<div class="sec act"><span>${t}</span><button class="tune" title="Какие плейлисты предлагать">Настроить</button></div>` : `<div class="sec">${t}</div>`;
+    if (ui.tune) {
+      const { words, found } = q ? wordsFor(ui.query, tunable()) : { words: [], found: tunable() };
+      html = found.map((p) => tuneRow(p, words)).join("") || `<div class="empty">Плейлистов с «${esc(ui.query.trim())}» нет</div>`;
+    } else if (q) {
       const { words, found, swapped } = wordsFor(ui.query, ui.items);
       // точного совпадения нет — предлагаем создать плейлист с этим названием
       const create = ui.items.some((p) => norm(p.title) === q)
@@ -289,13 +368,13 @@
     } else {
       const fit = ui.fit.map((f) => ({ f, p: ui.items.find((p) => p.id === f.id) })).filter((x) => x.p);
       const fitIds = fit.map((x) => x.p.id);
-      if (fit.length) html += `<div class="sec">Подходит</div>${fit.map((x) => rowHtml(x.p, [], x.f.why)).join("")}`;
+      if (fit.length) html += `${sec("Подходит", true)}${fit.map((x) => rowHtml(x.p, [], x.f.why)).join("")}`;
       const recentIds = ui.recent.filter((id) => !fitIds.includes(id) && ui.items.some((p) => p.id === id)).slice(0, 5);
       const recent = recentIds.map((id) => ui.items.find((p) => p.id === id));
       if (recent.length) {
-        html += `<div class="sec">Недавние</div>${recent.map((p) => rowHtml(p, [])).join("")}`;
+        html += `${sec("Недавние", !fit.length)}${recent.map((p) => rowHtml(p, [])).join("")}`;
       }
-      if (recent.length || fit.length) html += `<div class="sec">Все плейлисты · ${ui.items.length}</div>`;
+      if (recent.length || fit.length || ui.fitReady) html += sec(`Все плейлисты · ${ui.items.length}`, !recent.length && !fit.length);
       html += ui.items
         .filter((p) => !recentIds.includes(p.id) && !fitIds.includes(p.id))
         .map((p) => rowHtml(p, []))
@@ -312,6 +391,14 @@
 
   function renderFoot() {
     if (!ui || ui.loading || ui.error) return;
+    if (ui.tune) {
+      const all = tunable();
+      const n = all.filter((p) => !ui.noFit.has(p.id)).length;
+      setInfo(`Предлагаются ${n} из ${all.length}`);
+      ui.$(".all").textContent = n ? "Снять все" : "Отметить все";
+      ui.$(".go").disabled = false;
+      return;
+    }
     const ch = changes();
     const add = ch.filter((p) => p.want === "all").length;
     const del = ch.length - add;
@@ -511,11 +598,11 @@
     const rows = () => [...ui.root.querySelectorAll(".row")];
     if (k === "Escape") {
       e.preventDefault();
-      return close();
+      return ui.tune ? void endTune() : close();
     }
     if (k === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      return apply();
+      return ui.tune ? void endTune() : apply();
     }
     if (k === "ArrowDown" || k === "ArrowUp") {
       e.preventDefault();
@@ -529,7 +616,7 @@
     }
     if (k === "Tab") {
       // фокус не уходит на страницу под окном
-      const items = [ui.$("input"), ...rows(), ...ui.root.querySelectorAll(".foot button, .x")].filter((el) => el && !el.disabled);
+      const items = [ui.$("input"), ...ui.root.querySelectorAll(".list button, .foot button, .back, .x")].filter((el) => el && !el.disabled && !el.hidden);
       const i = items.indexOf(ae);
       e.preventDefault();
       items[e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i + 1) % items.length]?.focus();
@@ -542,6 +629,11 @@
         // Пустой поиск — сохранить. Есть плейлист с точно таким названием или
         // найден ровно один — отметить его. Ничего не найдено — создать.
         const q = norm(ui.query);
+        if (ui.tune) {
+          if (!q) return void endTune();
+          if (rows().length === 1) toggleFit(rows()[0].dataset.id);
+          return;
+        }
         if (!q) return apply();
         const exact = ui.items.find((p) => norm(p.title) === q);
         const r = rows().filter((x) => !x.dataset.create); // и найденное в другой раскладке
@@ -555,7 +647,8 @@
       // Enter на строке — как клик: галочка или «Создать»; сохранить — Ctrl+Enter
       e.preventDefault();
       if (e.repeat) return;
-      if (ae.dataset.create) createFromQuery();
+      if (ui.tune) toggleFit(ae.dataset.id);
+      else if (ae.dataset.create) createFromQuery();
       else toggle(ae.dataset.id);
       return;
     }
@@ -596,6 +689,7 @@
         <div class="bg"></div>
         <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="t">
           <div class="top">
+            <button class="back" hidden>${ICON.back}Назад</button>
             <div class="heads"><h2 id="t">Сохранить в плейлисты</h2><div class="sub"></div></div>
             <button class="x" aria-label="Закрыть (Esc)" title="Закрыть (Esc)">${ICON.close}</button>
           </div>
@@ -604,6 +698,7 @@
           <div class="foot">
             <div class="info" aria-live="polite"></div>
             <button class="tg" hidden title="Сохранить видео в бот-архив Telegram">${ICON.tg}В Telegram</button>
+            <button class="all" hidden>Снять все</button>
             <button class="go" disabled>Сохранить</button>
           </div>
         </div>
@@ -622,6 +717,12 @@
       lib: new Map(),
       recent: [],
       fit: [], // «Подходит»: { id, why }
+      fitReady: false, // каталог библиотеки собран — есть что настраивать
+      noFit: new Set(),
+      tune: Boolean(opts.tune), // «Какие плейлисты предлагать»
+      goBack: typeof opts.goBack === "function" ? opts.goBack : null,
+      head: "Сохранить в плейлисты",
+      subText: "",
       badThumb: new Set(),
       query: "",
       loading: true,
@@ -640,10 +741,10 @@
       const names = videos.map((v) => v.title).filter(Boolean);
       const shown = names.slice(0, 2).map((t) => `«${t}»`).join(", ");
       const rest = videoIds.length - Math.min(2, names.length);
-      sub.textContent = `${videoIds.length} видео` + (shown ? `: ${shown}${rest ? ` и ещё ${rest}` : ""}` : "");
+      ui.subText = `${videoIds.length} видео` + (shown ? `: ${shown}${rest ? ` и ещё ${rest}` : ""}` : "");
       sub.title = names.join("\n");
-      root.querySelector("h2").textContent = `Сохранить ${videoIds.length} видео в плейлисты`;
-    } else sub.textContent = opts.title || (own ? pageTitle() : "Ролик из ленты");
+      ui.head = `Сохранить ${videoIds.length} видео в плейлисты`;
+    } else ui.subText = opts.title || (own ? pageTitle() : "Ролик из ленты");
     // ролик не этой страницы (правый клик по превью) — название и канал берём у YouTube: они нужны и для «Подходит»
     const known = mine.about[0];
     const named =
@@ -652,15 +753,18 @@
         : Promise.resolve(globalThis.__ytcsPage?.about?.(videoId))
             .then((d) => {
               if (ui !== mine || !d?.title) return;
-              if (!opts.title) root.querySelector(".sub").textContent = d.title;
+              if (!opts.title) mine.subText = d.title;
+              heads();
               Object.assign(known, { title: known.title || d.title, channel: known.channel || d.channel });
             })
             .catch(() => {});
     root.querySelector(".bg").addEventListener("click", close);
     root.querySelector(".x").addEventListener("click", close);
-    root.querySelector(".go").addEventListener("click", apply);
+    root.querySelector(".go").addEventListener("click", () => (ui?.tune ? endTune() : apply()));
+    root.querySelector(".back").addEventListener("click", () => void endTune());
+    root.querySelector(".all").addEventListener("click", toggleAllFit);
     const tg = root.querySelector(".tg");
-    tg.hidden = !globalThis.__ytcsVideoActions?.archiveReady?.();
+    heads();
     tg.addEventListener("click", () => void sendToBot(mine));
     // обложка не загрузилась (удалили первое видео, устарела ссылка) — остаётся значок, свежую спросим у YouTube
     root.querySelector(".list").addEventListener(
@@ -680,9 +784,11 @@
       ui.$(".list").scrollTop = 0;
     });
     root.querySelector(".list").addEventListener("click", (e) => {
+      if (e.target.closest(".tune")) return setTune(true);
       const row = e.target.closest(".row");
       if (!row) return;
-      if (row.dataset.create) createFromQuery();
+      if (ui.tune) toggleFit(row.dataset.id);
+      else if (row.dataset.create) createFromQuery();
       else toggle(row.dataset.id);
     });
     // клики и колесо не уходят в плеер под окном
@@ -699,13 +805,19 @@
       return render(), true;
     }
     // «Подходит» — по каталогу «Моей библиотеки» (suggest-bg.js), параллельно со списком
-    const fitWait = named.then(() => ask({ type: "pl:suggest", videos: mine.about })).then((r) => {
-      if (ui === mine && mine.loading && Array.isArray(r?.items)) mine.fit = r.items; // список уже на экране — поздно, строки прыгнули бы
-    });
+    const fitWait = named
+      .then(() => ask({ type: "pl:suggest", videos: mine.about }))
+      .then((r) => {
+        if (ui !== mine || !Array.isArray(r?.items)) return;
+        mine.fitReady = r.ready !== false;
+        if (mine.loading) mine.fit = r.items; // список уже на экране — поздно, строки прыгнули бы
+        if (mine.tune) heads();
+      });
     // недавние и обложки — из хранилища сразу, список — с YouTube
-    const [recent, lib] = await Promise.all([load(RECENT_KEY), load(LIB_KEY)]);
+    const [recent, lib, noFit] = await Promise.all([load(RECENT_KEY), load(LIB_KEY), load(NOFIT_KEY)]);
     if (ui !== mine) return true;
     ui.recent = Array.isArray(recent) ? recent : [];
+    ui.noFit = new Set(Array.isArray(noFit) ? noFit : []);
     for (const it of lib?.items || []) ui.lib.set(it.id, it);
     try {
       // YouTube отвечает про одно видео за запрос — для нескольких спрашиваем

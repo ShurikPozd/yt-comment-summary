@@ -518,7 +518,8 @@ await step("с того же места после обновления (resume.
   );
   must(back, `после обновления видео не на ${T} с: ${await evalIn(W, "document.querySelector('#movie_player video')?.currentTime")}`);
   // YouTube (заглушка) откатывает на своё место из истории — resume.js должен вернуть
-  await sleep(1500);
+  await evalIn(W, "void window.dispatchEvent(new CustomEvent('yt-navigate-finish'))"); // страница догрузилась
+  await sleep(1700);
   const t = await evalIn(W, "document.querySelector('#movie_player video').currentTime");
   must(Math.abs(t - T) < 1.5, `видео откатилось на ${t.toFixed(1)} с`);
   // YouTube просится играть — видео стояло на паузе, получает отказ; дальше любое нажатие это снимает
@@ -734,6 +735,12 @@ await step("«Не запускать видео само»: щелчок зап
     await evalIn(sid, "window.dispatchEvent(new CustomEvent('yt-navigate-start')); window.dispatchEvent(new CustomEvent('yt-navigate-finish'))");
     await sleep(400);
     must(await evalIn(sid, `!${V}.paused`), "переход без цели остановил начатое видео");
+    // ушли на главную и вернулись: играет в мини-плеере — играет и дальше; стояло на паузе — само не стартует
+    const trip = (away) => evalIn(sid, `(async () => { const v = ${V}, p = document.getElementById("movie_player"), here = location.pathname + location.search;
+      const go = async (url) => { window.dispatchEvent(new CustomEvent("yt-navigate-start", { detail: { url } })); history.pushState({}, "", url); await ${wait(50)}; window.dispatchEvent(new CustomEvent("yt-navigate-finish")); await ${wait(150)}; };
+      await go("/"); ${away}; await ${wait(100)}; await go(here); p.playVideo(); await ${wait(400)}; return !v.paused; })()`);
+    must(await trip(""), "развернули мини-плеер — видео остановилось");
+    must(!(await trip("v.pause()")), "вернулись к видео, которое стояло на паузе, — запустилось само");
     must(!(await fresh()), "видео запустилось само (второй раз)");
     await evalIn(sid, "document.body.style.pointerEvents = 'none'; for (const e of document.body.querySelectorAll('*')) e.style.pointerEvents = 'none'");
     await press();
@@ -810,6 +817,18 @@ await step("«Выберите плейлист»: подходящие — св
   must(found === "1234567", `при поиске порядок: ${found}`);
   await type("");
   must((await evalIn(W, order)) === "5123467", "поиск стёрли — «Подходит» не вернулось");
+  // «Какие плейлисты предлагать»: сняли галочку — плейлиста нет в «Подходит», порядок обычный
+  const D = "document.getElementById('ytcs-playlists')?.shadowRoot";
+  await evalIn(W, "(() => { document.cookie = 'SAPISID=e2e; path=/'; document.querySelector('#e2e-pop .ytcs-plq button').click(); })()"); // «вход в аккаунт» — только на этот шаг
+  must(await until(W, `${D}?.querySelectorAll('.row').length === 7 && ${D}.querySelector('h2').textContent === 'Какие плейлисты предлагать'`, 8000), `окно выбора не открылось: ${await evalIn(W, `${D}?.querySelector('.list')?.textContent`)}`);
+  await evalIn(W, `${D}.querySelector('.row[data-id=PLe2e5]').click()`);
+  must((await evalIn(W, `${D}.querySelector('.info').textContent`)) === "Предлагаются 6 из 7", "счётчик не поменялся");
+  await evalIn(W, `${D}.querySelector('.go').click()`);
+  must(await until(W, `!${D} && document.querySelectorAll('#e2e-pop [data-ytcs-fit]').length === 0`, 5000), "«Готово»: окно не закрылось или плейлист всё ещё предлагается");
+  must((await evalIn(W, order)) === "1234567", `без подсказки порядок: ${await evalIn(W, order)}`);
+  must(JSON.stringify(await swEval("chrome.storage.local.get('plNoFit').then((r) => r.plNoFit)")) === '["PLe2e5"]', "выбор не сохранился");
+  await swEval("chrome.storage.local.remove('plNoFit').then(() => 1)");
+  await evalIn(W, "void (document.cookie = 'SAPISID=; path=/; max-age=0')");
   // Shorts: номера плейлиста в данных нет — узнаём по названию; два одинаковых названия — не угадываем
   const again = async (twin) => {
     await evalIn(W, `(() => { const p = document.getElementById("e2e-pop"); p.style.display = "none"; })()`);

@@ -85,10 +85,12 @@
       return null;
     }
   };
-  const mainVideo = () => document.querySelector("#movie_player video, video.html5-main-video");
+  // видимое видео — то же, что выбирает early-main.js (а не спрятанный плеер другой страницы)
+  const mainVideo = () => [...document.querySelectorAll("#movie_player video, video.html5-main-video")].find((v) => v.getClientRects().length) || null;
   let gestureAt = 0;
   let allowedId = null;
   let beforeNav = null; // что было разрешено до перехода с неизвестной целью
+  let fromWatch = location.pathname === "/watch";
   // шортс, с которого открылась страница, ждёт вашего действия (см. early-main.js)
   let heldShort = location.pathname.startsWith("/shorts/") ? location.pathname : null;
   // F5 на паузе — видео и после обновления ждёт вас (запоминает early-main.js); здесь — запасная пауза
@@ -107,18 +109,27 @@
   let navigating = false;
   const recentGesture = () => Date.now() - gestureAt < 1500;
 
-  // клик по таймкоду в описании или комментариях YouTube — тоже просьба играть
+  // Ваш ли это щелчок «играть»: по самому плееру или по таймкоду этого же видео. Наши кнопки и
+  // плашки поверх видео, правая и средняя кнопки — нет.
+  const PLAYER = "#movie_player, ytd-player, ytd-shorts, #player-container-id";
+  const isSideButton = (el) =>
+    Boolean(el.closest(".ytp-chrome-controls, .ytp-chrome-top, .ytp-popup, .ytp-ce-element, .ytp-endscreen-content") && !el.closest(".ytp-play-button"));
+  const isOurs = (el) => Boolean(el.closest("[id^='ytcs-'], .ytcs-btn, .ytcs-pbtn, .ytcs-menu"));
   const isTimecodeLink = (el) => {
-    const a = el.closest?.("a[href]");
-    return Boolean(a && /[?&#]t=\d/.test(a.getAttribute("href") || ""));
+    const a = el.closest("a[href]");
+    if (!a || !/[?&#]t=\d/.test(a.getAttribute("href") || "")) return false;
+    try {
+      const v = new URL(a.getAttribute("href"), location.origin).searchParams.get("v");
+      return !v || v === videoId();
+    } catch (e) {
+      return false;
+    }
   };
   window.addEventListener(
     "pointerdown",
     (e) => {
-      if (!e.isTrusted || !e.target.closest) return;
-      // клики по нашей кнопке и меню в плеере — не «запуск видео»
-      if (e.target.closest(".ytcs-btn, .ytcs-pbtn, .ytcs-menu, #ytcs-clip, #ytcs-preview")) return;
-      if (e.target.closest("#movie_player, ytd-player, ytd-shorts") || isTimecodeLink(e.target)) gestureAt = Date.now();
+      if (!e.isTrusted || e.button !== 0 || !e.target.closest || isOurs(e.target) || isSideButton(e.target)) return;
+      if (e.target.closest(PLAYER) || isTimecodeLink(e.target)) gestureAt = Date.now();
     },
     true
   );
@@ -126,7 +137,7 @@
     "keydown",
     (e) => {
       if (!e.isTrusted) return;
-      if (e.target.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
+      if (e.composedPath()[0]?.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
       if ([" ", "k", "K", "л", "Л", "MediaPlayPause", "MediaPlay"].includes(e.key)) gestureAt = Date.now();
       // Enter по кнопке play в плеере (навигация с клавиатуры)
       else if (e.key === "Enter" && e.target.closest?.("#movie_player, ytd-player")) gestureAt = Date.now();
@@ -188,7 +199,7 @@
       if (!(prefs.noAutoplay || heldReload) || !isWatch()) return;
       if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player")) return;
       if (recentGesture()) {
-        allowedId = location.pathname === "/watch" ? videoId() : allowedId; // это вы нажали play
+        allowedId = targetVideo() || allowedId; // это вы нажали play
         return;
       }
       if (allowedId && allowedId === targetVideo()) return;
@@ -216,11 +227,12 @@
       /* без цели — как раньше */
     }
     beforeNav = navTo ? null : allowedId;
-    if (!navTo || (toVideo && toVideo !== allowedId)) allowedId = null;
+    if (!navTo || (toVideo && (toVideo !== allowedId || !fromWatch))) allowedId = null; // играющее в мини-плеере early-main.js тут же разрешит
   });
   window.addEventListener("yt-navigate-finish", () => {
     navigating = false;
     navTo = null;
+    fromWatch = location.pathname === "/watch";
     if (!allowedId && beforeNav && beforeNav === videoId()) allowedId = beforeNav; // видео то же — вы его уже запускали
     beforeNav = null;
     checkPlaying();

@@ -93,6 +93,7 @@ async function restore(mode) {
     const p = d.prefs || {};
     const patch = {};
     if (Array.isArray(p.plRecent)) patch.plRecent = p.plRecent;
+    if (Array.isArray(p.plNoFit)) patch.plNoFit = p.plNoFit;
     if (typeof p.libWatchHere === "boolean") patch.libWatchHere = p.libWatchHere;
     if (p.libraryWhere === "tab" || p.libraryWhere === "panel") patch.libraryWhere = p.libraryWhere;
     await chrome.storage.local.set(patch);

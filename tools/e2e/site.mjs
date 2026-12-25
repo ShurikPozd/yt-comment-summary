@@ -57,13 +57,13 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 `;
 
 function page(fragment, { title = "YouTube" } = {}) {
-  const ytcfg = { INNERTUBE_API_KEY: "e2e-test-key", INNERTUBE_CLIENT_VERSION: CLIENT_VERSION, INNERTUBE_CLIENT_NAME: "WEB", LOGGED_IN: true, HL: "ru", GL: "RU" };
+  const ytcfg = { INNERTUBE_API_KEY: "e2e-test-key", INNERTUBE_CLIENT_VERSION: CLIENT_VERSION, INNERTUBE_CLIENT_NAME: "WEB", LOGGED_IN: true, HL: "ru", GL: "RU", INNERTUBE_CONTEXT: { client: { clientName: "WEB", clientVersion: CLIENT_VERSION, hl: "ru", gl: "RU" } } };
   return `<!doctype html>
 <html lang="ru-RU" dark system-icons typography>
 <head>
 <meta charset="utf-8">
 <title>${title}</title>
-<script>var ytcfg = { d: () => window.yt && yt.config_ || {}, set: (o) => Object.assign((window.yt = window.yt || {}).config_ = (window.yt.config_ || {}), o) };
+<script>var ytcfg = { d: () => window.yt && yt.config_ || {}, get: (k) => (window.yt && yt.config_ || {})[k], set: (o) => Object.assign((window.yt = window.yt || {}).config_ = (window.yt.config_ || {}), o) };
 ytcfg.set(${JSON.stringify(ytcfg)});
 window.__e2e = ${JSON.stringify(VIDEO)};</script>
 <script src="/e2e/player.js"></script>
@@ -165,6 +165,9 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
         item: { timelineItemViewModel: { contentItems: [{ transcriptSegmentViewModel: { simpleText: text, timestamp: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` } }] } },
         onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds: t } } } } })) });
     }
+    // «Сохранить в плейлисты»: семь плейлистов, как в родном окне из run.mjs
+    if (p === "/youtubei/v1/playlist/get_add_to_playlist")
+      return json({ contents: [{ addToPlaylistRenderer: { playlists: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ playlistAddToOptionRenderer: { playlistId: "PLe2e" + n, title: { simpleText: "Список " + n }, privacy: "PRIVATE", containsSelectedVideos: "NONE" } })) } }] });
     if (p.startsWith("/youtubei/")) return json({ responseContext: {} });
     if (p === "/oembed") return json({ title: VIDEO.title, author_name: VIDEO.channel, thumbnail_url: "" });
     if (p === "/favicon.ico" || p.startsWith("/s/")) return text("", "text/plain", 404);

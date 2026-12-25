@@ -3,7 +3,8 @@
 // Родное окно YouTube «Выберите плейлист» (кнопка «Добавить в плейлист», «⋮ → Сохранить», «Сохранить» у Shorts):
 //  - строка поиска между заголовком и списком. Понимает другую раскладку («ащщв» → «food»);
 //  - «Подходит»: до трёх плейлистов, куда это видео просится, — первыми, с причиной. Подбор тот же, что
-//    в нашем окне (suggest-bg.js). Строки не переставляем — только меняем порядок показа стилем.
+//    в нашем окне (suggest-bg.js). Строки не переставляем — только меняем порядок показа стилем;
+//  - ползунки справа от поиска — «Какие плейлисты предлагать» (наше окно, playlists.js).
 // Ничего не нажимает и не сохраняет.
 (() => {
   if (globalThis.__ytcsPlNative) return;
@@ -12,7 +13,15 @@
 
   const CSS = `
     .ytcs-plq { display: block; box-sizing: border-box; padding: 4px 16px 8px; }
-    .ytcs-plq input { all: unset; box-sizing: border-box; display: block; width: 100%; height: 40px; padding: 0 14px 0 40px; border-radius: 20px;
+    .ytcs-plq { display: flex; align-items: center; gap: 8px; }
+    .ytcs-plq button { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; color: #0f0f0f; }
+    .ytcs-plq button svg { display: block; width: 22px; height: 22px; }
+    .ytcs-plq button:hover { background: rgba(0, 0, 0, .08); }
+    .ytcs-plq button:focus-visible { box-shadow: inset 0 0 0 2px #e8002d; }
+    html[dark] .ytcs-plq button { color: #f1f1f1; }
+    html[dark] .ytcs-plq button:hover { background: rgba(255, 255, 255, .15); }
+    html[dark] .ytcs-plq button:focus-visible { box-shadow: inset 0 0 0 2px #ff3b5c; }
+    .ytcs-plq input { all: unset; box-sizing: border-box; display: block; flex: 1; min-width: 0; height: 40px; padding: 0 14px 0 40px; border-radius: 20px;
       font: 400 15px/40px Roboto, Arial, sans-serif; color: #0f0f0f; cursor: text;
       background: rgba(0, 0, 0, .06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") 13px 50% / 18px 18px no-repeat; }
     html[dark] .ytcs-plq input { color: #f1f1f1; background-color: rgba(255, 255, 255, .1); }
@@ -140,7 +149,7 @@
       st.textContent = CSS;
       (document.head || document.documentElement).append(st);
     }
-    const row = document.createElement("label");
+    const row = document.createElement("div");
     row.className = "ytcs-plq";
     row.id = "ytcs-plq";
     const input = document.createElement("input");
@@ -149,7 +158,31 @@
     input.setAttribute("aria-label", "Найти плейлист");
     input.autocomplete = "off";
     input.spellcheck = false;
-    row.append(input);
+    const tune = document.createElement("button");
+    tune.type = "button";
+    tune.title = "Какие плейлисты предлагать";
+    tune.setAttribute("aria-label", tune.title);
+    // значок собираем узлами: innerHTML на странице YouTube запрещён (Trusted Types)
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", "M4 7h8M18 7h2M4 17h2M12 17h8M15 4.5v5M9 14.5v5");
+    svg.append(path);
+    tune.append(svg);
+    tune.addEventListener("click", async () => {
+      const id = sh.s.getAttribute("data-ytcs-video");
+      if (!id || !(await globalThis.__ytcsLazy?.load("playlists"))) return;
+      // «Готово»: окно YouTube ещё на экране — возвращаемся в него с новым подбором, иначе — в наше
+      const goBack = () => {
+        if (!row.isConnected || !row.getClientRects().length) return false;
+        clearFit(sh.s);
+        void fit(sh, row);
+        return true;
+      };
+      void globalThis.__ytcsPlaylists.open({ videoId: id, tune: true, goBack });
+    });
+    row.append(input, tune);
     const none = document.createElement("div");
     none.className = "ytcs-plq-none";
     none.textContent = "Плейлистов с таким названием нет";

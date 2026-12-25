@@ -28,12 +28,15 @@
   // от настройки «Не запускать видео само» не зависит. Помним в самой вкладке; early.js читает то же.
   const PAUSED_KEY = "ytcs:paused";
   let heldReload = null;
-  let reloadHeld = false; // плеер уже просился играть и получил отказ — дальше любое ваше нажатие снимает ожидание
+  let reloadHeld = false; // плеер уже просился играть и получил отказ — дальше любое ваше нажатие снимает ожидание,
+  let settled = false; // но не раньше, чем страница догрузилась: сразу после перехода YouTube просит играть ещё раз
+  window.addEventListener("yt-navigate-finish", () => setTimeout(() => (settled = true), 1500), { once: true });
+  window.addEventListener("load", () => setTimeout(() => (settled = true), 6000), { once: true }); // событие не пришло
   const freeReload = () => {
     heldReload = null;
     document.dispatchEvent(new CustomEvent("ytcs-reload-free")); // и early.js больше не ждёт
   };
-  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, (e) => e.isTrusted && heldReload && reloadHeld && freeReload(), true);
+  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, (e) => e.isTrusted && heldReload && reloadHeld && settled && !["Shift", "Control", "Alt", "Meta"].includes(e.key) && freeReload(), true);
   try {
     if (performance.getEntriesByType("navigation")[0]?.type === "reload" && location.pathname === "/watch") heldReload = sessionStorage.getItem(PAUSED_KEY) || null;
   } catch (e) {
@@ -43,6 +46,7 @@
     try {
       const v = location.pathname === "/watch" ? mainVideo() : null;
       if (v?.paused && !v.ended) sessionStorage.setItem(PAUSED_KEY, videoId() || "");
+      else if (!v && heldReload && heldReload === videoId()) return; // F5 ещё раз, а плеер не успел появиться — помним
       else sessionStorage.removeItem(PAUSED_KEY);
     } catch (e) {
       /* не запомнили — запустится как обычно */
@@ -71,8 +75,15 @@
       on = Boolean(p.noAutoplay);
       // включили посреди просмотра — уже играющее видео не трогаем: его
       // запустили вы, и play() после рекламы или смены качества не отклоняем
-      const v = on && !was && !p.first ? mainVideo() : null;
-      if (v && !v.paused) allowedId = videoId();
+      if (!on || was || p.first) return;
+      const v = mainVideo();
+      if (v && !v.paused) allow(videoId());
+      // шортс уже идёт — он больше не «ждёт вас», иначе первый щелчок не ставил бы на паузу
+      const short = document.querySelector("#shorts-player video");
+      if (heldShort && short && !short.paused) {
+        heldShort = null;
+        document.dispatchEvent(new CustomEvent("ytcs-short-free"));
+      }
     } catch (err) {
       /* не наше событие */
     }
@@ -80,7 +91,7 @@
   // клик по таймкоду в панели — разрешаем текущее видео
   document.addEventListener("ytcs-allow", () => {
     gestureAt = Date.now();
-    allowedId = videoId();
+    allow(videoId());
   });
 
   // Разрешение действует на видео, а не на полторы секунды после щелчка: пока страница
@@ -93,25 +104,34 @@
   };
   const asked = () => {
     gestureAt = Date.now();
-    if (!navigating && location.pathname === "/watch") allow(videoId());
+    const to = targetUrl();
+    const id = to.searchParams.get("v");
+    // идёт переход: разрешаем, только когда адрес уже новый — иначе щелчок был по прежнему видео
+    if (to.pathname === "/watch" && (!navigating || id === videoId())) allow(id);
   };
   // кнопки панели плеера, кроме «Смотреть», его меню и подсказки — не просьба играть
   const isSideButton = (el) =>
     Boolean(el.closest(".ytp-chrome-controls, .ytp-chrome-top, .ytp-popup, .ytp-ce-element, .ytp-endscreen-content") && !el.closest(".ytp-play-button"));
 
-  // клик по таймкоду в описании или комментариях YouTube — тоже просьба играть
+  // Ваш ли это щелчок «играть»: по самому плееру или по таймкоду этого же видео. Наши кнопки и
+  // плашки поверх видео, правая и средняя кнопки — нет.
+  const PLAYER = "#movie_player, ytd-player, ytd-shorts, #player-container-id";
+  const isOurs = (el) => Boolean(el.closest("[id^='ytcs-'], .ytcs-btn, .ytcs-pbtn, .ytcs-menu"));
   const isTimecodeLink = (el) => {
-    const a = el.closest?.("a[href]");
-    return Boolean(a && /[?&#]t=\d/.test(a.getAttribute("href") || ""));
+    const a = el.closest("a[href]");
+    if (!a || !/[?&#]t=\d/.test(a.getAttribute("href") || "")) return false;
+    try {
+      const v = new URL(a.getAttribute("href"), location.origin).searchParams.get("v");
+      return !v || v === videoId();
+    } catch (e) {
+      return false;
+    }
   };
   window.addEventListener(
     "pointerdown",
     (e) => {
-      if (!e.isTrusted || !e.target.closest) return;
-      if (e.target.closest(".ytcs-btn, .ytcs-pbtn, .ytcs-menu, #ytcs-clip, #ytcs-preview")) return;
-      if (!e.target.closest("#movie_player, ytd-player, ytd-shorts") && !isTimecodeLink(e.target)) return;
-      if (isSideButton(e.target)) gestureAt = Date.now();
-      else asked();
+      if (!e.isTrusted || e.button !== 0 || !e.target.closest || isOurs(e.target) || isSideButton(e.target)) return;
+      if (e.target.closest(PLAYER) || isTimecodeLink(e.target)) asked();
     },
     true
   );
@@ -139,8 +159,7 @@
         const covered = !el || el === document.documentElement;
         if (covered && Date.now() < until && videoId() === id) return;
         clearInterval(lateClick);
-        if (covered || videoId() !== id || !waiting() || !el.closest("#movie_player") || isSideButton(el)) return;
-        if (el.closest("[class*='ytcs-'], [id^='ytcs-']")) return;
+        if (covered || videoId() !== id || !waiting() || !el.closest("#movie_player") || isSideButton(el) || isOurs(el)) return;
         asked();
         document.getElementById("movie_player")?.playVideo?.();
       }, 80);
@@ -151,7 +170,7 @@
     "keydown",
     (e) => {
       if (!e.isTrusted) return;
-      if (e.target.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
+      if (e.composedPath()[0]?.closest?.("input, textarea, [contenteditable='true'], [contenteditable='']")) return;
       if ([" ", "k", "K", "л", "Л", "MediaPlayPause", "MediaPlay"].includes(e.key)) asked();
       // Enter по кнопке play в плеере (навигация с клавиатуры)
       else if (e.key === "Enter" && e.target.closest?.("#movie_player, ytd-player") && !isSideButton(e.target)) asked();
@@ -159,6 +178,7 @@
     true
   );
   let beforeNav = null; // что было разрешено до перехода с неизвестной целью
+  let fromWatch = location.pathname === "/watch"; // с какой страницы уходим («назад» меняет адрес раньше события)
   window.addEventListener("yt-navigate-start", (e) => {
     navigating = true;
     clearInterval(lateClick);
@@ -174,17 +194,37 @@
     // Разрешение снимаем только при переходе к другому видео: уход на главную
     // с мини-плеером и разворачивание его обратно — то же видео, не трогаем.
     beforeNav = navTo ? null : allowedId;
-    if (!navTo || (toVideo && toVideo !== allowedId)) allowedId = null;
+    if (!navTo || (toVideo && (toVideo !== allowedId || !fromWatch))) allowedId = null;
     // early.js (изолированный мир) деталей события не видит — передаём строкой
     document.dispatchEvent(new CustomEvent("ytcs-nav", { detail: navTo || "" }));
+    // Возврат на страницу видео: играет в мини-плеере — это вы его запустили, пусть играет и дальше;
+    // мини-плеер закрыт или на паузе — видео снова ждёт вас.
+    if (toVideo && !fromWatch) {
+      const p = document.getElementById("movie_player");
+      const v = p?.querySelector("video");
+      if (v && !v.paused && p.getVideoData?.()?.video_id === toVideo) allow(toVideo);
+    }
   });
   window.addEventListener("yt-navigate-finish", () => {
     navigating = false;
     navTo = null;
+    fromWatch = location.pathname === "/watch";
     // цель была неизвестна, а видео осталось то же — вы его уже запускали
     if (!allowedId && beforeNav && beforeNav === videoId()) allow(beforeNav);
     beforeNav = null;
   });
+
+  // Видео идёт в мини-плеере (на главной, в поиске) — развернёте, и оно должно идти дальше.
+  // О начале такого перехода YouTube не сообщает, поэтому разрешаем уже сейчас.
+  document.addEventListener(
+    "playing",
+    (e) => {
+      if (location.pathname === "/watch" || location.pathname.startsWith("/shorts/")) return;
+      const p = e.target instanceof HTMLVideoElement && e.target.closest("#movie_player");
+      if (p) allow(p.getVideoData?.()?.video_id);
+    },
+    true
+  );
 
   // Медиаклавиши (наушники, клавиатура, кнопки Chrome) приходят не событием
   // клавиатуры, а через MediaSession: YouTube регистрирует свой обработчик

@@ -37,7 +37,7 @@
       id: "stand",
       getURL: (u) => "/" + u,
       getManifest: () => ({ version: "0.0.0", name: "стенд" }),
-      sendMessage: async (m) => (m?.type === "ui:preview-info" ? null : m?.type === "pl:suggest" ? { ok: true, items: [{ id: "PL2", why: "12 видео этого канала" }] } : { ok: true }),
+      sendMessage: async (m) => (m?.type === "ui:preview-info" ? null : m?.type === "pl:suggest" ? { ok: true, ready: true, items: store.plNoFit?.includes("PL2") ? [] : [{ id: "PL2", why: "12 видео этого канала" }] } : { ok: true }),
       onMessage: { addListener: (f) => msgListeners.push(f) },
     },
     storage: {

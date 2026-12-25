@@ -73,7 +73,7 @@ const PLANS = [
   ...pop("lib-notes-watch"),
   { ...by("welcome"), h: 860, full: true, widths: [360, 480, ...PAGE] },
   { ...by("queue"), h: 860, widths: [1120, 1512] },
-  ...["yt-menu", "yt-menu-player", "yt-menu-video", "yt-menu-intro", "yt-menu-tools", "yt-menu-ab", "yt-toast", "yt-preview", "yt-clip", "yt-playlists", "yt-pltoast", "yt-resume", "yt-limit", "yt-volume",
+  ...["yt-menu", "yt-menu-player", "yt-menu-video", "yt-menu-intro", "yt-menu-tools", "yt-menu-ab", "yt-toast", "yt-preview", "yt-clip", "yt-playlists", "yt-playlists-tune", "yt-pltoast", "yt-resume", "yt-limit", "yt-volume",
     "yt-intro", "yt-intro-offer", "yt-note", "yt-frame", "yt-speech", "yt-abloop", "yt-ctx-card", "yt-ctx-card-light", "yt-ctx-player", "yt-comments", "yt-audio"].map((k) => yt(k)),
   { ...by("yt-embed-menu"), widths: [320, 480, 988], h: 420 },
   { ...by("yt-embed-player"), widths: [320, 480, 988], h: 420 },
