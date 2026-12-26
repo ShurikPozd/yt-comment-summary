@@ -2681,7 +2681,9 @@ kbd {
   column-gap: 16px;
   row-gap: 4px;
   margin: 0;
-  padding: 12px 0;
+  /* с линией сверху высота строки чётная: иначе каждая новая строка сдвигает всё ниже на
+     полпикселя экрана 150% (подписи кнопок уезжали, замер tools/align) */
+  padding: 12px 0 13px;
   border-top: 1px solid var(--border);
   cursor: pointer;
 }
@@ -2718,6 +2720,7 @@ kbd {
   color: var(--fg);
   font-size: 13px;
   font-weight: 600;
+  line-height: 20px;
 }
 
 .sw-text .hint {
