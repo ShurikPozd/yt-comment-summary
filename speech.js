@@ -96,20 +96,20 @@
       display: flex; justify-content: center; padding: 0 16px; box-sizing: border-box; pointer-events: none;
       font: 500 15px/20px "YouTube Noto", Roboto, Arial, sans-serif; color: #f1f1f1; }
     .box { container-type: inline-size; display: flex; flex-direction: column; width: min(700px, 100%); max-height: var(--maxh, 420px); min-height: 0;
-      box-sizing: border-box; padding: 8px; border-radius: 18px; background: rgba(28, 28, 30, .92); zoom: var(--z, 1);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .07);
+      box-sizing: border-box; padding: 8px; border-radius: 18px; background: rgba(30, 30, 34, .68); zoom: var(--z, 1);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       opacity: 0; transform: translateY(-8px) scale(.98); transition: opacity .16s ease, transform .22s cubic-bezier(.22, 1, .36, 1); }
     .box.show { opacity: 1; transform: none; pointer-events: auto; }
     .box[hidden] { display: none; }
     .row { flex: none; display: flex; align-items: center; gap: 8px; }
     .field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
-    .field svg { position: absolute; left: 13px; top: 11px; width: 20px; height: 20px; color: rgba(255, 255, 255, .6); pointer-events: none; }
+    .field svg { position: absolute; left: 13px; top: 11px; width: 20px; height: 20px; color: rgba(255, 255, 255, .75); pointer-events: none; }
     input { flex: 1 1 auto; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 16px 0 42px; border: 0; border-radius: 999px;
       background: rgba(255, 255, 255, .1); color: #fff; font: 400 16px/42px "YouTube Noto", Roboto, Arial, sans-serif; outline: none;
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); transition: box-shadow .12s ease, background-color .12s ease; }
     input:focus { background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 2px #ff3b5c; }
-    input::placeholder { color: rgba(255, 255, 255, .55); }
+    input::placeholder { color: rgba(255, 255, 255, .72); }
     button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; cursor: pointer;
       font: 600 14px/1 "YouTube Noto", Roboto, Arial, sans-serif; transition: background-color .12s ease; }
     button svg { width: 20px; height: 20px; flex: none; }
@@ -121,15 +121,15 @@
     .state:empty { display: none; }
     .state b { color: #fff; font-weight: 700; }
     .state svg { width: 20px; height: 20px; flex: none; }
-    .spin { animation: spin .9s linear infinite; color: #ff6b85; }
+    .spin { animation: spin .9s linear infinite; color: #ff8fa4; }
     @keyframes spin { to { transform: rotate(360deg); } }
     /* плашка «нет субтитров» / «не загрузились» — крупно, по центру */
     .plate { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 10px 4px 4px; padding: 16px 18px;
       border-radius: 14px; background: rgba(255, 255, 255, .06); text-align: center; }
     .plate[hidden] { display: none; }
-    .plate svg { width: 30px; height: 30px; color: #ff6b85; }
+    .plate svg { width: 30px; height: 30px; color: #ff8fa4; }
     .plate .ttl { font-size: 16px; line-height: 22px; font-weight: 700; color: #fff; }
-    .plate .sub { max-width: 440px; color: rgba(255, 255, 255, .65); font-size: 14px; font-weight: 400; }
+    .plate .sub { max-width: 440px; color: rgba(255, 255, 255, .78); font-size: 14px; font-weight: 400; }
     .again { height: 36px; margin-top: 6px; padding: 0 18px; border-radius: 999px; background: #ff3b5c; color: #fff; }
     .again:hover, .again:focus-visible { background: #e8002d; outline: none; }
     /* Roboto: заглавные выше середины строки — подпись на 1 px ниже (как в окне заметки) */
@@ -154,8 +154,8 @@
     .tx { flex: 1 1 auto; min-width: 0; padding-top: 2px; color: rgba(255, 255, 255, .88); font-weight: 400; overflow-wrap: anywhere;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     mark { background: rgba(255, 59, 92, .34); color: #fff; font-weight: 700; border-radius: 4px; padding: 0 2px; }
-    .more { padding: 8px 10px 2px; color: rgba(255, 255, 255, .55); font-size: 13px; text-align: center; cursor: default; }
-    .foot { flex: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin: 8px 6px 2px; color: rgba(255, 255, 255, .5); font-size: 12px; line-height: 20px; }
+    .more { padding: 8px 10px 2px; color: rgba(255, 255, 255, .75); font-size: 13px; text-align: center; cursor: default; }
+    .foot { flex: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin: 8px 6px 2px; color: rgba(255, 255, 255, .75); font-size: 12px; line-height: 20px; }
     .foot[hidden] { display: none; }
     .foot > span { display: inline-flex; align-items: center; gap: 5px; }
     /* клавиша: ровно 20 px — подпись по центру без сдвигов (замер tools/align, yt-speech) */

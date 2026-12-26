@@ -46,7 +46,7 @@
       .top { opacity: var(--ytcs-mini-top, 0); }
       .top:focus-within, :host([paused]) .top { opacity: 1; }
       button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-width: 34px; padding: 0 14px 0 10px; box-sizing: border-box; border: 0;
-        border-radius: 17px; background: rgba(44, 44, 48, .58); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+        border-radius: 17px; background: rgba(44, 44, 48, .58); -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(.8); backdrop-filter: blur(20px) saturate(1.8) brightness(.8);
         box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22); color: #fff; font: inherit; cursor: pointer; pointer-events: auto;
         transition: background-color .15s ease, transform .15s ease; }
       button:hover { background: rgba(92, 92, 98, .72); }

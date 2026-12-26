@@ -1118,9 +1118,9 @@
       position: absolute; right: 12px; bottom: 64px; z-index: 75;
       width: 300px; max-width: calc(100% - 24px); padding: 8px 0;
       box-sizing: border-box; max-height: calc(100% - 76px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; /* маленький плеер — меню прокручивается, а не обрезается */
-      background: rgba(28, 28, 30, .86);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .06);
+      background: rgba(30, 30, 34, .62);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       color: #f1f1f1; font: 500 14px/1.3 "YouTube Noto", Roboto, Arial, sans-serif;
       opacity: 0; transform: translateY(6px) scale(.97); transform-origin: 100% 100%;
       pointer-events: none; visibility: hidden;
@@ -1149,10 +1149,10 @@
     .ytcs-item[hidden] { display: none; }
     .ytcs-item .ytcs-ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     /* вторая строка пункта: «Сэкономлено сегодня: 3 мин» у «Пропускать тишину» */
-    .ytcs-item .ytcs-sub { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: rgba(255, 255, 255, .6); font-variant-numeric: tabular-nums; }
+    .ytcs-item .ytcs-sub { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: rgba(255, 255, 255, .78); font-variant-numeric: tabular-nums; }
     .ytcs-item .ytcs-sub[hidden] { display: none; }
     .ytcs-item:has(.ytcs-sub:not([hidden])) { padding-top: 5px; padding-bottom: 5px; }
-    .ytcs-item .ytcs-aside { flex: none; color: #ff6b85; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ytcs-item .ytcs-aside { flex: none; color: #ff9fb1; font-weight: 600; font-variant-numeric: tabular-nums; }
     .ytcs-sep { height: 1px; margin: 6px 0; background: rgba(255, 255, 255, .1); }
     /* группы пунктов: линия сверху и подпись группы; пустая группа (всё скрыто) не показывается */
     .ytcs-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .1); }
@@ -1183,7 +1183,7 @@
     .ytcs-step:hover, .ytcs-step:focus-visible { background: rgba(255, 255, 255, .24); outline: none; }
     .ytcs-step:active { background: rgba(255, 255, 255, .32); }
     .ytcs-step svg { width: 16px; height: 16px; }
-    .ytcs-rv { flex: none; min-width: 3em; text-align: center; color: #ff6b85; font-weight: 700; font-variant-numeric: tabular-nums;
+    .ytcs-rv { flex: none; min-width: 3em; text-align: center; color: #ff9fb1; font-weight: 700; font-variant-numeric: tabular-nums;
       }
     /* экраны меню: строка раздела со стрелкой › и шапка раздела «‹ Сохранить» */
     .ytcs-pane[hidden] { display: none; }
@@ -1200,29 +1200,29 @@
     .ytcs-back span { line-height: 1.2; }
     .ytcs-back:hover, .ytcs-back:focus-visible { background: rgba(255, 255, 255, .1); outline: none; }
     .ytcs-back:active { background: rgba(255, 255, 255, .16); }
-    .ytcs-gh { padding: 6px 16px 4px; font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .55); }
+    .ytcs-gh { padding: 6px 16px 4px; font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .75); }
     .ytcs-switch { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px;
       background: rgba(255, 255, 255, .25); transition: background-color .2s ease; }
     .ytcs-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
       background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
     .ytcs-item[aria-checked="true"] .ytcs-switch { background: #ff3b5c; }
     .ytcs-item[aria-checked="true"] .ytcs-switch::after { transform: translateX(14px); }
-    .ytcs-note { padding: 4px 16px 6px; font-size: 12px; font-weight: 400; color: rgba(255, 255, 255, .55); min-height: 0; }
+    .ytcs-note { padding: 4px 16px 6px; font-size: 12px; font-weight: 400; color: rgba(255, 255, 255, .75); min-height: 0; }
     .ytcs-note:empty { display: none; }
     .ytcs-toast { position: absolute; top: 16px; left: 50%; z-index: 80; display: flex; align-items: center; gap: 10px;
-      padding: 11px 22px 11px 16px; border-radius: 999px; background: rgba(28, 28, 30, .9);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .06);
+      padding: 11px 22px 11px 16px; border-radius: 999px; background: rgba(30, 30, 34, .62);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       color: #f1f1f1; font: 500 16px/22px "YouTube Noto", Roboto, Arial, sans-serif; white-space: nowrap;
       width: max-content; max-width: calc(100% - 32px); box-sizing: border-box;
       opacity: 0; transform: translate(-50%, -8px) scale(.97); pointer-events: none;
       transition: opacity .18s ease, transform .26s cubic-bezier(.22, 1, .36, 1); }
-    .ytcs-toast.page { position: fixed; top: 72px; z-index: 9999; }
+    .ytcs-toast.page { position: fixed; top: 72px; z-index: 9999; background: rgba(28, 28, 30, .9); }
     /* большие экраны (2K/4K) — плашка крупнее, чтобы её было видно */
     @media (min-width: 1600px) { .ytcs-toast { zoom: 1.15; } }
     @media (min-width: 2200px) { .ytcs-toast { zoom: 1.35; } }
     .ytcs-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-    .ytcs-toast svg { width: 20px; height: 20px; flex: none; color: #ff6b85; }
+    .ytcs-toast svg { width: 20px; height: 20px; flex: none; color: #ff8fa4; }
     /* длинная плашка («Сохранено в «…»») в узком плеере переносится, а не обрезается */
     /* Roboto сидит в строке высоко: подпись на 1px ниже, значок — по центру плашки
        (высота 44px — ровно на экранах 100–200%, замер tools/align) */

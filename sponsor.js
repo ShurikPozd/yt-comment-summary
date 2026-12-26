@@ -201,9 +201,9 @@
     /* высота одна и та же, видна панель плеера или спрятана: если опускаться за ней, плашка
        убегает из-под курсора (навели — панель появилась — плашка уехала вверх — и по кругу) */
     .n { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px 6px 6px 16px;
-      border-radius: 999px; background: rgba(28, 28, 30, .86);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .07);
+      border-radius: 999px; background: rgba(30, 30, 34, .55);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       color: #f1f1f1; font: 500 15px/1.3 "YouTube Noto", Roboto, Arial, sans-serif;
       opacity: 0; transform: translateY(8px) scale(.97); transform-origin: 0 100%;
       transition: opacity .18s ease, transform .26s cubic-bezier(.22, 1, .36, 1); }
@@ -216,7 +216,7 @@
     .act { padding: 0 16px 1px; background: rgba(255, 255, 255, .14); color: #fff; font-weight: 600; }
     .act:hover, .act:focus-visible { background: rgba(255, 255, 255, .24); outline: none; }
     .act:active { background: rgba(255, 255, 255, .3); }
-    .x { width: 34px; padding: 0; margin-left: -6px; background: none; color: rgba(255, 255, 255, .6);
+    .x { width: 34px; padding: 0; margin-left: -6px; background: none; color: rgba(255, 255, 255, .8);
       display: grid; place-items: center; }
     .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .1); color: #fff; outline: none; }
     .x svg { width: 16px; height: 16px; }
@@ -224,9 +224,9 @@
     .n.away { opacity: 0; transform: translateX(calc(-100% - 24px)); pointer-events: none;
       transition: opacity .22s ease .06s, transform .32s cubic-bezier(.5, 0, .75, 0); }
     .tab { position: absolute; left: -12px; bottom: 0; width: 34px; height: 46px; padding: 0; border-radius: 0 23px 23px 0;
-      display: grid; place-items: center; background: rgba(28, 28, 30, .86); color: #fff;
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .07);
+      display: grid; place-items: center; background: rgba(30, 30, 34, .55); color: #fff;
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       opacity: 0; transform: translateX(-100%); visibility: hidden;
       transition: opacity .2s ease, transform .28s cubic-bezier(.22, 1, .36, 1), visibility 0s .28s, background-color .12s ease; }
     .tab.show { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition-delay: .2s, .2s, 0s, 0s; }

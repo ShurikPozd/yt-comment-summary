@@ -235,14 +235,14 @@
       transform: translateY(var(--snap, 0px));
       gap: clamp(8px, 2.6cqh, 26px); padding: clamp(40px, 11cqh, 132px) clamp(16px, 6cqw, 120px); text-align: center; }
     .pill { pointer-events: auto; display: flex; align-items: center; gap: .6em; max-width: 100%; box-sizing: border-box;
-      padding: round(.3em, 2px) round(.3em, 2px) round(.3em, 2px) round(.9em, 2px); border-radius: 999px; background: rgba(20, 20, 22, .72);
+      padding: round(.3em, 2px) round(.3em, 2px) round(.3em, 2px) round(.9em, 2px); border-radius: 999px; background: rgba(30, 30, 34, .5);
       -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
       box-shadow: 0 8px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .09);
       font-size: round(clamp(14px, 2.9cqh, 24px), 1px); font-weight: 500; line-height: 1.3; white-space: nowrap; }
     /* размеры — целыми пикселями, высоты кратны 4 px (на экранах 150 % и 200 % это целые
        точки экрана): кегль растёт с плеером, а подписи и значок не «плывут»;
        Roboto сидит в строке высоко — подписи на 1px ниже (замер tools/align) */
-    .pill svg { flex: none; width: round(1.25em, 2px); height: round(1.25em, 2px); color: #ff6b85; }
+    .pill svg { flex: none; width: round(1.25em, 2px); height: round(1.25em, 2px); color: #ff8fa4; }
     .pill .lbl { position: relative; top: 1px; line-height: round(1.3em, 2px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .pill button { flex: none; height: round(2.1em, 4px); padding: 2px 1em 0; border: 0; border-radius: 999px; font: inherit; font-weight: 600;
       background: #ff3b5c; color: #fff; cursor: pointer; transition: background-color .12s ease; }

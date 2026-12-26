@@ -122,7 +122,7 @@
       --hover: rgba(255, 255, 255, .1); --press: rgba(255, 255, 255, .16); --acc: #ff3b5c; --acc-ink: #ff6b85; --step: rgba(255, 255, 255, .1);
       --shadow: 0 16px 44px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3); }
     /* в плеере — тёмное стекло, как меню кнопки расширения и самого плеера */
-    :host([glass]) { --bg: rgba(28, 28, 30, .9); --line: rgba(255, 255, 255, .1); }
+    :host([glass]) { --bg: rgba(30, 30, 34, .62); --line: rgba(255, 255, 255, .16); --muted: #cfcfd6; --acc-ink: #ff8ca0; }
 
     .m { position: fixed; left: 0; top: 0; display: flex; flex-direction: column; width: max-content;
       min-width: 252px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
@@ -131,7 +131,7 @@
       font: 500 15px/20px Roboto, "YouTube Sans", Arial, sans-serif; -webkit-font-smoothing: antialiased;
       outline: none;
       animation: ctx-in .12s cubic-bezier(.2, .8, .2, 1); }
-    :host([glass]) .m { -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+    :host([glass]) .m { -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72); }
     .m[hidden] { display: none; }
     /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
     .m::-webkit-scrollbar { width: 12px; }

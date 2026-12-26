@@ -99,9 +99,9 @@
     :host { all: initial; position: absolute; left: 0; right: 0; bottom: var(--lift, 76px); z-index: 78;
       display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px; pointer-events: none;
       font: 500 15px/1.3 "YouTube Noto", Roboto, Arial, sans-serif; color: #f1f1f1; }
-    .ed, .ok-toast { box-sizing: border-box; border-radius: 16px; background: rgba(28, 28, 30, .9);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .07);
+    .ed, .ok-toast { box-sizing: border-box; border-radius: 16px; background: rgba(30, 30, 34, .62);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, .45), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .16s ease, transform .22s cubic-bezier(.22, 1, .36, 1); }
     .ed { container-type: inline-size; width: min(680px, 100%); padding: 8px; zoom: var(--z, 1); }
     .ed.show, .ok-toast.show { opacity: 1; transform: none; pointer-events: auto; }
@@ -112,7 +112,7 @@
       background: rgba(255, 255, 255, .1); color: #fff; font: 400 16px/40px "YouTube Noto", Roboto, Arial, sans-serif; outline: none;
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); transition: box-shadow .12s ease, background-color .12s ease; }
     input:focus { background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 2px #ff3b5c; }
-    input::placeholder { color: rgba(255, 255, 255, .55); }
+    input::placeholder { color: rgba(255, 255, 255, .72); }
     .btns { flex: none; display: flex; gap: 8px; }
     button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px;
       box-sizing: border-box; border: 0; border-radius: 999px; font: 600 14px/1 "YouTube Noto", Roboto, Arial, sans-serif;
@@ -133,7 +133,7 @@
       .btns { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; }
     }
     .ok-toast { display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 14px; border-radius: 999px; max-width: 100%; zoom: var(--z, 1); }
-    .ok-toast svg { width: 20px; height: 20px; flex: none; color: #ff6b85; }
+    .ok-toast svg { width: 20px; height: 20px; flex: none; color: #ff8fa4; }
     .ok-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ok-toast[hidden], .ed[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { .ed, .ok-toast, input, button { transition: none; } }`;

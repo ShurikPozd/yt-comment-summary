@@ -308,15 +308,15 @@
     :host { all: initial; position: absolute; top: 16px; left: 16px; right: 16px; z-index: 81;
       display: flex; justify-content: center; pointer-events: none; }
     .n { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 7px 7px 7px 16px;
-      border-radius: 999px; background: rgba(28, 28, 30, .9);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .07);
+      border-radius: 999px; background: rgba(30, 30, 34, .55);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4), inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
       color: #f1f1f1; font: 500 16px/1.3 "YouTube Noto", Roboto, Arial, sans-serif;
       opacity: 0; transform: translateY(-8px) scale(.97); transform-origin: 50% 0;
       transition: opacity .18s ease, transform .26s cubic-bezier(.22, 1, .36, 1); }
     .n.show { opacity: 1; transform: none; pointer-events: auto; }
     .n.plain { padding-right: 18px; min-height: 34px; }
-    svg { flex: none; width: 20px; height: 20px; color: #ff6b85; }
+    svg { flex: none; width: 20px; height: 20px; color: #ff8fa4; }
     .txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
     b, .nm { white-space: nowrap; }
