@@ -11,6 +11,19 @@
   let last = null; // держим событие, чтобы браузер не пересоздал его обёртку вместе с подменой
 
   const typing = (t) => Boolean(t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)));
+  // Alt+Shift+буква, которую Chrome не узнал из-за раскладки (см. commandFor) — фон решит, чья она
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.isTrusted || !C.isCommandPress(e) || typing(e.composedPath()[0])) return;
+      try {
+        chrome.runtime.sendMessage({ type: "key:command", code: e.code }).catch(() => {});
+      } catch (err) {
+        /* расширение обновилось — до F5 */
+      }
+    },
+    true
+  );
   window.addEventListener(
     "keydown",
     (e) => {

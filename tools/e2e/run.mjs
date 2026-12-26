@@ -448,6 +448,31 @@ await step("свои клавиши: Shift+M открывает заметку, 
   return "клавиша поменялась и вернулась";
 });
 
+await step("Alt+Shift+S, которую Chrome не узнал из-за раскладки (Mac), открывает плейлисты", async () => {
+  // на Mac в «Русская — ПК» это сочетание печатает «Z»: команда Chrome молчит, нажатие доходит до страницы
+  const press = async (key, code, vk) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key, code, modifiers: 9, windowsVirtualKeyCode: vk }, W);
+  };
+  const auto = "chrome.storage.local.get('settings').then((o) => Boolean(o.settings.noAutoplay))";
+  const was = await swEval(auto);
+  await press("Z", "KeyS", 90);
+  must(await until(W, "document.querySelector('#ytcs-playlists')", 8000), "окно «Сохранить в плейлисты» не открылось");
+  for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+  must(await until(W, "!document.querySelector('#ytcs-playlists')", 5000), "окно не закрылось по Esc");
+  await press("Л", "KeyK", 75);
+  must(await until(sw, `${auto}.then((v) => v !== ${was})`, 4000), "Alt+Shift+K не переключила «Не запускать само»");
+  await sleep(700);
+  must((await swEval(auto)) !== was, "Alt+Shift+K сработала дважды");
+  await press("Л", "KeyK", 75);
+  must(await until(sw, `${auto}.then((v) => v === ${was})`, 4000), "обратно не вернулась");
+  await evalIn(W, "(() => { const i = document.createElement('input'); i.id = 'e2e-in'; document.body.append(i); i.focus(); })()");
+  await press("Z", "KeyS", 90);
+  await sleep(600);
+  const typed = await evalIn(W, "Boolean(document.querySelector('#ytcs-playlists'))");
+  await evalIn(W, "document.querySelector('#e2e-in').remove()");
+  must(!typed, "сработала, пока человек печатает");
+});
+
 await step("комментарии собираются через youtubei", async () => {
   const st = await until(
     sw,

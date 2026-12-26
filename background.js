@@ -9,6 +9,7 @@ import "./limit-bg.js"; // мягкий лимит времени: время з
 import { moveIds, restoreAt } from "./library/multi-core.js"; // выбор нескольких в библиотеке: «Наверх», «В конец», «Вернуть»
 import { moveSteps } from "./queue-core.js"; // перетаскивание в колонке очереди на странице видео
 import "./suggest-bg.js"; // «Подходит» в окне «Сохранить в плейлисты»
+import "./keys-core.js"; // какая команда на этой клавише (globalThis.__ytcsKeysCore)
 import "./page-core.js"; // чистые названия (globalThis.__ytcsPage)
 import { setupAutoBackup } from "./backup-bg.js"; // автокопия в Telegram раз в неделю
 import { initPcSync, setupPcSync, syncPc } from "./pcsync-bg.js"; // одна очередь и заметки на нескольких компьютерах
@@ -1048,7 +1049,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // можно на chrome://extensions/shortcuts.
 const COMMAND_TOGGLES = { "toggle-no-autoplay": "noAutoplay", "toggle-hide-progress": "hideProgress", "toggle-focus": "focusMode" };
 
-chrome.commands.onCommand.addListener(async (command, cmdTab) => {
+let lastCommand = { name: "", at: 0 };
+chrome.commands.onCommand.addListener((command, cmdTab) => {
+  lastCommand = { name: command, at: Date.now() };
+  return runCommand(command, cmdTab);
+});
+// Chrome не узнал клавиши из-за раскладки (keys.js) — узнаём по самой клавише
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.type !== "key:command" || !sender.tab) return;
+  chrome.commands.getAll().then((all) => {
+    const name = globalThis.__ytcsKeysCore.commandFor(all, String(msg.code || ""));
+    if (!name || (lastCommand.name === name && Date.now() - lastCommand.at < 500)) return;
+    lastCommand = { name, at: Date.now() };
+    return runCommand(name, sender.tab);
+  }).catch(() => {});
+});
+
+async function runCommand(command, cmdTab) {
   if (command === "open-library") {
     // вкладку Chrome передаёт сам — без ожидания (панель открывается только «сразу»)
     void openLibrary("", cmdTab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]);
@@ -1098,7 +1115,7 @@ chrome.commands.onCommand.addListener(async (command, cmdTab) => {
   s[key] = !s[key];
   // контент-скрипт увидит изменение и покажет плашку-подтверждение на странице
   await chrome.storage.local.set({ settings: s });
-});
+}
 
 // ---------------- Самопроверка ----------------
 // «Проверить, всё ли работает» (selfcheck.js): по кнопке в настройках панели и

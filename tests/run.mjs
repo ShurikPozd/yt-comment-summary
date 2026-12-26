@@ -1474,6 +1474,10 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   const lean = K.withOff({ xKeys: { shot: "KeyN" }, xNotes: false });
   ok(K.offActions({ xNotes: false, xAb: false }).join() === "note,loopA,loopB" && !K.offActions({}).length, "клавиши: чьи свободны у выключенных функций");
   ok(!K.takenBy(lean, "KeyN", "shot") && K.resolve(lean, "KeyN")?.code === "KeyS", "клавиши: клавиша выключенных заметок достаётся другому действию");
+  const cmds = [{ name: "_execute_action", shortcut: "⌥⇧Y" }, { name: "save-to-playlists", shortcut: "⌥⇧S" }, { name: "toggle-no-autoplay", shortcut: "Alt+Shift+K" }, { name: "sleep-timer", shortcut: "" }, { name: "defer-video", shortcut: "⌃⇧D" }, { name: "open-library", shortcut: "⇧⌥L" }];
+  ok(K.commandFor(cmds, "KeyS") === "save-to-playlists" && K.commandFor(cmds, "KeyK") === "toggle-no-autoplay" && K.commandFor(cmds, "KeyL") === "open-library", "команды: находим по клавише, а не по букве раскладки");
+  ok(!K.commandFor(cmds, "KeyY") && !K.commandFor(cmds, "KeyD") && !K.commandFor(cmds, "KeyZ") && !K.commandFor(null, "KeyS"), "команды: панель, другие сочетания и пустые — не наши");
+  ok(K.isCommandPress(ev("KeyS", { altKey: true, shiftKey: true })) && !K.isCommandPress(ev("KeyS", { shiftKey: true })) && !K.isCommandPress(ev("KeyS", { altKey: true, shiftKey: true, ctrlKey: true })) && !K.isCommandPress(ev("KeyS", { altKey: true, shiftKey: true, repeat: true })), "команды: только Alt+Shift+буква, без повторов");
   const F = globalThis.__ytcsFeedCore;
   const r = F.rules({ xFeedShorts: true, xFeedWatched: true, xFeedMin: 3, xFeedMax: "60", xFeedWords: "Кликбейт, ёлка\nИван Иванов" });
   const c = { title: "Обзор", channel: "Канал", len: 600, seen: 0, short: false };

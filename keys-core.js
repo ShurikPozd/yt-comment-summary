@@ -72,5 +72,17 @@
   const offActions = (settings) => Object.keys(OFF).flatMap((k) => (settings?.[k] === false ? OFF[k] : []));
   const withOff = (settings) => ({ ...(settings?.xKeys || {}), ...Object.fromEntries(offActions(settings).map((id) => [id, ""])) });
 
-  globalThis.__ytcsKeysCore = { ACTIONS, comboOf, parse, parts, valid, layout, takenBy, resolve, offActions, withOff };
+  // Команды Chrome (Alt+Shift+буква). На Mac Chrome узнаёт их по напечатанному знаку: в раскладке
+  // «Русская — ПК» Option+Shift+S даёт «Z», и команда молчит. Нажатие тогда доходит до страницы,
+  // и команду находим по самой клавише. Панель (_execute_action) открывает только сам Chrome.
+  const isCommandPress = (e) => e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.repeat && !e.isComposing && /^Key[A-Z]$/.test(e.code || "");
+  function commandFor(commands, code) {
+    const hit = (commands || []).find(({ name, shortcut = "" }) => {
+      const m = /^(.*?)\+?([A-Z])$/.exec(shortcut);
+      return m && name !== "_execute_action" && "Key" + m[2] === code && /^(?:(?:Alt|Option|⌥)\+?(?:Shift|⇧)|(?:Shift|⇧)\+?(?:Alt|Option|⌥))$/.test(m[1]);
+    });
+    return hit ? hit.name : "";
+  }
+
+  globalThis.__ytcsKeysCore = { isCommandPress, commandFor, ACTIONS, comboOf, parse, parts, valid, layout, takenBy, resolve, offActions, withOff };
 })();
