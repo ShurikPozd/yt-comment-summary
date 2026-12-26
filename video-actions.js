@@ -499,6 +499,13 @@
       va.style.right = `${Math.round(vw - (r.right - off)) / bz}px`;
     }
     va.style.top = `${Math.round(r.top + pad) / bz}px`;
+    // обложку закрыло маленькое видео в углу — кнопки не должны проступать поверх него
+    const x = target.auto ? leftX : r.right - (target.right ?? (small ? 6 : 8)) - w;
+    if ((target.zIndex || 2019) <= 2019 && globalThis.__ytcsPage?.underMini({ left: x, right: x + w, top: r.top + pad, bottom: r.top + pad + s })) {
+      va.classList.remove("show");
+      hideTip();
+      return;
+    }
     va.classList.add("show");
   }
 

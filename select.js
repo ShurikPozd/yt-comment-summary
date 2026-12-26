@@ -331,6 +331,11 @@
     // превью, 32 px на обычных, на больших экранах крупнее — до ×1,25.
     const zl = innerWidth >= 2200 && innerHeight >= 1150 ? 1.25 : innerWidth >= 1600 && innerHeight >= 860 ? 1.15 : 1;
     const s = r.width < 220 ? 28 : Math.round(32 * zl);
+    // обложку закрыло маленькое видео в углу (mini.js) — кружок не проступает поверх него
+    if (globalThis.__ytcsPage?.underMini({ left: r.left + 8, right: r.left + 8 + s, top: r.top + 8, bottom: r.top + 8 + s })) {
+      hov.classList.remove("show");
+      return;
+    }
     hov.style.left = `${Math.round(r.left + 8)}px`;
     hov.style.top = `${Math.round(r.top + 8)}px`;
     // в режиме очереди — подсказка словами, что сделает клик

@@ -7,6 +7,7 @@
 //  - healThumbs: обложка не загрузилась — ещё две попытки вместо значка битой картинки;
 //  - peekFrames: навели на обложку — по очереди кадры из самого видео;
 //  - wheelThrough: колесо над кнопками, лежащими поверх страницы, крутит то, что под ними;
+//  - underMini: место закрыто маленьким видео в углу — кнопки поверх него не рисуем;
 //  - freeScroll: наш список прокручивается, даже когда под ним открыто меню YouTube.
 (() => {
   if (globalThis.__ytcsPage) return;
@@ -213,5 +214,12 @@
     return { title: d?.title || "", channel: d?.author_name || "" };
   }
 
-  globalThis.__ytcsPage = { openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  /** Закрыто ли место на экране маленьким видео в углу (mini.js): наши кнопки лежат слоем выше. */
+  function underMini(r) {
+    if (!document.documentElement.classList.contains("ytcs-mini")) return false;
+    const m = document.getElementById("movie_player")?.getBoundingClientRect();
+    return Boolean(m && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top);
+  }
+
+  globalThis.__ytcsPage = { underMini, openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
 })();

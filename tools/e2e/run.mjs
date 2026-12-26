@@ -429,6 +429,53 @@ await step("панель плеера — только от мышки: пере
   await cls("playing-mode", "paused-mode");
 });
 
+await step("маленькое видео: переносится в угол, меняет размер, наверху снова обычное", async () => {
+  const V = "document.querySelector('#movie_player video')";
+  const st = () => evalIn(W, `(() => { const r = document.getElementById('movie_player').getBoundingClientRect(); return { c: document.documentElement.dataset.ytcsMini, x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, paused: ${V}.paused }; })()`);
+  const drag = async (x, y, X, Y) => {
+    const go = (type, x, y) => b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, pointerType: "mouse" }, W);
+    await mouse(W, "mouseMoved", { x, y });
+    await go("mousePressed", x, y);
+    for (let i = 1; i <= 5; i++) await go("mouseMoved", x + ((X - x) * i) / 5, y + ((Y - y) * i) / 5);
+    await sleep(120); // остановили — не бросок
+    await go("mouseMoved", X, Y);
+    await go("mouseReleased", X, Y);
+    await sleep(500);
+  };
+  try {
+    await evalIn(W, `(() => { const s = document.createElement('div'); s.id = 'e2e-tall'; s.style.height = '4000px'; document.body.append(s); window.__rs = 0; addEventListener('resize', () => window.__rs++);
+      // в снимке у видео только звук — даём ему картинку: без неё маленького видео не бывает
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); window.__paint = setInterval(() => { g.fillStyle = '#' + Math.random().toString(16).slice(2, 8).padEnd(6, '0'); g.fillRect(0, 0, 320, 180); }, 60);
+      const v = ${V}; v.srcObject = c.captureStream(); 
+      const p = document.getElementById('movie_player'); p.scrollTop = 0; p.style.overflow = 'clip'; // без стилей YouTube плеер прокручивается внутри себя
+      const h = p.closest('ytd-player'); h.style.display = 'block'; h.style.height = p.offsetHeight + 'px'; // и место под него схлопывается
+      return v.play().then(() => true, () => false); })()`);
+    await evalIn(W, "scrollTo(0, document.getElementById('movie_player').getBoundingClientRect().bottom + scrollY + 200)");
+    must(await until(W, "document.documentElement.classList.contains('ytcs-mini')", 4000), "маленькое видео не появилось");
+    await sleep(400);
+    let a = await st();
+    must(a.c === "br" && a.x > a.vw / 2 && Math.abs(a.y + a.h - (a.vh - 24)) < 2, `не в правом нижнем углу: ${JSON.stringify(a)}`);
+    await drag(a.x + a.w / 2, a.y + a.h / 2, 260, 260);
+    a = await st();
+    must(a.c === "tl" && a.x === 24 && a.y === 72, `не встало в левый верхний угол: ${JSON.stringify(a)}`);
+    must(!a.paused, "перенос поставил видео на паузу");
+    const w0 = a.w;
+    await drag(a.x + a.w - 10, a.y + a.h - 10, a.x + a.w + 90, a.y + a.h + 40);
+    a = await st();
+    must(Math.abs(a.w - w0 - 100) < 3 && Math.abs(a.h - (a.w * 9) / 16) <= 1, `размер не изменился: ${w0} → ${a.w}×${a.h}`);
+    must(!a.paused, "изменение размера поставило видео на паузу");
+    const saved = await swEval("chrome.storage.local.get('miniPlace').then((o) => JSON.stringify(o.miniPlace))");
+    must(saved === JSON.stringify({ c: "tl", w: Math.round(a.w) }), `место не запомнилось: ${saved}`);
+    const n = await evalIn(W, "window.__rs");
+    await evalIn(W, "scrollTo(0, 0)");
+    must(await until(W, "!document.documentElement.classList.contains('ytcs-mini')", 4000), "наверху видео осталось маленьким");
+    must((await evalIn(W, "window.__rs")) > n, "YouTube не узнал, что размер снова обычный");
+  } finally {
+    await evalIn(W, `(() => { scrollTo(0, 0); document.getElementById('e2e-tall')?.remove(); clearInterval(window.__paint); const p = document.getElementById('movie_player'); p.style.overflow = ''; p.closest('ytd-player').style.cssText = ''; const v = ${V}; v.pause(); v.srcObject = null; })()`);
+    await sleep(300);
+  }
+});
+
 await step("свои клавиши: Shift+M открывает заметку, N — уже нет", async () => {
   const editor = "Boolean(document.getElementById('ytcs-note-editor')?.shadowRoot?.querySelector('.ed.show'))";
   const press = async (key, code, vk, modifiers = 0) => {
