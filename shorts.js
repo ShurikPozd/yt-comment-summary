@@ -225,9 +225,71 @@
   }
   // верхние кнопки YouTube рисует чуть позже, чем ролик начал играть; мышь на ролике — они точно есть
   document.addEventListener("pointerover", (e) => inShorts() && e.target.closest?.("ytd-shorts") && !visible(full) && button(), { capture: true, passive: true });
-  document.addEventListener("playing", () => inShorts() && (button(), setTimeout(button, 400), setTimeout(soon, 400)), true);
+  document.addEventListener("playing", () => inShorts() && (button(), setTimeout(button, 400), setTimeout(soon, 400), setTimeout(watch, 400)), true);
   document.addEventListener("fullscreenchange", () => setTimeout(button, 300));
   button();
+
+  // ---------- кнопки сразу, а не когда видео догрузится ----------
+  // При листании YouTube прячет кнопки и подписи, пока новый ролик не заиграл, — при медленной сети это
+  // секунды, хотя сами они готовы через 0,2 с. Показываем, как только в них данные нового ролика:
+  // сменились и адрес, и содержимое. До этого там ещё прошлый ролик — лайк ушёл бы ему.
+  const OVER = "yt-reel-player-overlay-view-model";
+  const HIDE = "ytReelPlayerOverlayViewModelHostHide";
+  const EARLY = "ytcs-early";
+  const early = { el: null, looks: [], base: null, sig: "", since: 0, timer: 0 };
+  const earlyCss = document.createElement("style");
+  earlyCss.textContent = `ytd-shorts ${OVER}.${EARLY} { visibility: visible !important; }`;
+  const extract = (el) => [...el.classList].filter((c) => /Extract(ActionBar|Overlay)$/.test(c));
+  const put = (show) => {
+    for (const [el, cls] of early.looks) el.classList[show ? "add" : "remove"](...cls);
+    early.el.classList.toggle(EARLY, show);
+  };
+  const row = () => early.el.closest("#shorts-inner-container > *");
+  function peek() {
+    const el = early.el;
+    if (!el.isConnected || !el.classList.contains(HIDE)) {
+      // YouTube показал сам — вид теперь его
+      clearInterval(early.timer);
+      early.timer = 0;
+      el.classList.remove(EARLY);
+      return;
+    }
+    const at = row();
+    const sig = el.textContent;
+    if (at !== early.base.row) {
+      put(false); // листнули дальше, не дождавшись
+      early.base = { row: at, path: location.pathname, sig };
+    }
+    if (sig !== early.sig) {
+      early.sig = sig;
+      early.since = performance.now();
+    }
+    if (el.classList.contains(EARLY) || location.pathname === early.base.path || sig === early.base.sig || performance.now() - early.since < 90) return;
+    put(true);
+    soon();
+  }
+  const hides = new MutationObserver(() => {
+    const el = early.el;
+    if (!el.classList.contains(HIDE)) {
+      early.looks = [el, el.parentElement].map((x) => [x, extract(x)]).filter((x) => x[1].length);
+      return void (early.timer && peek());
+    }
+    if (early.timer || !early.looks.length) return;
+    early.base = { row: row(), path: location.pathname, sig: el.textContent };
+    early.sig = early.base.sig;
+    early.timer = setInterval(peek, 40);
+  });
+  function watch() {
+    const el = [...document.querySelectorAll("ytd-shorts " + OVER)].find((x) => visible(x));
+    if (!el || el === early.el) return;
+    clearInterval(early.timer);
+    early.timer = 0;
+    early.el = el;
+    early.looks = el.classList.contains(HIDE) ? [] : [el, el.parentElement].map((x) => [x, extract(x)]).filter((x) => x[1].length);
+    hides.disconnect();
+    hides.observe(el, { attributes: true, attributeFilter: ["class"] });
+    if (!earlyCss.isConnected) root.append(earlyCss);
+  }
 
   const read = (s) => {
     on = s?.xShortsClear !== false;

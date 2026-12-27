@@ -1249,6 +1249,36 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   await sleep(500);
   await evalIn(Z, "document.getElementById('e2e-reel').style.removeProperty('--e2e-bar')");
   must((await mid()) === "16,16", `после перелистывания кнопки: ${await mid()}`);
+  // листнули, видео ещё грузится: YouTube кнопки прячет — показываем, но только когда в них уже новый ролик
+  const early = await evalIn(Z, `(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const o = document.querySelector("yt-reel-player-overlay-view-model"), reel = document.getElementById("e2e-reel"), box = document.getElementById("shorts-inner-container");
+    const home = reel.parentElement, was = location.pathname, cls = o.className, HIDE = "ytReelPlayerOverlayViewModelHostHide", out = [];
+    document.head.insertAdjacentHTML("beforeend", "<style id=e2e-hide>." + HIDE + " { visibility: hidden; }</style>");
+    const seen = () => getComputedStyle(o).visibility === "visible" ? "видно" : "спрятано";
+    document.dispatchEvent(new Event("playing"));
+    await wait(550);
+    const next = document.createElement("div");
+    box.append(next);
+    o.className = HIDE;
+    next.append(reel);
+    await wait(120); // адрес YouTube меняет чуть позже
+    history.replaceState(null, "", "/shorts/e2eNextOne_");
+    await wait(300);
+    out.push(seen()); // данные ещё прошлого ролика
+    const tag = document.createElement("span");
+    tag.textContent = "новый ролик";
+    o.append(tag);
+    await wait(300);
+    out.push(seen());
+    o.className = cls; // заиграл
+    await wait(100);
+    out.push(seen(), o.classList.contains("ytcs-early"));
+    tag.remove(); home.append(reel); next.remove(); document.getElementById("e2e-hide").remove();
+    history.replaceState(null, "", was);
+    return out.join();
+  })()`);
+  must(early === "спрятано,видно,видно,false", `кнопки, пока грузится видео: ${early}`);
   // «Во весь экран»: рядом с «⋮», нажимает родную F, до ролика щелчок не доходит
   await evalIn(Z, `(() => {
     const v = document.getElementById("shorts-player");
