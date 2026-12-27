@@ -52,10 +52,12 @@
     html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ytd-shorts #shorts-inner-container > * { translate: var(--ytcs-sx, 0px) 0; }
     /* панель комментариев едет — подписей не видно, проявятся уже на своём месте */
     html[data-ytcs-smove] ytd-shorts ${META} { opacity: 0 !important; transition: none !important; }
-    html[data-ytcs-smeta] ${HOST} #experiment-overlay { overflow: visible !important; }
+    /* и места они не занимают — иначе сжимают подписи под кнопками */
+    html[data-ytcs-smove] ${HOST} ${META} { position: absolute !important; right: 100%; bottom: 0; }
+    html:is([data-ytcs-smeta], [data-ytcs-smove]) ${HOST} #experiment-overlay { overflow: visible !important; }
     html[data-ytcs-smeta="side"] ${HOST} ${META} { position: absolute !important; right: 100%; bottom: 0; width: var(--ytcs-sw) !important; max-width: none !important;
       margin: 0 ${GAP}px 0 0 !important; padding: 0 0 12px !important; box-sizing: border-box; background: none !important; }
-    html[data-ytcs-smeta="side"] ${HOST} ${META} + * { margin-left: auto; } /* колонка кнопок остаётся справа от ролика */
+    html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ${HOST} ${META} + * { margin-left: auto; } /* колонка кнопок остаётся справа от ролика */
     /* на странице, а не на видео: цвет текста — как у страницы */
     html[data-ytcs-smeta="side"]:not([dark]) ${HOST} ${META} :is(span, a, h2, yt-formatted-string):not(button *, a[class*="ButtonShape"] *, a[class*="ButtonShape"]) { color: var(--yt-spec-text-primary, #0f0f0f) !important; text-shadow: none !important; }
     html[data-ytcs-smeta="hover"] ${HOST} ${META} { opacity: 0; transition: opacity .15s ease; }
