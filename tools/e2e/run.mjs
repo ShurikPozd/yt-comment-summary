@@ -914,6 +914,41 @@ await step("выключенные функции: нет ни в меню, ни
   return "заметки, повтор, звук по каналам";
 });
 
+await step("«Быстрый доступ»: кнопки меню и полосы добавляются, убираются и запоминаются", async () => {
+  const M = "document.querySelector('.ytcs-menu')";
+  const tap = (sel) => evalIn(W, `${M}.querySelector(${JSON.stringify(sel)}).click()`);
+  const state = () => evalIn(W, `[...document.querySelectorAll('.ytcs-quick .ytcs-tile:not([hidden])')].map((x) => x.dataset.quick).join() + '|' + [...document.querySelectorAll('#movie_player .ytcs-pbtn:not([hidden])')].map((x) => x.dataset.bar).join()`);
+  const saved = async (want) => {
+    for (let i = 0; i < 20; i++) {
+      const got = await swEval("chrome.storage.local.get('settings').then((o) => JSON.stringify([o.settings.quickMenu || null, o.settings.quickBar || null]))");
+      if (got === want) return true;
+      await sleep(100);
+    }
+    return false;
+  };
+  must((await state()) === "panel,library,defer,playlists|clip,progress", `сначала: ${await state()}`);
+  await evalIn(W, "document.querySelector('#movie_player .ytcs-btn').click()");
+  await tap('[data-pane-open="player"]');
+  await tap('[data-pane-open="tune"]');
+  // подряд, без пауз — ни одна отметка не теряется
+  await evalIn(W, `for (const [id, w] of [["library", "menu"], ["frameshot", "menu"], ["note", "menu"], ["clip", "bar"], ["playlists", "bar"]]) ${M}.querySelector('[data-tune="' + id + '"] [data-where="' + w + '"]').click()`);
+  const want = "panel,defer,playlists,frameshot,note|progress,playlists";
+  must((await state()) === want, `отметили: ${await state()}`);
+  must(await saved('[["panel","defer","playlists","frameshot","note"],["progress","playlists"]]'), "не записалось");
+  await sleep(400);
+  must((await state()) === want, `после записи: ${await state()}`);
+  await evalIn(W, "document.querySelector('#movie_player .ytcs-btn').click()");
+  // кнопка на полосе работает
+  await click(W, "document.querySelector('#movie_player .ytcs-pbtn[data-bar=playlists]')");
+  must(await until(W, "document.getElementById('ytcs-playlists')", 5000), "«В плейлист» на полосе не открыла окно");
+  for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+  await until(W, "!document.getElementById('ytcs-playlists')", 5000);
+  await tap("[data-tune-reset]");
+  must((await state()) === "panel,library,defer,playlists|clip,progress", `вернули: ${await state()}`);
+  must(await saved("[null,null]"), "сброс не записался");
+  return "добавили, убрали, вернули";
+});
+
 // ---------- родное окно YouTube «Выберите плейлист» ----------
 // окно — как у YouTube (номера плейлистов в данных элементов), каталог — из двух плейлистов с видео канала
 await step("«Выберите плейлист»: подходящие — сверху, при поиске — обычный список", async () => {

@@ -996,8 +996,9 @@
   // ---------------- Плеер: без автозапуска и без полосы прогресса ----------------
   // Замена устаревшим AutoplayStopper и ToggleVideoProgressBars. Оба режима
   // включаются в настройках панели и применяются сразу, без перезагрузки.
-  const playerPrefs = { noAutoplay: false, hideProgress: false, sponsorSkip: true, channelSpeed: true, focusMode: false, silenceSkip: false, channelVolume: true, volumeLeveler: false, dualSubs: false, audioOnlyChannels: true, introSkip: true, ctxMenu: true };
+  const playerPrefs = { noAutoplay: false, hideProgress: false, sponsorSkip: true, channelSpeed: true, focusMode: false, silenceSkip: false, channelVolume: true, volumeLeveler: false, dualSubs: false, audioOnlyChannels: true, introSkip: true, ctxMenu: true, quickMenu: null, quickBar: null };
 
+  let quickSaving = 0;
   // Стиль скрытия полосы ставит early.js (document_start) — до отрисовки плеера.
   const applyHideProgress = () => globalThis.__ytcs?.applyHideProgress?.();
 
@@ -1014,6 +1015,8 @@
     playerPrefs.dualSubs = Boolean(settings?.dualSubs); // «Двойные субтитры» — dualsubs.js
     playerPrefs.introSkip = settings?.introSkip !== false; // пропуск вступлений по каналам — intro.js, по умолчанию вкл.
     playerPrefs.audioOnlyChannels = settings?.audioOnlyChannels !== false; // «Только звук по каналам» — audioonly.js, по умолчанию вкл.
+    // кнопки сверху меню и на нижней полосе — quickList(); свои отметки ещё пишутся — не откатываем
+    if (!quickSaving) [playerPrefs.quickMenu, playerPrefs.quickBar] = [settings?.quickMenu, settings?.quickBar];
     playerPrefs.ctxMenu = settings?.ctxMenu !== false; // своё меню по правому щелчку — ctxmenu.js, по умолчанию вкл.
     applyHideProgress();
     syncMenuToggles(); // меню в плеере следует за настройками из панели
@@ -1106,7 +1109,9 @@
     :is(.ytcs-btn, .ytcs-pbtn) svg { width: 24px; height: 24px; display: block; margin: auto; }
     :is(.ytcs-btn, .ytcs-pbtn) { opacity: .92; }
     /* ножницы — контурные: линии толще, чтобы не выглядели бледнее залитых значков YouTube */
-    .ytcs-clipbtn svg { stroke-width: 2.2; }
+    .ytcs-pbtn:not(.ytcs-progbtn) svg { stroke-width: 2.2; }
+    .ytcs-pbtn[hidden] { display: none !important; }
+    .ytcs-pbtn:not(.ytcs-progbtn)[aria-pressed="true"] svg { color: #ff8fa4; }
     :is(.ytcs-btn, .ytcs-pbtn):hover { opacity: 1; }
     /* полоса прокрутки: тонкая, скруглённая, без кнопок-стрелок */
     .ytcs-menu::-webkit-scrollbar { width: 12px; }
@@ -1158,7 +1163,8 @@
     .ytcs-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .1); }
     .ytcs-group:not(:has(.ytcs-item:not([hidden]))) { display: none; }
     /* самое частое — крупными кнопками сверху: значок над подписью, всегда видны */
-    .ytcs-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 0 8px; }
+    .ytcs-quick { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 4px; padding: 0 8px; }
+    .ytcs-tile[aria-pressed="true"] { color: #ff9fb1; }
     .ytcs-quick .ytcs-item { flex-direction: column; justify-content: center; gap: 5px; min-height: 0; height: 58px; padding: 0 2px; border-radius: 10px; }
     .ytcs-quick .ytcs-item > svg { width: 22px; height: 22px; }
     .ytcs-quick .ytcs-label { flex: none; max-width: 100%; font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; }
@@ -1200,6 +1206,22 @@
     .ytcs-back span { line-height: 1.2; }
     .ytcs-back:hover, .ytcs-back:focus-visible { background: rgba(255, 255, 255, .1); outline: none; }
     .ytcs-back:active { background: rgba(255, 255, 255, .16); }
+    /* «Быстрый доступ»: строка — действие, справа две отметки «Меню» и «Полоса», подписи столбцов — в шапке */
+    .ytcs-item.ytcs-tune { cursor: default; box-sizing: border-box; gap: 0; }
+    .ytcs-item.ytcs-tune:hover { background: none; }
+    .ytcs-tune > svg { margin-right: 14px; }
+    .ytcs-tk { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 32px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
+    .ytcs-tk::before { content: ""; position: absolute; top: 4px; left: 11px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%;
+      background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .45); transition: background-color .15s ease, box-shadow .15s ease; }
+    .ytcs-tk:hover::before { background: rgba(255, 255, 255, .24); }
+    .ytcs-tk:focus-visible { outline: none; }
+    .ytcs-tk:focus-visible::before { box-shadow: 0 0 0 2px #fff; }
+    .ytcs-tk svg { position: relative; width: 16px; height: 16px; stroke-width: 2.6; opacity: 0; }
+    .ytcs-tk[aria-pressed="true"]::before { background: #ff3b5c; box-shadow: none; }
+    .ytcs-tk[aria-pressed="true"] svg { opacity: 1; }
+    .ytcs-back span { flex: 1; }
+    .ytcs-back i { flex: none; width: 46px; margin-left: -14px; font-style: normal; font-size: 12px; font-weight: 500; text-align: center; color: rgba(255, 255, 255, .78); }
+    .ytcs-back i:last-child { margin-right: 0; }
     .ytcs-gh { padding: 6px 16px 4px; font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .75); }
     .ytcs-switch { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px;
       background: rgba(255, 255, 255, .25); transition: background-color .2s ease; }
@@ -1300,6 +1322,9 @@
     // ›  и  ‹ — разделы меню и «Назад»
     chevr: SVG('<path d="M10 7l5 5-5 5"/>'),
     chevl: SVG('<path d="M14 7l-5 5 5 5"/>'),
+    // ползунки — «Кнопки быстрого доступа»; галочка — отмечено
+    tune: SVG('<path d="M4 8h9M18.5 8H20M4 16h1.5M11 16h9"/><circle cx="15.75" cy="8" r="2.4"/><circle cx="8.25" cy="16" r="2.4"/>'),
+    tick: SVG('<path d="M6.5 12.4l3.7 3.7 7.3-8"/>'),
     // − / + у строки «Скорость» в меню
     minus: SVG('<path d="M6 12h12"/>'),
     plus: SVG('<path d="M6 12h12"/><path d="M12 6v12"/>'),
@@ -1339,6 +1364,22 @@
     focus: SVG('<path d="M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2"/><circle cx="12" cy="12" r="3.2"/>'),
   };
 
+  // действия, которые можно вынести наверх меню и на полосу: значок, подпись под ним, полное имя
+  const QUICK = {
+    panel: { icon: "panel", name: "Сводка", title: "Открыть сводку и комментарии" },
+    library: { icon: "library", name: "Библиотека", title: "Моя библиотека: плейлисты, очередь, подписки" },
+    defer: { icon: "defer", name: "В очередь", title: "Отложить в очередь с этого места и закрыть вкладку" },
+    playlists: { icon: "save", name: "В плейлист", title: "Сохранить видео в плейлисты" },
+    clip: { icon: "clip", name: "Вырезать клип", short: "Клип" },
+    frameshot: { icon: "camera", name: "Снимок кадра", short: "Снимок", title: "Кадр в буфер обмена как PNG — Shift+S" },
+    preview: { icon: "eye", name: "Превью видео", short: "Превью" },
+    speech: { icon: "speech", name: "Поиск по речи", short: "Поиск", title: "Где в видео говорят слово — Ctrl+Shift+F" },
+    note: { icon: "note", name: "Заметка", title: "Заметка к этому моменту — клавиша N" },
+    audioonly: { icon: "headphones", name: "Только звук", short: "Звук", title: "Только звук: видео скрыто, видна обложка — Shift+V" },
+    archive: { icon: "archive", name: "В архив Telegram", short: "В архив" },
+    progress: { icon: "bar", name: "Полоса прогресса", short: "Прогресс" },
+  };
+
   let uiMenu = null;
 
   function ensureUiStyle() {
@@ -1357,10 +1398,6 @@
       <!-- первый экран — частые действия; разделы открываются своим экраном с «‹ Назад» -->
       <div class="ytcs-pane" data-pane="main">
         <div class="ytcs-group ytcs-quick">
-        <button class="ytcs-item" role="menuitem" title="Открыть сводку и комментарии" data-act="panel">${UI_ICONS.panel}<span class="ytcs-label">Сводка</span></button>
-        <button class="ytcs-item" role="menuitem" title="Моя библиотека: плейлисты, очередь, подписки" data-act="library">${UI_ICONS.library}<span class="ytcs-label">Библиотека</span></button>
-        <button class="ytcs-item" role="menuitem" title="Отложить в очередь с этого места и закрыть вкладку" data-act="defer">${UI_ICONS.defer}<span class="ytcs-label">В очередь</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="playlists" title="Сохранить видео в плейлисты">${UI_ICONS.save}<span class="ytcs-label">В плейлист</span></button>
         </div>
         <div class="ytcs-group">
         <div class="ytcs-rates">
@@ -1414,6 +1451,7 @@
       <div class="ytcs-pane" data-pane="player" hidden>
         <button class="ytcs-back" type="button" data-back aria-label="Назад">${UI_ICONS.chevl}<span>Плеер</span></button>
         <div class="ytcs-group">
+        <button class="ytcs-item ytcs-nav" type="button" data-pane-open="tune" aria-haspopup="true">${UI_ICONS.tune}<span class="ytcs-label">Кнопки быстрого доступа</span>${UI_ICONS.chevr}</button>
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="noAutoplay">${UI_ICONS.pause}<span class="ytcs-label">Не запускать видео само</span><span class="ytcs-switch"></span></button>
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="hideProgress">${UI_ICONS.bar}<span class="ytcs-label">Скрыть полосу прогресса</span><span class="ytcs-switch"></span></button>
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="sponsorSkip">${UI_ICONS.skip}<span class="ytcs-label">Пропускать рекламу</span><span class="ytcs-switch"></span></button>
@@ -1438,6 +1476,15 @@
         <button class="ytcs-item" role="menuitemcheckbox" data-toggle="audioOnlyChannels" title="Включили «Только звук» на видео канала — его следующие видео сразу без картинки">${UI_ICONS.headphones}<span class="ytcs-label">Только звук по каналам</span><span class="ytcs-switch"></span></button>
         </div>
       </div>
+      <div class="ytcs-pane" data-pane="tune" hidden>
+        <button class="ytcs-back" type="button" data-back="player" aria-label="Назад">${UI_ICONS.chevl}<span>Быстрый доступ</span><i>Меню</i><i>Полоса</i></button>
+        <div class="ytcs-group">
+        ${Object.entries(QUICK).map(([id, q]) => `<div class="ytcs-item ytcs-tune" role="group" aria-label="${q.name}" data-tune="${id}">${UI_ICONS[q.icon]}<span class="ytcs-label">${q.name}</span>${["menu", "bar"].map((w) => `<button type="button" class="ytcs-tk" data-where="${w}" aria-pressed="false" aria-label="${q.name}: ${w === "menu" ? "в меню" : "на полосе под видео"}">${UI_ICONS.tick}</button>`).join("")}</div>`).join("")}
+        </div>
+        <div class="ytcs-group">
+        <button class="ytcs-item" type="button" data-tune-reset hidden>${UI_ICONS.speedreset}<span class="ytcs-label">Вернуть как было</span></button>
+        </div>
+      </div>
       <div class="ytcs-note" aria-live="polite"></div>`;
     // клики внутри меню не должны ставить видео на паузу/воспроизведение
     for (const t of ["click", "mousedown", "pointerdown", "dblclick"]) m.addEventListener(t, (e) => e.stopPropagation());
@@ -1447,30 +1494,98 @@
     return m;
   }
 
+  // ---- «Быстрый доступ»: крупные кнопки сверху меню и кнопки на полосе плеера ----
+  // Состав выбирают в «Плеер ›» → «Кнопки быстрого доступа»; порядок — в каком отмечали.
+  // Хранение: settings.quickMenu / quickBar — массивы id (нет — QUICK_DEF).
+  const QUICK_DEF = { menu: ["panel", "library", "defer", "playlists"], bar: ["clip", "progress"] };
+  const QUICK_MAX = { menu: 8, bar: 6 };
+  const quickPref = { menu: "quickMenu", bar: "quickBar" };
+  function quickList(where) {
+    const v = playerPrefs[quickPref[where]];
+    return Array.isArray(v) ? [...new Set(v)].filter((id) => Object.hasOwn(QUICK, id)).slice(0, QUICK_MAX[where]) : QUICK_DEF[where];
+  }
+  // чего сейчас нет: выключенные заметки, «Только звук» без видео, архив без бота
+  let archiveReady = false;
+  let archiveAsked = false;
+  function quickOff(id) {
+    if (id === "note") return globalThis.__ytcsNotes?.on() === false;
+    if (id === "audioonly") return !globalThis.__ytcsAudioOnly?.state?.()?.available;
+    if (id === "archive") return !archiveReady;
+    return false;
+  }
+  const quickOn = (id) => (id === "progress" ? playerPrefs.hideProgress : id === "audioonly" ? Boolean(globalThis.__ytcsAudioOnly?.state?.()?.on) : null);
+  const quickTitle = (id) => (id === "progress" ? (playerPrefs.hideProgress ? "Показать полосу прогресса (Alt+Shift+H)" : "Скрыть полосу прогресса (Alt+Shift+H)") : QUICK[id].title || QUICK[id].name);
+
+  function syncQuick() {
+    const row = uiMenu?.querySelector(".ytcs-quick");
+    if (!row) return;
+    // во встроенном плеере библиотеки — только то, что там работает
+    const ids = OUR_EMBED ? ["note", "frameshot"] : quickList("menu");
+    if (row.dataset.ids !== ids.join()) {
+      row.dataset.ids = ids.join();
+      row.innerHTML = ids.map((id) => `<button class="ytcs-tile ytcs-item" type="button" role="menuitem" data-quick="${id}">${UI_ICONS[QUICK[id].icon]}<span class="ytcs-label">${QUICK[id].short || QUICK[id].name}</span></button>`).join("");
+    }
+    let n = 0;
+    for (const b of row.children) {
+      const id = b.dataset.quick;
+      b.hidden = quickOff(id);
+      if (!b.hidden) n++;
+      b.title = quickTitle(id);
+      const on = quickOn(id);
+      if (on !== null) b.setAttribute("aria-pressed", String(Boolean(on)));
+    }
+    row.style.setProperty("--n", n > 4 ? Math.ceil(n / 2) : n || 1); // больше четырёх — в два ряда
+    for (const r of uiMenu.querySelectorAll("[data-tune]")) {
+      r.hidden = quickOff(r.dataset.tune);
+      for (const b of r.querySelectorAll("[data-where]")) b.setAttribute("aria-pressed", String(quickList(b.dataset.where).includes(r.dataset.tune)));
+    }
+    const back = uiMenu.querySelector("[data-tune-reset]");
+    if (back) back.hidden = ["menu", "bar"].every((w) => quickList(w).join() === QUICK_DEF[w].join());
+  }
+
+  // отметки жмут одну за другой: пишем по очереди и всегда то, что сейчас на экране
+  let quickQueue = Promise.resolve();
+  function saveQuick(patch) {
+    Object.assign(playerPrefs, patch);
+    syncQuick();
+    ensureBar();
+    quickSaving++;
+    quickQueue = quickQueue
+      .then(async () => {
+        const s = (await chrome.storage.local.get("settings")).settings || {};
+        for (const k of ["quickMenu", "quickBar"]) playerPrefs[k] ? (s[k] = playerPrefs[k]) : delete s[k];
+        await chrome.storage.local.set({ settings: s });
+      })
+      .catch(() => setNote("Не сохранилось — обновите страницу (F5)."))
+      .finally(() => setTimeout(() => quickSaving--, 200)); // событие о записи приходит чуть позже
+  }
+  function toggleQuick(id, where) {
+    const list = quickList(where);
+    const has = list.includes(id);
+    if (!has && list.length >= QUICK_MAX[where]) return setNote(`${where === "menu" ? "В меню" : "На полосе"} помещается ${QUICK_MAX[where]} — сначала уберите лишнюю.`);
+    setNote("");
+    saveQuick({ [quickPref[where]]: has ? list.filter((x) => x !== id) : [...list, id] });
+  }
+
   // Встроенный плеер «Моей библиотеки»: в меню только то, что там работает, —
   // скорость, громкость, заметка, снимок кадра, таймер сна и «Плеер ›».
   //  - «Открыть сводку» — у библиотеки своя кнопка «Комментарии и сводка» под плеером;
   //  - «Моя библиотека» — мы уже в ней; «Отложить» закрыло бы саму библиотеку;
   //  - «Сохранить ›» и клип и превью из «Видео и превью ›» — окна
   //    плейлистов, клипа и превью грузятся только в верхней рамке YouTube (lazy.js), в архив —
-  //    кнопкой на обложке библиотеки. В «Видео и превью» остаётся один «Снимок кадра»
-  //    (frame-shot.js работает и здесь) — он переезжает на первый экран, а экран — долой;
+  //    кнопкой на обложке библиотеки. «Заметка» и «Снимок кадра» — крупными
+  //    кнопками сверху (syncQuick), а «Видео и превью» и настройка кнопок — долой;
   //  - «Не запускать само» — видео в библиотеке запускаете вы сами, щелчком (early.js
   //    во встроенном плеере автозапуск не трогает); «Пропускать тишину» и «Двойные
   //    субтитры» во встроенном плеере выключены (silence.js, dualsubs.js — только YouTube).
   function trimEmbedMenu(m) {
-    const shot = m.querySelector('[data-act="frameshot"]');
-    const note = m.querySelector('[data-act="note"]');
-    // плейлистов здесь нет — на первом экране вместо них «Заметка» и «Снимок кадра»: оба про этот момент
-    m.querySelector(".ytcs-quick").append(...[note, shot].filter(Boolean));
     const drop = [
-      ...["panel", "library", "defer", "playlists", "quicksave", "clip", "archive", "preview"].map((a) => `[data-act="${a}"]`),
       ...["noAutoplay", "silenceSkip", "dualSubs"].map((t) => `[data-toggle="${t}"]`),
-      ...["save", "video"].flatMap((p) => [`[data-pane="${p}"]`, `[data-pane-open="${p}"]`]),
+      ...["save", "video", "tune"].flatMap((p) => [`[data-pane="${p}"]`, `[data-pane-open="${p}"]`]),
     ];
     for (const el of m.querySelectorAll(drop.join(", "))) el.remove();
     // группа, в которой ничего не осталось, — долой (иначе лишняя линия под шапкой)
-    for (const g of m.querySelectorAll(".ytcs-group")) if (!g.querySelector(".ytcs-item")) g.remove();
+    for (const g of m.querySelectorAll(".ytcs-group")) if (!g.matches(".ytcs-quick") && !g.querySelector(".ytcs-item")) g.remove();
   }
 
   function syncMenuToggles() {
@@ -1486,7 +1601,8 @@
     syncSilenceItem();
     syncAudioOnlyItem();
     syncToolsAside();
-    syncProgressButton();
+    syncQuick();
+    ensureBar();
   }
 
   // «Только звук» (audioonly.js): переключатель — режим этой вкладки, не настройка
@@ -1605,12 +1721,15 @@
     hide('[data-act="note"]', globalThis.__ytcsNotes?.on() === false);
     hide('[data-toggle="channelVolume"]', !playerPrefs.channelVolume);
     hide('[data-toggle="audioOnlyChannels"]', !playerPrefs.audioOnlyChannels);
+    syncQuick();
   }
 
-  function setNote(text) {
+  function setMenuNote(text) {
     const n = uiMenu?.querySelector(".ytcs-note");
     if (n) n.textContent = text || "";
   }
+
+  const setNote = setMenuNote;
 
   // Экраны меню: первый (частые действия) и разделы «Сохранить», «Видео и превью»,
   // «Таймер, повтор, звук», «Плеер»
@@ -1621,7 +1740,7 @@
     fitMenu();
     if (focus) {
       const pane = uiMenu.querySelector(`.ytcs-pane[data-pane="${name}"]`);
-      const target = name === "main" ? uiMenu.querySelector(`[data-pane-open="${focus}"]`) : pane?.querySelector(".ytcs-item:not([hidden])");
+      const target = pane?.querySelector(`[data-pane-open="${focus}"]`) || pane?.querySelector("button.ytcs-item:not([hidden]), .ytcs-item:not([hidden]) button");
       target?.focus({ preventScroll: true });
     }
   }
@@ -1719,10 +1838,14 @@
   function syncArchiveItem() {
     const item = uiMenu?.querySelector('[data-act="archive"]');
     if (!item || !alive()) return;
+    archiveAsked = true;
     chrome.runtime
       .sendMessage({ type: "archive:ready" })
       .then((r) => {
-        item.hidden = !r?.ok;
+        archiveReady = Boolean(r?.ok);
+        item.hidden = !archiveReady;
+        syncQuick();
+        ensureBar();
         fitMenu();
       })
       .catch(() => {});
@@ -1817,7 +1940,15 @@
     const nav = e.target.closest("[data-pane-open]");
     if (nav) return showPane(nav.dataset.paneOpen, true);
     const back = e.target.closest("[data-back]");
-    if (back) return showPane("main", back.closest(".ytcs-pane")?.dataset.pane || true);
+    if (back) return showPane(back.dataset.back || "main", back.closest(".ytcs-pane")?.dataset.pane || true);
+    const tick = e.target.closest("[data-where]");
+    if (tick) return alive() ? toggleQuick(tick.closest("[data-tune]").dataset.tune, tick.dataset.where) : setNote("Расширение обновилось — обновите страницу (F5).");
+    if (e.target.closest(".ytcs-tune")) return;
+    if (e.target.closest("[data-tune-reset]")) {
+      if (!alive()) return setNote("Расширение обновилось — обновите страницу (F5).");
+      setNote("");
+      return saveQuick({ quickMenu: null, quickBar: null });
+    }
     // «Таймер сна»: пункт раскрывает варианты, вариант — ставит таймер и закрывает меню
     const chip = e.target.closest("[data-sleep]");
     if (chip) {
@@ -1875,12 +2006,20 @@
       await chrome.storage.local.set({ settings: s }); // панель и системное меню подхватят
       return;
     }
-    const act = item.dataset.act;
+    return runAct(item.dataset.act || item.dataset.quick);
+  }
+
+  // Действие пункта меню, крупной кнопки или кнопки на полосе (меню тогда закрыто — сообщение плашкой)
+  async function runAct(act) {
+    const setNote = (text) => (uiMenu?.classList.contains("open") ? setMenuNote(text) : showPageToast(text));
+    if (act === "progress") return toggleProgress();
     // «Только звук» — меню не закрываем: видно, как обложка встала на место видео
     if (act === "audioonly") {
       if (!globalThis.__ytcsAudioOnly) return setNote("Обновите страницу видео (F5).");
       globalThis.__ytcsAudioOnly.toggle();
       syncAudioOnlyItem();
+      syncQuick();
+      ensureBar();
       return;
     }
     // заметка к этому моменту — поле поверх плеера рисует notes.js
@@ -2044,7 +2183,7 @@
     }
     uiMenu.classList.toggle("ytcs-top", Boolean(newSettings));
     if (!newSettings) uiMenu.style.removeProperty("top"), uiMenu.style.removeProperty("right"), uiMenu.style.removeProperty("max-height");
-    if (ourButton()) return ensureProgressButton();
+    if (ourButton()) return ensureBar();
     const b = document.createElement("button");
     b.type = "button";
     b.className = newSettings ? "icon-button ytcs-btn ytcs-btn-top" : "ytp-button ytcs-btn";
@@ -2071,14 +2210,14 @@
       const slot = settingsBtn.parentElement.parentElement === settingsBtn.closest(".player-controls-top-right") ? settingsBtn.parentElement : settingsBtn;
       slot.parentElement.insertBefore(wrap, slot);
     } else settingsBtn.parentElement.insertBefore(b, settingsBtn);
-    ensureProgressButton();
+    ensureBar();
   }
 
-  // Быстрый переключатель «Скрыть полосу прогресса» — своя кнопка слева от кнопки
-  // расширения (пользуются им постоянно, в меню «Плеер ›» — далеко). Своё имя класса
-  // (.ytcs-pbtn), а не .ytcs-btn: ourButton() и отметка таймера сна ищут именно кнопку меню.
-  const PBTN_SEL = "#movie_player .ytcs-pbtn:not(.ytcs-clipbtn), #player-controls .ytcs-pbtn:not(.ytcs-clipbtn)";
-  const CBTN_SEL = "#movie_player .ytcs-clipbtn, #player-controls .ytcs-clipbtn";
+  // Кнопки на полосе плеера, слева от кнопки расширения: по умолчанию «Вырезать клип» и «Скрыть
+  // полосу прогресса», состав — quickList("bar"). Своё имя класса (.ytcs-pbtn), а не .ytcs-btn:
+  // ourButton() и отметка таймера сна ищут именно кнопку меню.
+  const BAR_CLS = { clip: "ytcs-clipbtn", progress: "ytcs-progbtn" };
+  const BAR_SEL = ":is(#movie_player, #player-controls) .ytcs-pbtn";
   // кнопка рядом с кнопкой расширения (или перед anchor): в старой панели — сама
   // кнопка, в новом плеере — в своей обёртке, нажатия не доходят до слоя управления
   function quickButton(cls, anchor) {
@@ -2097,51 +2236,50 @@
     return b;
   }
 
-  // «Вырезать клип» — тоже в один щелчок, слева от кнопки полосы прогресса.
-  // Только на странице видео в самом YouTube: во встроенном плеере окна клипа нет.
-  function ensureClipButton() {
-    const anchor = document.querySelector(PBTN_SEL);
-    if (!anchor || OUR_EMBED || location.pathname !== "/watch" || document.querySelector(CBTN_SEL)) return;
-    const b = quickButton("ytcs-clipbtn", anchor);
-    b.setAttribute("aria-label", "Вырезать клип");
-    b.title = "Вырезать клип";
-    b.innerHTML = UI_ICONS.clip;
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
-      openMenu(false);
-      void withModule("clip", (m) => m.open());
-    });
+  async function toggleProgress() {
+    const s = (await chrome.storage.local.get("settings")).settings || {};
+    s.hideProgress = !playerPrefs.hideProgress;
+    // playerPrefs не трогаем: обработчик storage сравнит «было/стало» и покажет плашку
+    // «Полоса прогресса скрыта», стиль поставит early.js — тоже по storage
+    await chrome.storage.local.set({ settings: s });
   }
 
-  function ensureProgressButton() {
+  function ensureBar() {
     const brand = ourButton();
-    if (!brand) return;
-    if (!document.querySelector(PBTN_SEL)) {
-      const b = quickButton("ytcs-progbtn", brand);
-      b.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
-        const s = (await chrome.storage.local.get("settings")).settings || {};
-        s.hideProgress = !playerPrefs.hideProgress;
-        // playerPrefs не трогаем: обработчик storage сравнит «было/стало» и покажет плашку
-        // «Полоса прогресса скрыта», стиль поставит early.js — тоже по storage
-        await chrome.storage.local.set({ settings: s });
+    if (!brand || !alive()) return;
+    // во встроенном плеере окон расширения нет — там только полоса прогресса
+    const ids = quickList("bar").filter((id) => !OUR_EMBED || id === "progress");
+    if (ids.includes("archive") && !archiveAsked) syncArchiveItem();
+    let btns = [...document.querySelectorAll(BAR_SEL)];
+    if (btns.map((b) => b.dataset.bar).join() !== ids.join()) {
+      for (const b of btns) (b.closest(".ytcs-btn-wrap") || b).remove();
+      btns = ids.map((id) => {
+        const b = quickButton(BAR_CLS[id] || "ytcs-q-" + id, brand);
+        b.dataset.bar = id;
+        b.innerHTML = UI_ICONS[QUICK[id].icon];
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!alive()) return showPageToast("Обновите страницу (F5): расширение обновилось");
+          openMenu(false);
+          void runAct(id);
+        });
+        return b;
       });
     }
-    syncProgressButton();
-    ensureClipButton();
-  }
-
-  function syncProgressButton() {
-    const hidden = Boolean(playerPrefs.hideProgress);
-    const label = hidden ? "Показать полосу прогресса (Alt+Shift+H)" : "Скрыть полосу прогресса (Alt+Shift+H)";
-    for (const b of document.querySelectorAll(PBTN_SEL)) {
-      if (b.getAttribute("aria-pressed") === String(hidden) && b.firstChild) continue;
-      b.setAttribute("aria-pressed", String(hidden));
-      b.setAttribute("aria-label", label);
-      b.title = label;
-      b.innerHTML = hidden ? UI_ICONS.progressOff : UI_ICONS.progressOn;
+    // узкий плеер: шесть кнопок YouTube, время и глава — первыми; наши последние ждут, пока станет шире
+    const w = document.querySelector("#movie_player")?.clientWidth || 0;
+    let room = Math.max(2, Math.floor((w - 250) / 48) - 6);
+    for (const b of btns) {
+      const id = b.dataset.bar;
+      const title = quickTitle(id);
+      const on = quickOn(id);
+      const off = quickOff(id) || room <= 0;
+      if (!off) room--;
+      if (b.hidden !== off) b.hidden = off;
+      if (b.title !== title) b.setAttribute("aria-label", (b.title = title));
+      if (on === null || b.getAttribute("aria-pressed") === String(Boolean(on))) continue;
+      b.setAttribute("aria-pressed", String(Boolean(on)));
+      if (id === "progress") b.innerHTML = on ? UI_ICONS.progressOff : UI_ICONS.progressOn;
     }
   }
 
@@ -2160,6 +2298,7 @@
   // Плеер YouTube перерисовывает панель управления — периодически проверяем,
   // что кнопка на месте (дёшево: один querySelector раз в 1.5 с).
   setInterval(ensurePlayerButton, 1500);
+  window.addEventListener("resize", () => uiMenu && ensureBar());
 
   // ---------------- Сообщения ----------------
 

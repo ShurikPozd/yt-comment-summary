@@ -136,6 +136,8 @@ export const PAGES = [
   { key: "yt-frame-narrow", url: "/watch?v=dQw4w9WgXcQ&frame=nocopy", w: 560, h: 900, wait: ytReady + " && window.__ytcsFrameShot", act: "(document.getElementById('movie_player').style.width = '420px', __stand.frame())", settle: 900, roots: shadow("ytcs-frame-notice") },
   { key: "yt-frame-wait", url: "/watch?v=dQw4w9WgXcQ&frame=wait", w: 1280, h: 900, wait: ytReady + " && window.__ytcsFrameShot", act: "__stand.frame()", settle: 900, roots: shadow("ytcs-frame-notice"), extra: ".n" },
   { key: "yt-menu-video", url: "/watch?v=dQw4w9WgXcQ&frame=1", w: 1280, h: 900, wait: ytReady + " && window.__ytcsFrameShot", act: "__stand.videoPane()", settle: 900, roots: "[document.querySelector('.ytcs-menu')]" },
+  { key: "yt-menu-tune", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.tunePane()", settle: 900, roots: "[document.querySelector('.ytcs-menu')]" },
+  { key: "yt-menu-many", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.tunePane(true)", settle: 900, roots: "[document.querySelector('.ytcs-menu')]" },
   // встроенный плеер «Моей библиотеки» (новая разметка YouTube, stands/embed.html): кнопка расширения
   // в строке сверху справа, меню раскрывается вниз — первый экран и «Плеер ›»; в узкой библиотеке тоже
   { key: "yt-embed-menu", url: "/embed/dQw4w9WgXcQ", w: 988, h: 556, wait: embedReady, act: "__stand.menu()", settle: 900, roots: "[document.querySelector('.ytcs-menu'), document.querySelector('.ytcs-btn')]" },

@@ -222,6 +222,17 @@
       await new Promise((r) => setTimeout(r, 300));
       document.querySelector('.ytcs-menu [data-pane-open="player"]')?.click();
     },
+    // меню, «Плеер ›» → «Кнопки быстрого доступа»: на полосе всё, что помещается, в меню — восемь
+    tunePane: async (many) => {
+      document.querySelector(".ytcs-btn")?.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const m = document.querySelector(".ytcs-menu");
+      m.querySelector('[data-pane-open="tune"]')?.click();
+      const on = (id, w) => m.querySelector(`[data-tune="${id}"] [data-where="${w}"]`).click();
+      if (many) for (const id of ["clip", "frameshot", "speech", "note"]) on(id, "menu");
+      for (const id of many ? ["frameshot", "speech", "note", "playlists"] : ["playlists"]) on(id, "bar");
+      if (many) m.querySelector('[data-pane="tune"] [data-back]').click(), m.querySelector('[data-pane="player"] [data-back]').click();
+    },
     // вы сами перематываете вступление (щелчок по полосе): 0:00 → 0:43 (intro.js)
     introSeek: () => {
       document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
