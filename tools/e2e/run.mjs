@@ -1208,19 +1208,40 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   const meta = () => evalIn(Z, "(() => { const m = document.querySelector('.ytReelPlayerOverlayViewModelMetadataContainer').getBoundingClientRect(), v = document.getElementById('shorts-player').getBoundingClientRect(); return [document.documentElement.dataset.ytcsSmeta || '', m.right <= v.left].join(); })()");
   await evalIn(Z, `(() => {
     const h = document.querySelector("ytd-shorts");
-    h.insertAdjacentHTML("beforeend", '<div id="shorts-player" style="position:fixed;left:420px;top:60px;width:300px;height:500px"></div><div id="anchored-panel" style="position:fixed;left:900px;top:60px;width:300px;height:500px"></div>');
-    document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer").parentElement.style.cssText = "position:fixed;left:420px;top:60px;width:372px;height:500px";
-    const op = () => getComputedStyle(document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer")).opacity;
-    window.__op = [];
-    h.setAttribute("is-watch-while-mode", "");
-    requestAnimationFrame(() => window.__op.push(op()));
-    setTimeout(() => window.__op.push(op()), 1000);
+    // как у YouTube: ролик и панель едут переходом right .3s linear
+    h.insertAdjacentHTML("beforeend", \`<style>
+      #shorts-inner-container { position: fixed; left: 0; top: 60px; width: 100vw; height: 500px; } #shorts-inner-container > div { position: relative; }
+      #e2e-reel { position: relative; margin-left: 450px; width: 370px; height: 500px; right: 0; transition: right .3s linear; }
+      #e2e-reel > reel-action-bar-view-model { position: absolute !important; inset: 0 auto auto 382px !important; width: 60px; }
+      #anchored-panel { position: fixed; top: 60px; width: 300px; height: 500px; right: -310px; transition: right .3s linear; }
+      ytd-shorts[is-watch-while-mode] #e2e-reel { right: 100px; } ytd-shorts[is-watch-while-mode] #anchored-panel { right: calc(100vw - 1200px); }
+    </style><div id="shorts-inner-container"><div><div id="e2e-reel"></div></div></div><div id="anchored-panel"></div>\`);
+    const over = document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer").parentElement;
+    over.style.cssText = "position:absolute;left:0!important;top:0;width:442px;height:500px";
+    document.getElementById("e2e-reel").append(over, document.querySelector("reel-action-bar-view-model"));
+    over.insertAdjacentHTML("afterend", '<div id="shorts-player" style="position:absolute;inset:0"></div>');
+    window.__move = () => new Promise((done) => {
+      const F = [], t0 = performance.now(), ch = new MessageChannel(); // замер — сразу после отрисовки кадра
+      ch.port1.onmessage = () => {
+        F.push([Math.round(document.getElementById("shorts-player").getBoundingClientRect().left), +getComputedStyle(document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer")).opacity]);
+        if (performance.now() - t0 < 900) return requestAnimationFrame(() => ch.port2.postMessage(0));
+        const dir = Math.sign(F.at(-1)[0] - F[0][0]);
+        done({ from: F[0][0], to: F.at(-1)[0], back: Math.max(0, ...F.slice(1).map((f, i) => (F[i][0] - f[0]) * dir)), seen: F.some((f) => f[1] > 0.05 && f[0] !== F[0][0] && f[0] !== F.at(-1)[0]), end: F.at(-1)[1], steps: new Set(F.map((f) => f[0])).size });
+      };
+      h.toggleAttribute("is-watch-while-mode");
+      requestAnimationFrame(() => ch.port2.postMessage(0));
+    });
   })()`);
-  await sleep(1200);
-  // пока комментарии выезжают, подписей не видно: раньше они уезжали влево и рывком вставали на место
-  must((await evalIn(Z, "window.__op.join()")) === "0,1", "подписи при открытии комментариев: видимость " + (await evalIn(Z, "window.__op.join()")));
+  // пока комментарии выезжают и уезжают, подписей не видно (раньше прыгали), а ролик едет ровно, без откатов
+  const ride = () => evalIn(Z, "window.__move()");
+  const smooth = (r) => r.back <= 1 && !r.seen && r.end === 1 && r.steps > 3;
+  await sleep(200);
+  const r1 = await ride();
+  const r2 = await ride();
+  const r3 = await ride();
+  must([r1, r2, r3].every(smooth) && r1.to > 350 && r1.to === r3.to && r2.to === 450, "ролик при открытии и закрытии комментариев: " + JSON.stringify([r1, r2, r3]));
   must((await meta()) === "side,true", `комментарии открыты, подписи: ${await meta()}`);
-  await evalIn(Z, "(document.getElementById('anchored-panel').style.left = '500px', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
+  await evalIn(Z, "(document.getElementById('anchored-panel').style.cssText = 'transition: none; right: calc(100vw - 800px)', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
   await sleep(600);
   must((await meta()).startsWith(","), "комментарии поверх ролика, а подписи сдвинуты");
   // «Не запускать видео само», ролик ещё не начат: щелчок по нашему окну поверх него — не «играть», по ролику — «играть»
@@ -1243,7 +1264,7 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   } finally {
     await setX({ noAutoplay: false });
   }
-  return `отступ ${wide} и ${narrow} px`;
+  return `отступ ${wide} и ${narrow} px, комментарии: ролик ${r1.from} → ${r1.to} → ${r2.to}, ${r1.steps} шагов`;
 });
 await b.send("Target.closeTarget", { targetId: shortsTab.targetId });
 

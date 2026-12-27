@@ -49,7 +49,9 @@
   css.textContent = `
     /* сдвинутое не должно удлинять ленту вправо: YouTube прокручивал её вбок */
     html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ytd-shorts #shorts-inner-container { overflow-x: clip; }
-    html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ytd-shorts #shorts-inner-container > * { translate: var(--ytcs-sx, 0px) 0; }
+    ytd-shorts #shorts-inner-container > * { left: var(--ytcs-sx, 0px); }
+    /* так же, как YouTube двигает ролик и панель (right .3s linear): браузер ведёт оба сдвига в ногу */
+    html[data-ytcs-smove] ytd-shorts #shorts-inner-container > * { transition: left .3s linear; }
     /* панель комментариев едет — подписей не видно, проявятся уже на своём месте */
     html[data-ytcs-smove] ytd-shorts ${META} { opacity: 0 !important; transition: none !important; }
     /* и места они не занимают — иначе сжимают подписи под кнопками */
@@ -69,17 +71,18 @@
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.top < innerHeight - 40 && r.bottom > 80 ? r : null;
   };
-  // насколько ролик сейчас сдвинут нами
-  const shifted = () => (root.dataset.ytcsSmeta === "side" || "ytcsSmove" in root.dataset ? parseFloat(root.style.getPropertyValue("--ytcs-sx")) || 0 : 0);
-  /** Где всё стоит без нашего сдвига: край ролика, правый край ролика с кнопками, панель, границы ленты */
+  /** Где всё стоит без нашего сдвига: края ролика, правый край ролика с кнопками, панель, границы ленты */
   function measure(el) {
-    const video = [...el.querySelectorAll("#shorts-player")].map(visible).find(Boolean);
-    const panel = visible(el.querySelector("#anchored-panel") || el);
-    if (!video || !panel) return null;
+    const player = [...el.querySelectorAll("#shorts-player")].find(visible);
+    const side = el.querySelector("#anchored-panel") || el;
+    const panel = visible(side);
+    if (!player || !panel) return null;
+    const video = player.getBoundingClientRect();
     const bar = [...el.querySelectorAll("reel-action-bar-view-model")].map(visible).find(Boolean);
     const box = el.getBoundingClientRect();
-    const was = shifted();
-    return { left: video.left - was, right: video.right - was, bar: (bar ? Math.max(bar.right, video.right) : video.right) - was, panel: panel.left, from: box.left, to: box.right };
+    const row = player.closest("#shorts-inner-container > *");
+    const was = (row && parseFloat(getComputedStyle(row).left)) || 0; // насколько ролик сейчас сдвинут нами
+    return { player, side, left: video.left - was, right: video.right - was, bar: (bar ? Math.max(bar.right, video.right) : video.right) - was, panel: panel.left, from: box.left };
   }
   /** Как поставить подписи при таком расположении; null — комментарии лежат поверх ролика */
   function plan(g) {
@@ -94,78 +97,46 @@
   function place() {
     const el = inShorts() && on ? document.querySelector(HOST) : null;
     const p = el && plan(measure(el));
+    root.style.setProperty("--ytcs-sx", (p?.mode === "side" ? p.shift : 0) + "px");
     if (!p) return void delete root.dataset.ytcsSmeta;
-    root.style.setProperty("--ytcs-sx", p.shift + "px");
     root.style.setProperty("--ytcs-sw", p.room + "px");
     if (root.dataset.ytcsSmeta !== p.mode) root.dataset.ytcsSmeta = p.mode;
   }
 
   // ---------- комментарии выезжают и уезжают ----------
-  // Панель едет треть секунды. Ролик YouTube двигает то вместе с ней, то сразу рывком — поэтому
-  // ведём его сами: от места, где он был виден, до конечного, в ногу с панелью. Куда всё приедет,
-  // знаем заранее (by) и уточняем по факту.
-  const by = { panel: 578, video: 264 };
-  let raf = 0;
-  let limit = 0;
-  // Мерить надо то, что YouTube уже передвинул в этом кадре, а порядок в очереди на кадр не наш.
-  // ResizeObserver срабатывает после всей очереди и до отрисовки: меняем размер пустышки — он зовёт step
-  let step = null;
-  const probe = document.createElement("div");
-  probe.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none";
-  const late = new ResizeObserver(() => step?.());
-  const poke = () => (probe.style.width = probe.style.width === "1px" ? "2px" : "1px");
-  const halt = () => (cancelAnimationFrame(raf), clearTimeout(limit), late.disconnect(), probe.remove(), (step = null));
+  // Панель и ролик YouTube двигает переходом треть секунды. Куда они приедут, видно из самого перехода —
+  // туда же и за то же время едет наш сдвиг, а подписи проявляются уже на месте.
   let finish = null; // не null — едем
-  let shown = null; // где ролик был виден перед нажатием
-  let rest = null; // где он стоит при закрытых комментариях
-  function note() {
-    if (!inShorts() || !host || finish) return;
-    const g = measure(host);
-    shown = g ? g.left + shifted() : null;
-    if (!opened) rest = g ? g.left : null;
-  }
-  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, note, { capture: true, passive: true });
+  let limit = 0;
+  const move = (x) => x.getAnimations().find((a) => a.transitionProperty === "right");
+  /** Сколько элементу ещё ехать влево */
+  const toGo = (x) => {
+    const to = parseFloat(move(x)?.effect.getKeyframes().at(-1).right);
+    return Number.isFinite(to) ? to - parseFloat(getComputedStyle(x).right) : 0;
+  };
   function glide(el, open) {
-    halt();
-    const g0 = measure(el);
-    const start = g0 && (finish || shown === null ? g0.left + shifted() : shown);
-    const end = !g0 ? 0 : open ? g0.to - by.panel : g0.to;
-    // узкое окно: комментарии появляются сразу и поверх ролика — ничего не едет
-    if (!g0 || (open && g0.panel < g0.right - 1) || (Math.abs(start - g0.left) < 1 && Math.abs(g0.panel - end) < 1)) return void ((finish = null), delete root.dataset.ytcsSmove, soon());
-    const part = Math.max(0, Math.min(1, (g0.panel - end) / (open ? by.panel : -by.panel))); // не дали доехать — осталось меньше
-    const native = open ? (rest === null ? g0.left - by.video * part : rest - by.video) : (rest ?? g0.left + by.video * part);
-    const go = g0.left - native;
-    const p = open ? plan({ ...g0, left: native, right: g0.right - go, bar: g0.bar - go, panel: end }) : null;
-    const target = native + (p?.mode === "side" ? p.shift : 0);
-    root.style.setProperty("--ytcs-sx", (start - g0.left).toFixed(1) + "px");
+    clearTimeout(limit);
     root.dataset.ytcsSmove = "";
     delete root.dataset.ytcsSmeta;
-    const t0 = performance.now();
-    let last = g0.panel;
-    let still = 0;
-    finish = () => {
+    const g = measure(el);
+    let dv = 0;
+    for (let x = g?.player; x && x !== el; x = x.parentElement) dv += toGo(x);
+    const dp = g ? toGo(g.side) : 0;
+    const p = open && g ? plan({ ...g, left: g.left - dv, right: g.right - dv, bar: g.bar - dv, panel: g.panel - dp }) : null;
+    root.style.setProperty("--ytcs-sx", (p?.mode === "side" ? p.shift : 0) + "px");
+    const end = () => {
+      if (finish !== end) return; // передумали — едет уже обратно
       finish = null;
-      halt();
-      const g = open && rest !== null ? measure(el) : null;
-      if (g && plan(g) && g.to - g.panel > 100) Object.assign(by, { panel: g.to - g.panel, video: rest - g.left });
-      shown = null;
+      clearTimeout(limit);
       place(); // пока подписи ещё скрыты — иначе мелькнут на старом месте
       delete root.dataset.ytcsSmove;
-      if (root.dataset.ytcsSmeta === "hover") return;
+      if (!dp || root.dataset.ytcsSmeta === "hover") return;
       for (const m of el.querySelectorAll(META)) if (visible(m)) m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
     };
-    step = () => {
-      const g = measure(el);
-      const x = g && Math.abs(end - g0.panel) > 1 ? Math.max(0, Math.min(1, (g.panel - g0.panel) / (end - g0.panel))) : 1;
-      if (g) root.style.setProperty("--ytcs-sx", (start + (target - start) * x - g.left).toFixed(1) + "px");
-      still = g && Math.abs(g.panel - last) < 0.5 ? still + 1 : 0;
-      last = g?.panel;
-      if ((x === 1 && still) || (still > 3 && performance.now() - t0 > 200)) return finish?.();
-      raf = requestAnimationFrame(poke);
-    };
-    root.append(probe);
-    late.observe(probe); // первый вызов — уже в этом кадре
-    limit = setTimeout(() => finish?.(), 1200); // вкладку свернули — кадров нет
+    finish = end;
+    if (!dp) return end(); // узкое окно: комментарии появляются сразу и поверх ролика
+    move(g.side).finished.then(end, () => {});
+    limit = setTimeout(end, 1000);
   }
 
   let timer = 0;
@@ -182,10 +153,7 @@
     if (on && inShorts()) glide(host, now);
     else soon();
   });
-  const size = new ResizeObserver(() => {
-    shown = rest = null; // окно другого размера — ролик стоит не там
-    soon();
-  });
+  const size = new ResizeObserver(soon);
   function attach() {
     const el = inShorts() ? document.querySelector("ytd-shorts") : null;
     if (el && el !== host) {
