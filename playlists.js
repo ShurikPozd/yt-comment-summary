@@ -934,7 +934,8 @@
        затемнение под названием у YouTube на те же 12 px уже ролика — справа оставалась светлая полоса.
        В раскладке ExtractOverlay (декабрь 2026) название — слева от ролика, и этим же отступом YouTube
        обводит колонку вокруг видео: там его не трогаем, иначе кнопки ложатся на ролик */
-    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(10px); /* больше — слой YouTube срежет край «Поделиться» */ }
+    ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(10px); }
+    ytd-shorts #experiment-overlay:has(.ytReelPlayerOverlayViewModelHostExtractActionBar) { overflow: visible !important; } /* иначе слой YouTube срезает край «Поделиться» */
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractOverlay > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar:not(.ytReelPlayerOverlayViewModelHostExtractOverlay) > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
 

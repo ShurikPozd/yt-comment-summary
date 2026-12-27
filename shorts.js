@@ -156,7 +156,7 @@
   }
   const seen = new MutationObserver(() => {
     const now = host.hasAttribute("is-watch-while-mode");
-    if (now === opened) return soon();
+    if (now === opened) return void (soon(), inShorts() && watch());
     opened = now;
     if (on && inShorts()) glide(host, now);
     else soon();
@@ -225,7 +225,7 @@
   }
   // верхние кнопки YouTube рисует чуть позже, чем ролик начал играть; мышь на ролике — они точно есть
   document.addEventListener("pointerover", (e) => inShorts() && e.target.closest?.("ytd-shorts") && !visible(full) && button(), { capture: true, passive: true });
-  document.addEventListener("playing", () => inShorts() && (button(), setTimeout(button, 400), setTimeout(soon, 400), setTimeout(watch, 400)), true);
+  document.addEventListener("playing", () => inShorts() && (button(), watch(), setTimeout(button, 400), setTimeout(soon, 400), setTimeout(() => watch(), 400)), true);
   document.addEventListener("fullscreenchange", () => setTimeout(button, 300));
   button();
 
@@ -236,28 +236,44 @@
   const OVER = "yt-reel-player-overlay-view-model";
   const HIDE = "ytReelPlayerOverlayViewModelHostHide";
   const EARLY = "ytcs-early";
-  const early = { el: null, looks: [], base: null, sig: "", since: 0, timer: 0 };
+  const BAR = "ytReelPlayerOverlayViewModelHostExtractActionBar";
+  // look — как YouTube показывал кнопки в прошлый раз: "on" — на ролике, "bar" — справа от него,
+  // "side" — справа, а название — слева на странице. Пока не показывал ни разу — не торопимся и мы.
+  const early = { el: null, look: "", wide: "", base: null, sig: "", since: 0, timer: 0 };
   const earlyCss = document.createElement("style");
-  earlyCss.textContent = `ytd-shorts ${OVER}.${EARLY} { visibility: visible !important; }`;
-  const extract = (el) => [...el.classList].filter((c) => /Extract(ActionBar|Overlay)$/.test(c));
+  earlyCss.textContent = `
+    ytd-shorts ${OVER}.${EARLY} { visibility: visible !important; }
+    /* колонка — справа от ролика (блок при этом шириной с ролик) */
+    ytd-shorts #experiment-overlay:has(.${EARLY}-out) { overflow: visible !important; }
+    ytd-shorts .${EARLY}-out > ${META} + * { position: absolute !important; top: 0; bottom: 0; left: 100%; width: max-content; min-width: 76px; }
+    /* название слева от ролика: для него YouTube раздвигает всю ленту — это оставляем ему */
+    ytd-shorts .${EARLY}-side > ${META} + * { transform: translateX(12px) !important; }
+    ytd-shorts .${EARLY}-side > ${META} { opacity: 0 !important; }`;
+  const beside = () => Boolean(host?.hasAttribute("is-watch-while-mode")); // комментарии открыты — кнопки всегда справа
+  const win = () => innerWidth + "x" + innerHeight;
   const put = (show) => {
-    for (const [el, cls] of early.looks) el.classList[show ? "add" : "remove"](...cls);
-    early.el.classList.toggle(EARLY, show);
+    const el = early.el;
+    const look = beside() ? (early.look === "on" ? "on" : "bar") : early.wide === win() ? "side" : early.look;
+    el.classList.toggle(BAR, show && look !== "on");
+    el.classList.toggle(EARLY, show);
+    el.classList.toggle(EARLY + "-out", show && look !== "on");
+    el.classList.toggle(EARLY + "-side", show && look === "side");
   };
   const row = () => early.el.closest("#shorts-inner-container > *");
   function peek() {
     const el = early.el;
-    if (!el.isConnected || !el.classList.contains(HIDE)) {
+    if (!el.isConnected) return void watch(early.base); // YouTube поставил вместо этого блока новый
+    if (!el.classList.contains(HIDE)) {
       // YouTube показал сам — вид теперь его
       clearInterval(early.timer);
       early.timer = 0;
-      el.classList.remove(EARLY);
+      if (el.classList.contains(EARLY)) el.classList.remove(EARLY, EARLY + "-out", EARLY + "-side");
       return;
     }
     const at = row();
     const sig = el.textContent;
     if (at !== early.base.row) {
-      put(false); // листнули дальше, не дождавшись
+      if (el.classList.contains(EARLY)) put(false); // листнули дальше, не дождавшись
       early.base = { row: at, path: location.pathname, sig };
     }
     if (sig !== early.sig) {
@@ -268,27 +284,32 @@
     put(true);
     soon();
   }
-  const hides = new MutationObserver(() => {
+  function look(from) {
     const el = early.el;
     if (!el.classList.contains(HIDE)) {
-      early.looks = [el, el.parentElement].map((x) => [x, extract(x)]).filter((x) => x[1].length);
+      if (el.classList.contains(EARLY)) return void peek();
+      const side = el.classList.contains("ytReelPlayerOverlayViewModelHostExtractOverlay");
+      early.look = side ? "side" : el.classList.contains(BAR) ? "bar" : "on";
+      if (side) early.wide = win();
       return void (early.timer && peek());
     }
-    if (early.timer || !early.looks.length) return;
-    early.base = { row: row(), path: location.pathname, sig: el.textContent };
-    early.sig = early.base.sig;
+    if (early.timer || !(early.look || beside())) return;
+    // from — что было в прежнем блоке: новый мог появиться уже с новым роликом
+    early.base = { row: row(), path: from?.path ?? location.pathname, sig: from?.sig ?? el.textContent };
+    early.sig = "";
     early.timer = setInterval(peek, 40);
-  });
-  function watch() {
+  }
+  const hides = new MutationObserver(() => look());
+  function watch(from) {
     const el = [...document.querySelectorAll("ytd-shorts " + OVER)].find((x) => visible(x));
     if (!el || el === early.el) return;
     clearInterval(early.timer);
     early.timer = 0;
     early.el = el;
-    early.looks = el.classList.contains(HIDE) ? [] : [el, el.parentElement].map((x) => [x, extract(x)]).filter((x) => x[1].length);
     hides.disconnect();
     hides.observe(el, { attributes: true, attributeFilter: ["class"] });
     if (!earlyCss.isConnected) root.append(earlyCss);
+    look(from);
   }
 
   const read = (s) => {
