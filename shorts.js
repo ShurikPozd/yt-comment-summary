@@ -106,9 +106,15 @@
   // знаем заранее (by) и уточняем по факту.
   const by = { panel: 578, video: 264 };
   let raf = 0;
-  let tick = 0;
   let limit = 0;
-  const halt = () => (cancelAnimationFrame(raf), clearTimeout(tick), clearTimeout(limit));
+  // Мерить надо то, что YouTube уже передвинул в этом кадре, а порядок в очереди на кадр не наш.
+  // ResizeObserver срабатывает после всей очереди и до отрисовки: меняем размер пустышки — он зовёт step
+  let step = null;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none";
+  const late = new ResizeObserver(() => step?.());
+  const poke = () => (probe.style.width = probe.style.width === "1px" ? "2px" : "1px");
+  const halt = () => (cancelAnimationFrame(raf), clearTimeout(limit), late.disconnect(), probe.remove(), (step = null));
   let finish = null; // не null — едем
   let shown = null; // где ролик был виден перед нажатием
   let rest = null; // где он стоит при закрытых комментариях
@@ -148,18 +154,17 @@
       if (root.dataset.ytcsSmeta === "hover") return;
       for (const m of el.querySelectorAll(META)) if (visible(m)) m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
     };
-    const step = () => {
+    step = () => {
       const g = measure(el);
       const x = g && Math.abs(end - g0.panel) > 1 ? Math.max(0, Math.min(1, (g.panel - g0.panel) / (end - g0.panel))) : 1;
       if (g) root.style.setProperty("--ytcs-sx", (start + (target - start) * x - g.left).toFixed(1) + "px");
       still = g && Math.abs(g.panel - last) < 0.5 ? still + 1 : 0;
       last = g?.panel;
       if ((x === 1 && still) || (still > 3 && performance.now() - t0 > 200)) return finish?.();
-      next();
+      raf = requestAnimationFrame(poke);
     };
-    // очередь на кадр занимаем после YouTube — мерить надо то, что он уже передвинул
-    const next = () => (tick = setTimeout(() => (raf = requestAnimationFrame(step))));
-    next();
+    root.append(probe);
+    late.observe(probe); // первый вызов — уже в этом кадре
     limit = setTimeout(() => finish?.(), 1200); // вкладку свернули — кадров нет
   }
 
