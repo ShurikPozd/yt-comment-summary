@@ -223,9 +223,21 @@
     full.style.setProperty("--r", Math.round(b.right - right.getBoundingClientRect().left + 8) + "px");
     if (full.parentElement !== box) box.append(full);
   }
-  // верхние кнопки YouTube рисует чуть позже, чем ролик начал играть; мышь на ролике — они точно есть
+  // верхние кнопки YouTube рисует не сразу и в каждом ролике заново: пока он грузится, ждём их —
+  // наша появляется вместе с «⋮». Мышь на ролике — они точно есть
+  let hunt = 0;
+  function chase() {
+    if (!inShorts()) return;
+    clearInterval(hunt);
+    const till = performance.now() + 3000;
+    hunt = setInterval(() => {
+      button();
+      if (performance.now() > till || !inShorts()) clearInterval(hunt);
+    }, 60);
+  }
   document.addEventListener("pointerover", (e) => inShorts() && e.target.closest?.("ytd-shorts") && !visible(full) && button(), { capture: true, passive: true });
-  document.addEventListener("playing", () => inShorts() && (button(), watch(), setTimeout(button, 400), setTimeout(soon, 400), setTimeout(() => watch(), 400)), true);
+  document.addEventListener("loadstart", chase, true);
+  document.addEventListener("playing", () => inShorts() && (button(), chase(), watch(), setTimeout(soon, 400), setTimeout(() => watch(), 400)), true);
   document.addEventListener("fullscreenchange", () => setTimeout(button, 300));
   button();
 
