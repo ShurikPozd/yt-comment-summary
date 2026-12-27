@@ -89,7 +89,7 @@
     queue: SVG('<g transform="translate(0 .6)"><path d="M4 4.75h11"/><path d="M4 10.75h11"/><path d="M4 16.75h7"/><path d="M15 14.25v5l4.5-2.5z"/></g>'),
     top: SVG('<path d="M5 4h14"/><path d="M12 20V9"/><path d="M7.5 13.5L12 9l4.5 4.5"/>'),
     remove: SVG('<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5"/><path d="M14 11v5"/>'),
-    save: SVG('<path d="M4 4.75h16"/><path d="M4 10h16"/><path d="M4 16.5h6.75"/><path d="M17.25 13.75v5.5"/><path d="M14.5 16.5H20"/>'),
+    save: SVG('<path d="M4 4.5h16"/><path d="M4 10h16"/><path d="M4 16.75h6.75"/><path d="M17.25 14v5.5"/><path d="M14.5 16.75H20"/>'),
     preview: SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
     tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
     archive: SVG('<g transform="translate(-.75 .2)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4" stroke-width="1.4"/></g>', 1.8),
