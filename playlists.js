@@ -922,28 +922,14 @@
 
   window.addEventListener("yt-navigate-start", close);
 
-  // ---------- кнопка «Сохранить» на Shorts ----------
-  // Встаёт в правую колонку кнопок ролика на место родной «Сохранить» и выглядит как соседние: круг
-  // 48 px и подпись под ним. Родная с первого нажатия молча кладёт ролик в «Saved Shorts», а список
-  // плейлистов открывает только со второго — поэтому, пока ролик не сохранён, вместо неё наша. Уже
-  // сохранён ею — видна родная «Сохранено»: она открывает список и ничего сама не добавляет.
+  // ---------- «Сохранить» на Shorts ----------
+  // Кнопка там родная (щелчок по ней перехватывает shorts.js), в вёрстку YouTube ничего не
+  // вставляем. Ролик уже хоть в одном вашем плейлисте — закладка на ней закрашена.
+  const FILL = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4.7L5 21z"/></svg>')}")`;
+  const SAVE_BTN = 'html[data-ytcs-short-saved] ytd-shorts reel-action-bar-view-model > toggle-button-view-model button[aria-pressed="false"]';
   const SHORTS_CSS = `
-    reel-action-bar-view-model:has(> .ytcs-sbtn) > toggle-button-view-model:has(button[aria-pressed="false"]) { display: none !important; }
-    reel-action-bar-view-model:has(> toggle-button-view-model button[aria-pressed="true"]) > .ytcs-sbtn { display: none; }
-    .ytcs-sbtn { display: flex; flex-direction: column; align-items: center; padding-bottom: 8px;
-      margin: 0 !important; /* у YouTube свой отступ для div в этой колонке */ }
-    .ytcs-sbtn button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; cursor: pointer;
-      display: grid; place-items: center; background: rgba(0, 0, 0, .05); color: #0f0f0f;
-      transition: background-color .15s ease, transform .1s ease-out; }
-    html[dark] .ytcs-sbtn button { background: rgba(255, 255, 255, .1); color: #f1f1f1;
-      -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-    .ytcs-sbtn button:hover { background: rgba(0, 0, 0, .1); }
-    html[dark] .ytcs-sbtn button:hover { background: rgba(255, 255, 255, .2); }
-    .ytcs-sbtn button:active { transform: scale(.94); }
-    .ytcs-sbtn button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-    .ytcs-sbtn svg { width: 24px; height: 24px; }
-    .ytcs-sbtn span { margin-top: 4px; font: 400 12px/18px Roboto, Arial, sans-serif; color: #0f0f0f; }
-    html[dark] .ytcs-sbtn span { color: #f1f1f1; }
+    ${SAVE_BTN} svg { visibility: hidden; }
+    ${SAVE_BTN} .ytIconWrapperHost { background: currentColor; -webkit-mask: ${FILL} center / 24px 24px no-repeat; mask: ${FILL} center / 24px 24px no-repeat; }
     /* подписи колонки («Поделиться») стояли впритык к видео — отодвигаем её;
        затемнение под названием у YouTube на те же 12 px уже ролика — справа оставалась светлая полоса.
        В раскладке ExtractOverlay (декабрь 2026) название — слева от ролика, и этим же отступом YouTube
@@ -951,30 +937,7 @@
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(10px); /* больше — слой YouTube срежет край «Поделиться» */ }
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractOverlay > .ytReelPlayerOverlayViewModelActionsContainer { transform: translateX(12px); }
     ytd-shorts .ytReelPlayerOverlayViewModelHostExtractActionBar:not(.ytReelPlayerOverlayViewModelHostExtractOverlay) > .ytReelPlayerOverlayViewModelMetadataContainer { margin-right: -12px; }`;
-  // закладка, как у родной кнопки, на месте которой стоим; уже есть хоть в одном плейлисте — закрашена
-  const SAVE_ICON = SVG('<path d="M5 3h14v18l-7-4.7L5 21z"/>');
-  const SAVED_ICON = SVG('<path fill="currentColor" d="M5 3h14v18l-7-4.7L5 21z"/>');
 
-  // Колонка кнопок ролика, который сейчас на экране. Раньше YouTube помечал
-  // его [is-active]; в новой раскладке колонка одна на все ролики, без пометки —
-  // тогда берём ту, что видна на экране.
-  function shortsBar() {
-    const marked =
-      document.querySelector("ytd-reel-video-renderer[is-active] reel-action-bar-view-model") ||
-      document.querySelector("ytd-reel-video-renderer[is-active] #actions");
-    if (marked) return marked;
-    let best = null;
-    let bestDist = Infinity;
-    for (const b of document.querySelectorAll("ytd-shorts reel-action-bar-view-model")) {
-      const r = b.getBoundingClientRect();
-      if (!r.height || r.bottom < 0 || r.top > innerHeight) continue;
-      const dist = Math.abs((r.top + r.bottom) / 2 - innerHeight / 2);
-      if (dist < bestDist) [best, bestDist] = [b, dist];
-    }
-    return best;
-  }
-
-  // ---------- «уже сохранено» ----------
   // id ролика → есть ли он хоть в одном вашем плейлисте. Узнаём лениво —
   // когда Short оказался на экране, одним запросом; после сохранения — сразу.
   const savedCache = new Map();
@@ -982,63 +945,30 @@
   // ids: какие видео; saved: true/false — знаем точно, null — забыть и спросить заново
   function markSaved(ids, saved) {
     for (const id of ids) saved === null ? savedCache.delete(id) : savedCache.set(id, saved);
-    ensureShortsButton();
+    syncShort();
   }
 
-  function paintSaved(box, id, saved) {
-    const key = `${id}:${saved ? 1 : 0}`;
-    if (box.dataset.state === key) return;
-    box.dataset.state = key;
-    const b = box.querySelector("button");
-    b.innerHTML = saved ? SAVED_ICON : SAVE_ICON;
-    b.setAttribute("aria-label", saved ? "Сохранено в плейлистах — изменить" : "Сохранить в плейлисты");
-    b.title = saved ? "Уже в ваших плейлистах — изменить (Alt+Shift+S)" : "Сохранить в плейлисты (Alt+Shift+S)";
-    box.querySelector("span").textContent = saved ? "Сохранено" : "Сохранить";
-    box.classList.toggle("saved", saved);
-  }
-
-  function syncSaved(box) {
-    const id = videoIdFromPage();
+  function syncShort() {
+    const id = location.pathname.startsWith("/shorts/") && alive() ? videoIdFromPage() : null;
+    document.documentElement.toggleAttribute("data-ytcs-short-saved", Boolean(id && savedCache.get(id)));
     if (!id) return;
-    if (savedCache.has(id)) return paintSaved(box, id, savedCache.get(id));
-    paintSaved(box, id, false);
-    if (savedAsking) return; // по одному запросу; следующий — на следующем тике
+    if (!document.getElementById("ytcs-shorts-css")) {
+      const st = document.createElement("style");
+      st.id = "ytcs-shorts-css";
+      st.textContent = SHORTS_CSS;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    if (savedCache.has(id) || savedAsking) return; // по одному запросу; следующий — на следующем тике
     savedAsking = id;
     call("list", { videoIds: [id] }, 15000)
       .then((rows) => savedCache.set(id, rows.some((r) => r.contains)))
-      .catch(() => {}) // не вошли в аккаунт и т. п. — остаётся «Сохранить»
+      .catch(() => savedCache.set(id, false)) // не вошли в аккаунт и т. п. — остаётся «Сохранить», по кругу не спрашиваем
       .finally(() => {
         savedAsking = null;
-        ensureShortsButton();
+        syncShort();
       });
   }
-
-  function ensureShortsButton() {
-    if (!location.pathname.startsWith("/shorts/") || !alive()) return;
-    const bar = shortsBar();
-    if (!bar) return;
-    let box = bar.querySelector(".ytcs-sbtn");
-    if (!box) {
-      if (!document.getElementById("ytcs-shorts-css")) {
-        const st = document.createElement("style");
-        st.id = "ytcs-shorts-css";
-        st.textContent = SHORTS_CSS;
-        (document.head || document.documentElement).appendChild(st);
-      }
-      box = document.createElement("div");
-      box.className = "ytcs-sbtn";
-      box.innerHTML = `<button aria-label="Сохранить в плейлисты" title="Сохранить в плейлисты (Alt+Shift+S)">${SAVE_ICON}</button><span>Сохранить</span>`;
-      box.querySelector("button").addEventListener("click", (e) => {
-        e.stopPropagation();
-        void open();
-      });
-      const pivot = bar.querySelector(":scope > toggle-button-view-model") || bar.querySelector("pivot-button-view-model");
-      if (pivot?.parentNode) pivot.parentNode.insertBefore(box, pivot);
-      else bar.appendChild(box);
-    }
-    syncSaved(box);
-  }
-  setInterval(ensureShortsButton, 1000);
+  setInterval(syncShort, 1000);
 
   // ---------- «Сохранить в последний плейлист» ----------
   // Последний — тот, куда вы сохраняли в окне последним (plRecent[0]).

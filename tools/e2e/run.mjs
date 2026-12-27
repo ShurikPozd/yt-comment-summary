@@ -908,6 +908,8 @@ await step("выключенные функции: нет ни в меню, ни
   const on = await hidden();
   must(off === "true,true,true,true,Таймер и звук", `выключены, а в меню: ${off}`);
   must(quiet, "клавиши N и A работают у выключенных функций");
+  const row = await evalIn(W, "[...document.querySelectorAll('.ytcs-quick .ytcs-label')].map((x) => x.textContent).join() + '|' + document.querySelector('.ytcs-menu [data-act=note]').closest('.ytcs-pane').dataset.pane");
+  must(row === "Сводка,Библиотека,В очередь,В плейлист|video", `верхний ряд меню: ${row}`);
   must(on === "false,false,false,false,Таймер, повтор, звук", `включили обратно, а в меню: ${on}`);
   return "заметки, повтор, звук по каналам";
 });
@@ -1030,18 +1032,42 @@ await step("«Выберите плейлист»: подходящие — св
 const shortsTab = await openTab(`https://www.youtube.com/shorts/${VIDEO.id}`);
 await step("Shorts: колонка кнопок рядом с роликом, а не на нём", async () => {
   const Z = shortsTab.sid;
-  must(await until(Z, "document.querySelector('reel-action-bar-view-model .ytcs-sbtn')", 8000), "нет нашей кнопки «Сохранить»");
-  const seen = () => evalIn(Z, "['toggle-button-view-model', '.ytcs-sbtn'].map((s) => (document.querySelector('reel-action-bar-view-model > ' + s).getClientRects().length ? 1 : 0)).join('')");
-  must((await seen()) === "01", `не сохранён — должна быть только наша кнопка: ${await seen()}`);
+  must(await until(Z, "document.getElementById('ytcs-shorts-css')", 8000), "окно плейлистов на Shorts не подгрузилось");
+  // в колонку YouTube ничего не вставляем: чужой элемент ломал её при листании
+  must((await evalIn(Z, "document.querySelectorAll('reel-action-bar-view-model [class*=ytcs]').length")) === 0, "в колонке YouTube есть наш элемент");
+  // щелчок по родной «Сохранить» до YouTube не доходит — открывается наше окно; уже сохранён ею — доходит
+  await evalIn(Z, "(window.__native = 0, document.querySelector('reel-action-bar-view-model > toggle-button-view-model button').addEventListener('click', () => window.__native++))");
+  const press = async () => {
+    const [x, y] = await evalIn(Z, "(() => { const r = document.querySelector('reel-action-bar-view-model > toggle-button-view-model button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()");
+    for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, Z);
+  };
+  await press();
+  must(await until(Z, "document.getElementById('ytcs-playlists')", 5000), "щелчок по «Сохранить» не открыл окно плейлистов");
+  must((await evalIn(Z, "window.__native")) === 0, "щелчок дошёл до YouTube — ролик попал бы в Saved Shorts");
+  for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, Z);
+  must(await until(Z, "!document.getElementById('ytcs-playlists')", 5000), "окно не закрылось");
   await evalIn(Z, "document.querySelector('toggle-button-view-model button').setAttribute('aria-pressed', 'true')");
-  must((await seen()) === "10", `сохранён родной кнопкой — должна быть только она: ${await seen()}`);
-  await evalIn(Z, "document.querySelector('toggle-button-view-model button').setAttribute('aria-pressed', 'false')");
+  await press();
+  must((await until(Z, "window.__native", 2000)) === 1, "уже сохранённый: щелчок не дошёл до YouTube");
   const gap = () => evalIn(Z, "Math.round(document.querySelector('reel-action-bar-view-model').getBoundingClientRect().left - document.querySelector('ytd-shorts > i').getBoundingClientRect().right)");
   const wide = await gap();
   must(wide >= 0, `широкое окно: колонка на ролике (${wide} px)`);
   await evalIn(Z, "document.querySelector('yt-reel-player-overlay-view-model').className = 'ytReelPlayerOverlayViewModelHostExtractActionBar old'");
   const narrow = await gap();
   must(narrow >= 0, `узкое окно: колонка на ролике (${narrow} px)`);
+  // открыли комментарии: подписи — слева от ролика; закрыли — как было; окно комментариев поверх ролика — не трогаем
+  const meta = () => evalIn(Z, "(() => { const m = document.querySelector('.ytReelPlayerOverlayViewModelMetadataContainer').getBoundingClientRect(), v = document.getElementById('shorts-player').getBoundingClientRect(); return [document.documentElement.dataset.ytcsSmeta || '', m.right <= v.left].join(); })()");
+  await evalIn(Z, `(() => {
+    const h = document.querySelector("ytd-shorts");
+    h.insertAdjacentHTML("beforeend", '<div id="shorts-player" style="position:fixed;left:420px;top:60px;width:300px;height:500px"></div><div id="anchored-panel" style="position:fixed;left:900px;top:60px;width:300px;height:500px"></div>');
+    document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer").parentElement.style.cssText = "position:fixed;left:420px;top:60px;width:372px;height:500px";
+    h.setAttribute("is-watch-while-mode", "");
+  })()`);
+  await sleep(600);
+  must((await meta()) === "side,true", `комментарии открыты, подписи: ${await meta()}`);
+  await evalIn(Z, "(document.getElementById('anchored-panel').style.left = '500px', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
+  await sleep(600);
+  must((await meta()).startsWith(","), "комментарии поверх ролика, а подписи сдвинуты");
   return `отступ ${wide} и ${narrow} px`;
 });
 await b.send("Target.closeTarget", { targetId: shortsTab.targetId });

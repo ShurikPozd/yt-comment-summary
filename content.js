@@ -1360,7 +1360,7 @@
         <button class="ytcs-item" role="menuitem" title="Открыть сводку и комментарии" data-act="panel">${UI_ICONS.panel}<span class="ytcs-label">Сводка</span></button>
         <button class="ytcs-item" role="menuitem" title="Моя библиотека: плейлисты, очередь, подписки" data-act="library">${UI_ICONS.library}<span class="ytcs-label">Библиотека</span></button>
         <button class="ytcs-item" role="menuitem" title="Отложить в очередь с этого места и закрыть вкладку" data-act="defer">${UI_ICONS.defer}<span class="ytcs-label">В очередь</span></button>
-        <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="playlists" title="Сохранить видео в плейлисты">${UI_ICONS.save}<span class="ytcs-label">В плейлист</span></button>
         </div>
         <div class="ytcs-group">
         <div class="ytcs-rates">
@@ -1389,6 +1389,7 @@
         <div class="ytcs-group">
         <button class="ytcs-item" role="menuitem" data-act="clip">${UI_ICONS.clip}<span class="ytcs-label">Вырезать клип</span></button>
         <button class="ytcs-item" role="menuitem" data-act="frameshot" title="Кадр в буфер обмена как PNG — Shift+S">${UI_ICONS.camera}<span class="ytcs-label">Снимок кадра</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
         <button class="ytcs-item" role="menuitem" data-act="preview">${UI_ICONS.eye}<span class="ytcs-label">Превью видео</span></button>
         </div>
       </div>
@@ -1459,8 +1460,9 @@
   //    субтитры» во встроенном плеере выключены (silence.js, dualsubs.js — только YouTube).
   function trimEmbedMenu(m) {
     const shot = m.querySelector('[data-act="frameshot"]');
-    const after = m.querySelector('[data-pane="main"] [data-act="note"]');
-    if (shot && after) after.after(shot); // рядом с «Заметкой» — тоже про этот момент видео
+    const note = m.querySelector('[data-act="note"]');
+    // плейлистов здесь нет — на первом экране вместо них «Заметка» и «Снимок кадра»: оба про этот момент
+    m.querySelector(".ytcs-quick").append(...[note, shot].filter(Boolean));
     const drop = [
       ...["panel", "library", "defer", "playlists", "quicksave", "clip", "archive", "preview"].map((a) => `[data-act="${a}"]`),
       ...["noAutoplay", "silenceSkip", "dualSubs"].map((t) => `[data-toggle="${t}"]`),
