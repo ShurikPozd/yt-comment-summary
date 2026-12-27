@@ -2776,6 +2776,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(one("He lives in the U.S. now and works. Yes.", "now") === "He lives in the U.S. now and works." && one("I met Mr. Smith at 5 a.m. there. Ok.", "Mr") === "I met Mr. Smith at 5 a.m. there." && one("So do I. Then he left.", "left") === "Then he left.", "перевод: сокращения предложение не рвут");
   const far = "This is the end of a very long previous thought that has nothing to do with the word. ".repeat(2).trim();
   ok(one(far + " I didn't have a room, so I slept on the floor and returned bottles", "room", [{ t: 9, text: "to buy food with, and walked across town. " + far }]) === "I didn't have a room, so I slept on the floor and returned bottles to buy food with, and walked across town.", "перевод: соседние предложения не мешают собрать своё целиком");
+  ok(L.around(segs, 2, 2) === segs.map((s) => s.text).join(" ") && L.around(many, 50, 51).length < 750 && L.around(many, 50, 51).includes("line 50 line 51") && L.around(many, 0, 0).startsWith("line 0 ") && L.around(many, 99, 99).endsWith("line 99") && L.around(many, 50, 50, 0, 0) === "line 50", "«Уточнить перевод»: соседние фразы — вокруг слова и не больше предела");
   ok(L.tidy("rotten", "Гнилой.") === "гнилой" && L.tidy("London", "Лондон") === "Лондон" && L.tidy("nasa", "НАСА") === "НАСА" && L.tidy("Go.", "Иди.") === "Иди." && L.tidy("x", "") === "", "перевод: у слова нет лишней точки и большой буквы");
   ok(L.soften("GIVE UP NOW") === "give up now" && L.soften("NASA") === "NASA" && L.soften("Give") === "Give", "перевод: БОЛЬШИЕ БУКВЫ — обычными, сокращения не трогаем");
   ok(L.sample(many).split("line").length > 10 && L.sample(dense).length <= 1500 && L.sample([]) === "", "перевод: кусочки для определения языка — со всего видео");
@@ -2803,6 +2804,46 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   const err = await T.translate("x", { from: "de" }).catch((e) => e.name);
   fail = "";
   ok(err === "NotAllowedError" && (await T.translate("x", { from: "de" })) === "de:x", "переводчик: не дали скачать — следующий щелчок пробует снова");
+}
+
+// ---------- «Уточнить перевод» в переводе слова (word-bg.js) ----------
+{
+  const J = JSON.stringify;
+  const w = await import("../word-bg.js");
+  const spot = { videoId: "dQw4w9WgXcQ", at: "12.0:4", word: "give up" };
+  const key = w.wordKey(spot);
+  ok(key === "dQw4w9WgXcQ|12.0:4|give up" && w.wordKey({ ...spot, videoId: "нет" }) === "" && w.wordKey({ ...spot, word: " " }) === "" && w.wordKey() === "", "«Уточнить перевод»: ключ — видео, место, выражение");
+  ok(J(w.wordBody({ word: " give\n up " })) === J({ word: "give up", phrase: "give up", text: "give up" }) && w.wordBody({ word: "" }) === null && w.wordBody({ word: "a".repeat(401) }) === null && w.wordBody({ word: "a", text: "x".repeat(9000) }).text.length === 1500, "«Уточнить перевод»: что уходит боту — в пределах");
+  ok(J(w.wordResult(200, { ok: true, word: " сдаться ", note: 5 })) === J({ ok: true, word: "сдаться", note: "", phrase: "" }) && w.wordResult(200, {}).kind === "ai" && w.wordResult(200, null).kind === "ai", "«Уточнить перевод»: разбор ответа, пустой — ошибка");
+  ok(J([0, -1, 403, 404, 429, 502, 503].map((s) => w.wordResult(s, null).kind)) === J(["net", "ai", "setup", "old", "limit", "ai", "ai"]) && [0, -1, 404, 429, 502].every((s) => w.wordResult(s).text.length < 45), "«Уточнить перевод»: причины отказа — коротко");
+  let map = {};
+  for (let i = 0; i < 5; i++) map = w.rememberWord(map, "k" + i, { word: "w" + i, note: "", phrase: "p" }, i, 3);
+  ok(Object.keys(map).sort().join() === "k2,k3,k4" && w.knownWord(map, "k4").word === "w4" && w.knownWord(map, "k0") === null && w.knownWord({ x: "мусор" }, "x") === null && w.knownWord(null, "x") === null, "«Уточнить перевод»: ответы помним, старые вытесняются");
+  // запросы: два нажатия сразу — один, повтор — из памяти, отказ не запоминается
+  const saved = { chrome: globalThis.chrome, fetch: globalThis.fetch };
+  const store = { settings: { baseUrl: "https://bot.test/", token: "t" } };
+  const sent = [];
+  let reply = [200, { ok: true, word: "сдаться", note: "", phrase: "Не сдавайся." }];
+  globalThis.chrome = { runtime: { getURL: (x) => "ext:" + x }, storage: { local: { get: async (k) => ({ [k]: structuredClone(store[k]) }), set: async (o) => void Object.assign(store, structuredClone(o)) } } };
+  globalThis.fetch = async (url, o) => {
+    if (String(url).startsWith("ext:")) return { ok: false };
+    sent.push(url);
+    if (!reply) throw new TypeError("нет сети");
+    return { status: reply[0], json: async () => reply[1] };
+  };
+  try {
+    const m = { ...spot, phrase: "Don't give up.", text: "Don't give up." };
+    const both = await Promise.all([w.exactWord(m), w.exactWord(m)]);
+    ok(sent.join() === "https://bot.test/api/word" && both.every((r) => r.ok && r.word === "сдаться"), "«Уточнить перевод»: двойное нажатие — один запрос, и только на /api/word");
+    ok((await w.exactWord(m)).phrase === "Не сдавайся." && sent.length === 1, "«Уточнить перевод»: повторно — из памяти, без запроса");
+    reply = [429, { code: "limit" }];
+    const other = { ...m, word: "up" };
+    ok((await w.exactWord(other)).kind === "limit" && ((reply = null), (await w.exactWord(other)).kind === "net") && Object.keys(store.wordExact).length === 1 && sent.length === 3, "«Уточнить перевод»: отказ не запоминается");
+    store.settings = {};
+    ok((await w.exactWord(other)).kind === "setup" && sent.length === 3, "«Уточнить перевод»: нет ключа — нет запроса");
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 }
 
 // ---------- «Только звук» (audioonly-core.js) ----------

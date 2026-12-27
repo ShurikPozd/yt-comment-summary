@@ -4,6 +4,7 @@ import "./tldr-bg.js"; // окно «О чём видео» на ленте: п�
 import { isAnalyzing } from "./analyze-bg.js"; // анализ комментариев: идёт и при закрытой панели
 import { setupOmnibox } from "./omnibox.js"; // «yt» + пробел в адресной строке — поиск по библиотеке
 import { saveVideo } from "./archive-bg.js"; // «В архив Telegram»: видео в бот-архив
+import "./word-bg.js"; // «Уточнить перевод» в переводе слова: вопрос ИИ через бота
 import { statsAdd } from "./stats-bg.js"; // статистика просмотра: прибавки от вкладок, счётчики очереди
 import "./limit-bg.js"; // мягкий лимит времени: время за день и когда напомнить (плашка — limit.js)
 import { moveIds, restoreAt } from "./library/multi-core.js"; // выбор нескольких в библиотеке: «Наверх», «В конец», «Вернуть»

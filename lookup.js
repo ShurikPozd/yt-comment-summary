@@ -5,7 +5,9 @@
 //  - щелчок по слову — рядом карточка: перевод слова и всей фразы; провели по нескольким — вместе;
 //  - щелчок по времени — повторить это место; колесо вверх — более ранние фразы;
 //  - Q или Esc — закрыть: видео идёт дальше с того же места (стояло на паузе — так и останется).
-//    Нажали «воспроизвести» сами — окно просто уходит.
+//    Нажали «воспроизвести» сами — окно просто уходит;
+//  - «Уточнить перевод» в карточке — только по нажатию: слово и соседние фразы уходят боту и к ИИ (word-bg.js),
+//    ответ запоминается. Нет ключа бота — нет и кнопки.
 // Пока Q не нажали, здесь ничего не работает и ничего не грузится. Фразы — тем же путём, что «Поиск
 // по речи» (__ytcsGetTranscript), логика — lookup-core.js, перевод — translate.js (Chrome, бесплатно).
 (() => {
@@ -97,6 +99,16 @@
         ? "Chrome не умеет переводить с этого языка"
         : "Не получилось перевести — щёлкните ещё раз";
 
+  // ---------- «Уточнить перевод» ----------
+  let sharp = false; // есть ли ключ бота — узнаём при каждом открытии окна
+  const ask = async (type, m = {}) => {
+    try {
+      return (await chrome.runtime.sendMessage({ type, ...m })) || {};
+    } catch (e) {
+      return {}; // расширение обновилось, а страница ещё старая
+    }
+  };
+
   // ---------- окно ----------
   const SVG = (d, w = "2") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICONS = {
@@ -164,6 +176,12 @@
     .tr.long { font-size: 18px; line-height: 25px; }
     .tr.msg { font-size: 15px; line-height: 21px; font-weight: 500; }
     .ph { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .86); font-size: 15px; line-height: 21px; font-weight: 400; overflow-wrap: anywhere; text-wrap: pretty; }
+    .nt { margin-top: 4px; color: rgba(255, 255, 255, .72); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; text-wrap: balance; }
+    /* «Уточнить перевод»: место под кнопку есть сразу — карточка не прыгает */
+    .mr { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; margin-top: 10px; color: rgba(255, 255, 255, .72); font-size: 14px; line-height: 19px; }
+    .mr svg { width: 16px; height: 16px; flex: none; }
+    .more { height: 28px; padding: 1px 14px 0; border-radius: 999px; background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .9); }
+    .more:hover, .more:focus-visible { background: rgba(255, 255, 255, .24); color: #fff; outline: none; }
     .wait { height: 14px; margin: 7px auto; border-radius: 7px; background: rgba(255, 255, 255, .18); animation: wait .8s ease-in-out infinite alternate; }
     @keyframes wait { to { background: rgba(255, 255, 255, .07); } }
     .flash { align-self: flex-end; max-width: 100%; box-sizing: border-box; padding: 11px 18px 10px; border-radius: 999px; background: rgba(30, 30, 34, .68); zoom: var(--z, 1); text-align: center; ${GLASS} }
@@ -175,6 +193,9 @@
     :host([compact]) .r { gap: 8px; padding: 3px 6px 3px 4px; }
     :host([compact]) .card { padding: 9px 14px 10px; }
     :host([compact]) .tr { font-size: 18px; line-height: 24px; }
+    :host([compact]) .nt { margin-top: 2px; font-size: 13px; line-height: 17px; }
+    :host([compact]) .mr { margin-top: 6px; min-height: 24px; font-size: 13px; line-height: 17px; }
+    :host([compact]) .more { height: 24px; padding: 1px 12px 0; }
     :host([compact]) .ph { margin-top: 6px; padding-top: 6px; font-size: 14px; line-height: 19px; }
     @media (prefers-reduced-motion: reduce) { .box, button, .w { transition: none; } .card, .wait, .r.play .tc { animation: none; } .spin { animation-duration: 2.4s; } }`;
 
@@ -184,6 +205,7 @@
     at: 0, wasPlaying: false, moved: false, backTo: 0, // откуда продолжать и куда прокрутить обратно
     segs: [], idx: -1, lo: 0,
     replay: null, seekTo: null, seekAt: 0, // повтор фразы { i, end }, куда и когда перемотали сами
+    more: null, // нажатие «Уточнить перевод» в открытой карточке
     sel: null, req: 0, drag: null, // выбранное { i, a, j, b }, номер запроса перевода
     video: null, raf: 0, flash: 0, follow: 0, size: null,
   };
@@ -221,7 +243,8 @@
       ui.list.addEventListener("pointerup", onUp);
       ui.list.addEventListener("pointercancel", () => ui.drag && ((ui.drag = null), pick(null)));
       ui.list.addEventListener("scroll", onScroll, { passive: true });
-      ui.card.addEventListener("click", () => pick(null)); // карточка закрыла строку выше — щелчок её убирает
+      // карточка закрыла строку выше — щелчок её убирает; «Уточнить перевод» — уточняет
+      ui.card.addEventListener("click", (e) => (e.target.closest?.(".more") ? ui.more?.() : pick(null)));
       // щелчки внутри не управляют плеером (пауза, полный экран) и не уводят фокус с него
       for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick", "wheel", "contextmenu"]) h.addEventListener(t, (e) => e.stopPropagation());
       h.addEventListener("mousedown", (e) => e.preventDefault());
@@ -348,6 +371,7 @@
   function pick(sel, keepMark = false) {
     ui.sel = sel;
     ui.req++;
+    ui.more = null;
     if (!sel) {
       ui.card.hidden = true;
       if (!keepMark) mark(null);
@@ -362,22 +386,58 @@
     const src = C.soften(raw);
     const whole = C.soften(C.sentence(ui.segs, sel.i, sel.a, sel.j, sel.b));
     const phrase = whole.length > src.length + 1 ? whole : "";
-    ui.card.innerHTML = `<div class="src" dir="auto">${esc(raw)}</div><div class="tr pending"><div class="wait" style="width:120px"></div></div>${phrase ? '<div class="ph"><div class="wait" style="width:220px"></div></div>' : ""}`;
+    const spot = { videoId: ui.id, at: `${ui.segs[sel.i].t.toFixed(1)}:${sel.a}`, word: src };
+    const known = sharp ? ask("word:known", spot) : null; // уже уточняли — ответ из памяти, без запроса
+    ui.card.innerHTML = `<div class="src" dir="auto">${esc(raw)}</div><div class="tr pending"><div class="wait" style="width:120px"></div></div>${phrase ? '<div class="ph"><div class="wait" style="width:220px"></div></div>' : ""}${sharp ? '<div class="mr"></div>' : ""}`;
     ui.card.hidden = false;
     ui.card.style.animation = "none";
     void ui.card.offsetHeight;
     ui.card.style.animation = "";
     placeCard();
     const tr = ui.card.querySelector(".tr");
-    const ph = ui.card.querySelector(".ph");
+    let ph = ui.card.querySelector(".ph");
+    const mr = ui.card.querySelector(".mr");
     const mine = () => my === ui.req && ui.open;
-    const say = (el, text, cls = "") => {
-      if (!mine()) return;
+    let exact = false; // ответ «Уточнить перевод» уже в карточке — перевод Chrome его не затирает
+    const put = (el, text, cls = "") => {
       el.classList.remove("pending", "msg");
       if (cls) el.classList.add(cls);
       el.textContent = text;
       placeCard();
     };
+    const say = (...a) => mine() && !exact && put(...a);
+    // весь чужой текст — только через textContent
+    const setExact = (r) => {
+      if (!mine()) return;
+      exact = true;
+      mr?.remove();
+      const t = C.tidy(src, r.word);
+      if (r.note) {
+        const nt = document.createElement("div");
+        nt.className = "nt";
+        nt.textContent = r.note;
+        tr.after(nt);
+      }
+      if (phrase && r.phrase) {
+        if (!ph?.isConnected) {
+          ph = document.createElement("div");
+          ph.className = "ph";
+          ui.card.append(ph);
+        }
+        put(ph, r.phrase);
+      }
+      put(tr, t, t.length > 34 ? "long" : "");
+    };
+    const refine = async () => {
+      ui.more = null; // второе нажатие ничего не делает
+      mr.innerHTML = `${ICONS.spin}<span>Уточняю…</span>`;
+      const r = await ask("word:exact", { ...spot, phrase: whole, text: C.around(ui.segs, sel.i, sel.j) });
+      if (r.ok) return setExact(r);
+      if (!mine()) return;
+      mr.textContent = r.text || "Обновите страницу — тогда получится уточнить";
+      placeCard();
+    };
+    known?.then((r) => r.known && setExact(r.known));
     try {
       const lang = await langOf(c);
       if (!mine()) return;
@@ -385,12 +445,19 @@
       if (ph)
         translate(lang, phrase).then(
           (t) => say(ph, t),
-          () => mine() && (ph.remove(), placeCard())
+          () => mine() && !exact && (ph.remove(), placeCard())
         );
       const t = C.tidy(src, await word);
       say(tr, t, t.length > 34 ? "long" : "");
+      if (!mr) return;
+      await known;
+      if (!mine() || exact) return;
+      mr.innerHTML = '<button type="button" class="more" title="Спросить ИИ: слово и соседние фразы уйдут на ваш сервер">Уточнить перевод</button>';
+      ui.more = refine;
     } catch (e) {
       say(tr, whyNot(e), "msg");
+      if (!exact) mr?.remove();
+      placeCard();
     }
   }
   function placeCard() {
@@ -598,6 +665,7 @@
     player().toggleAttribute("data-ytcs-lookup", true);
     ui.box.hidden = false;
     ui.list.innerHTML = "";
+    void ask("word:ready").then((r) => (sharp = r.ok === true));
     void start();
     place();
     void ui.box.offsetHeight;

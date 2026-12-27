@@ -181,6 +181,13 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
   }
   if (host === "i.ytimg.com" || host.endsWith(".ggpht.com")) return { status: 200, headers: { "content-type": "image/png" }, body: PNG };
   if (host.endsWith(".onrender.com") || host === "api.groq.com" || host === "localhost") {
+    // «Уточнить перевод» в переводе слова: ответ с «разметкой» — в карточку он должен лечь простым текстом
+    if (u.pathname === "/api/word") {
+      const q = JSON.parse(postData || "{}");
+      (log.word ||= []).push(q);
+      if (q.word === "people") return json({ error: "x", code: "limit" }, 429);
+      return json({ ok: true, word: "Сдаться.", note: "<b>идиома</b>", phrase: "Большинство сдалось бы после первой зимы." });
+    }
     if (u.pathname === "/api/chat") {
       log.ai.push({ url, body: postData });
       if (log.fail) return text("{}", "application/json", 403);

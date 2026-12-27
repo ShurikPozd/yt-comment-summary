@@ -38,7 +38,7 @@
       id: "stand",
       getURL: (u) => "/" + u,
       getManifest: () => ({ version: "0.0.0", name: "стенд" }),
-      sendMessage: async (m) => (m?.type === "ui:preview-info" ? null : m?.type === "pl:suggest" ? { ok: true, ready: true, items: store.plNoFit?.includes("PL3") ? [] : [{ id: "PL3", why: "12 видео этого канала" }] } : { ok: true }),
+      sendMessage: async (m) => (m?.type === "ui:preview-info" ? null : m?.type === "word:known" ? {} : m?.type === "word:exact" ? (await new Promise((r) => setTimeout(r, globalThis.__standWait || 0)), globalThis.__standWord || { ok: false, text: "Уточнения на сегодня кончились" }) : m?.type === "pl:suggest" ? { ok: true, ready: true, items: store.plNoFit?.includes("PL3") ? [] : [{ id: "PL3", why: "12 видео этого канала" }] } : { ok: true }),
       onMessage: { addListener: (f) => msgListeners.push(f) },
     },
     storage: {
@@ -277,7 +277,8 @@
       }
     },
     // «Перевод слова» (lookup.js): английские фразы и поддельный Translator; word — номера слов в текущей
-    // строке («3» или «3-4»), kind — "error" (не загрузились), "msg" (словарь не скачан), "early" (выше по списку)
+    // строке («3» или «3-4»), kind — "error" (не загрузились), "msg" (словарь не скачан), "early" (выше по списку);
+    // "exact" — нажато «Уточнить перевод», "limit" — нажато, но запас кончился, "wait" — ответ ещё идёт
     lookup: async (word = "", kind = "") => {
       const lines = [[8, "Welcome back, everyone."], [21, "Before we start, let me show you the old workshop"], [38, "that I have been restoring for almost three years."],
         [52, "Most people would give up after the first winter,"], [57, "but I couldn't just walk away from it."], [61, "The roof was leaking, the floor was rotten,"], [65, "and every single beam had to be replaced by hand."], [80, "So, here we go."]];
@@ -303,6 +304,11 @@
       ws[a].dispatchEvent(new PointerEvent("pointerdown", at(ws[a])));
       ws[b].dispatchEvent(new PointerEvent("pointermove", at(ws[b])));
       ws[b].dispatchEvent(new PointerEvent("pointerup", at(ws[b])));
+      if (!["exact", "limit", "wait"].includes(kind)) return;
+      if (kind === "exact") globalThis.__standWord = { ok: true, word: "балка", note: "несущий брус, на котором держится крыша", phrase: "Крыша протекала, пол прогнил, и каждую балку пришлось менять вручную." };
+      if (kind === "wait") globalThis.__standWait = 1e6;
+      await new Promise((r) => setTimeout(r, 200));
+      root.querySelector(".card .more")?.click();
     },
     toast: () => stub.storage.local.set({ settings: { ...store.settings, focusMode: true } }),
     // плашка плейлистов на странице: «быстрое сохранение» в последний плейлист

@@ -123,6 +123,15 @@
     return (head.slice(from(head)) + own + tail.slice(0, to(tail))).replace(/\s+/g, " ").trim();
   }
 
+  /** Соседние фразы для «Уточнить перевод»: выбранные строки и вокруг них — до 450 знаков раньше и до 250 позже */
+  function around(segs, i, j, before = 450, after = 250) {
+    let lo = i;
+    let hi = j;
+    for (let n = 0; lo > 0 && (n += segs[lo - 1].text.length + 1) <= before; ) lo--;
+    for (let n = 0; hi < segs.length - 1 && (n += segs[hi + 1].text.length + 1) <= after; ) hi++;
+    return segs.slice(lo, hi + 1).map((s) => s.text).join(" ");
+  }
+
   // Переводчик любит начинать с большой буквы и ставить точку — у слова им не место
   function tidy(src, tr) {
     let s = String(tr || "").trim();
@@ -149,5 +158,5 @@
     return all > 0 && cyr / all > 0.6 && !/[іїєґўјљњћђџқңғүұһөәӣӯ]/iu.test(s) && /[ыэё]/iu.test(s);
   }
 
-  globalThis.__ytcsLookupCore = { BACK, MIN_ROWS, MAX_ROWS, clean, indexAt, firstShown, endOf, tokens, picked, sentence, tidy, soften, sample, russian };
+  globalThis.__ytcsLookupCore = { BACK, MIN_ROWS, MAX_ROWS, clean, indexAt, firstShown, endOf, tokens, picked, sentence, around, tidy, soften, sample, russian };
 })();

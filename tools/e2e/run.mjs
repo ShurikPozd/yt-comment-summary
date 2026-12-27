@@ -763,6 +763,26 @@ await step("перевод слова из речи (lookup.js)", async () => {
   must(await card("people | [people] | [Most people would give up after the first winter.]", 300), "старый ответ затёр новый: " + (await now()));
   await pick("give", "up");
   must(await card("give up | [give up] | [Most people would give up after the first winter.]"), "два слова через строку: " + (await now()));
+  // «Уточнить перевод»: без нажатия запросов нет; двойное нажатие — один запрос; ответ — текстом; повторно — из памяти
+  const btn = `${R}.querySelector('.card .more')`;
+  const word = () => (log.word || []).length;
+  must(await until(W, btn, 2000), "нет кнопки «Уточнить перевод»");
+  must(word() === 0, "запрос к ИИ ушёл без нажатия «Уточнить перевод»");
+  await evalIn(W, `(() => { const m = ${btn}; m.click(); m.click(); })()`);
+  const exact = "give up | сдаться | Большинство сдалось бы после первой зимы.";
+  must(await card(exact), "«Уточнить перевод» не уточнила: " + (await now()));
+  must(await evalIn(W, `${R}.querySelector('.card .nt').textContent === "<b>идиома</b>" && !${R}.querySelector('.card b') && !${btn}`), "пояснение вставлено не текстом или кнопка осталась");
+  must(word() === 1 && log.word[0].word === "give up" && /Hello there.*But I didn't/.test(log.word[0].text) && !log.ai.some((x) => /give up/.test(x.body)), "запрос «Уточнить перевод»: " + JSON.stringify(log.word));
+  await pick("after");
+  must(await card("after | [after] | [Most people would give up after the first winter.]"), "после «Уточнить перевод» другое слово: " + (await now()));
+  await pick("give", "up");
+  must(await card(exact), "уточнённое слово не вспомнилось: " + (await now()));
+  must(word() === 1, "повторный щелчок потратил запрос");
+  await pick("people");
+  must(await until(W, btn, 2000), "нет кнопки у нового слова");
+  await evalIn(W, `${btn}.click()`);
+  must(await until(W, `/кончились/.test(${R}.querySelector('.card .mr')?.textContent || "")`, 2500), "лимит: нет сообщения — " + (await now()));
+  must(await card("people | [people] | [Most people would give up after the first winter.]", 300), "лимит: перевод Chrome пропал — " + (await now()));
   must(await evalIn(W, `${V}.paused && Math.abs(${V}.currentTime - ${at}) < 0.05`), "щелчки по словам сдвинули или запустили видео");
   // пока видео грузится, плеер YouTube через миг после паузы сам запускает его снова — окно не поддаётся
   const retry = () => evalIn(W, `${V}.addEventListener("pause", () => setTimeout(() => ${V}.play(), 9), { once: true })`);
@@ -795,7 +815,7 @@ await step("перевод слова из речи (lookup.js)", async () => {
   await press("q", "KeyQ", 81);
   must(!(await isOpen()) && (await evalIn(W, `!${R}.querySelector('.flash').hidden`)), "до первой фразы — нет сообщения");
   await stand(39); // дальше окно открывают во весь экран — там нужна фраза
-  return "слово, два слова, повтор места, Q и Esc";
+  return "слово, два слова, «Уточнить перевод», повтор места, Q и Esc";
 }, () => b.send("Runtime.evaluate", { expression: "globalThis.__ytcsLookup?.close({ resume: false }); globalThis.__ytcsGetTranscript = globalThis.__was || globalThis.__ytcsGetTranscript", contextId: extCtx.get(W) }, W));
 
 // Chrome без окна сам на Esc не реагирует — проверяем то, что делает расширение: первый Esc
@@ -1190,9 +1210,15 @@ await step("Shorts: колонка кнопок рядом с роликом, а
     const h = document.querySelector("ytd-shorts");
     h.insertAdjacentHTML("beforeend", '<div id="shorts-player" style="position:fixed;left:420px;top:60px;width:300px;height:500px"></div><div id="anchored-panel" style="position:fixed;left:900px;top:60px;width:300px;height:500px"></div>');
     document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer").parentElement.style.cssText = "position:fixed;left:420px;top:60px;width:372px;height:500px";
+    const op = () => getComputedStyle(document.querySelector(".ytReelPlayerOverlayViewModelMetadataContainer")).opacity;
+    window.__op = [];
     h.setAttribute("is-watch-while-mode", "");
+    requestAnimationFrame(() => window.__op.push(op()));
+    setTimeout(() => window.__op.push(op()), 1000);
   })()`);
-  await sleep(600);
+  await sleep(1200);
+  // пока комментарии выезжают, подписей не видно: раньше они уезжали влево и рывком вставали на место
+  must((await evalIn(Z, "window.__op.join()")) === "0,1", "подписи при открытии комментариев: видимость " + (await evalIn(Z, "window.__op.join()")));
   must((await meta()) === "side,true", `комментарии открыты, подписи: ${await meta()}`);
   await evalIn(Z, "(document.getElementById('anchored-panel').style.left = '500px', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
   await sleep(600);
