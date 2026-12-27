@@ -1,5 +1,5 @@
 // Shorts: «Сохранить» открывает наше окно плейлистов, а подписи при открытых комментариях
-// не закрывают ролик (settings.xShortsClear, включено).
+// не закрывают ролик (settings.xShortsClear, включено). Сверху на ролике — кнопка «Во весь экран».
 //
 // В колонку кнопок YouTube ничего не вставляем: при листании он переставляет одну и ту же колонку,
 // и чужой элемент в ней ломал перерисовку — пропадали все кнопки и название. Поэтому кнопка
@@ -32,10 +32,11 @@
 
   // ---------- подписи при открытых комментариях ----------
   // Канал, название и звук YouTube кладёт прямо на ролик. Ставим их слева от него, как при закрытых
-  // комментариях; места мало — сдвигаем ролик к комментариям, а если не хватает и так —
-  // подписи видны, только пока мышь на ролике.
+  // комментариях; места мало — подписи видны, только пока мышь на ролике. Сам ролик придвигаем
+  // к комментариям так, чтобы колонка кнопок стояла ровно посередине между ними.
   const GAP = 24; // от подписей до ролика и до края
   const WANT = 360; // удобная ширина подписей
+  const MID = 46; // от края ролика до середины колонки кнопок
   const MIN = 190; // уже — кнопка «Подписаться» и название не помещаются
   const root = document.documentElement;
   let host = null; // ytd-shorts
@@ -48,7 +49,7 @@
   css.id = "ytcs-shorts";
   css.textContent = `
     /* сдвинутое не должно удлинять ленту вправо: YouTube прокручивал её вбок */
-    html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ytd-shorts #shorts-inner-container { overflow-x: clip; }
+    html:is([data-ytcs-smeta], [data-ytcs-smove]) ytd-shorts #shorts-inner-container { overflow-x: clip; }
     ytd-shorts #shorts-inner-container > * { left: var(--ytcs-sx, 0px); }
     /* так же, как YouTube двигает ролик и панель (right .3s linear): браузер ведёт оба сдвига в ногу */
     html[data-ytcs-smove] ytd-shorts #shorts-inner-container > * { transition: left .3s linear; }
@@ -60,6 +61,7 @@
     html[data-ytcs-smeta="side"] ${HOST} ${META} { position: absolute !important; right: 100%; bottom: 0; width: var(--ytcs-sw) !important; max-width: none !important;
       margin: 0 ${GAP}px 0 0 !important; padding: 0 0 12px !important; box-sizing: border-box; background: none !important; }
     html:is([data-ytcs-smeta="side"], [data-ytcs-smove]) ${HOST} ${META} + * { margin-left: auto; } /* колонка кнопок остаётся справа от ролика */
+    html[data-ytcs-smeta] ${HOST} ${META} + * { flex: none !important; translate: var(--ytcs-bx, 0px) 0; } /* flex: иначе «Поделиться» обрезается */
     /* на странице, а не на видео: цвет текста — как у страницы */
     html[data-ytcs-smeta="side"]:not([dark]) ${HOST} ${META} :is(span, a, h2, yt-formatted-string):not(button *, a[class*="ButtonShape"] *, a[class*="ButtonShape"]) { color: var(--yt-spec-text-primary, #0f0f0f) !important; text-shadow: none !important; }
     html[data-ytcs-smeta="hover"] ${HOST} ${META} { opacity: 0; transition: opacity .15s ease; }
@@ -71,7 +73,7 @@
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.top < innerHeight - 40 && r.bottom > 80 ? r : null;
   };
-  /** Где всё стоит без нашего сдвига: края ролика, правый край ролика с кнопками, панель, границы ленты */
+  /** Где всё стоит без нашего сдвига: края ролика, середина колонки кнопок (от ролика), панель, границы ленты */
   function measure(el) {
     const player = [...el.querySelectorAll("#shorts-player")].find(visible);
     const side = el.querySelector("#anchored-panel") || el;
@@ -82,23 +84,27 @@
     const box = el.getBoundingClientRect();
     const row = player.closest("#shorts-inner-container > *");
     const was = (row && parseFloat(getComputedStyle(row).left)) || 0; // насколько ролик сейчас сдвинут нами
-    return { player, side, left: video.left - was, right: video.right - was, bar: (bar ? Math.max(bar.right, video.right) : video.right) - was, panel: panel.left, from: box.left };
+    // пока новый ролик не заиграл, YouTube держит колонку спрятанной и поверх него — такой замер не годится (null)
+    const mid = bar && bar.left >= video.right - 1 ? bar.left + bar.width / 2 - video.right - (parseFloat(root.style.getPropertyValue("--ytcs-bx")) || 0) : null;
+    return { player, side, left: video.left - was, right: video.right - was, mid, panel: panel.left, from: box.left };
   }
   /** Как поставить подписи при таком расположении; null — комментарии лежат поверх ролика */
   function plan(g) {
     // в узком окне комментарии — отдельным окном поверх всего: ролик всё равно закрыт
     if (!g || g.panel < g.right - 1) return null;
     const left = g.left - g.from;
-    const free = g.panel - g.bar - GAP;
-    const shift = Math.round(Math.min(Math.max(0, free), Math.max(0, WANT + 2 * GAP - left)));
+    const shift = Math.max(0, Math.round(g.panel - g.right - 2 * MID));
     const room = Math.floor(Math.min(WANT, left + shift - 2 * GAP));
     return { shift, room, mode: room >= MIN ? "side" : "hover" };
   }
   function place() {
     const el = inShorts() && on ? document.querySelector(HOST) : null;
-    const p = el && plan(measure(el));
-    root.style.setProperty("--ytcs-sx", (p?.mode === "side" ? p.shift : 0) + "px");
-    if (!p) return void delete root.dataset.ytcsSmeta;
+    const g = el && measure(el);
+    const p = plan(g);
+    root.style.setProperty("--ytcs-sx", (p?.shift || 0) + "px");
+    if (!p) return void (root.style.removeProperty("--ytcs-bx"), delete root.dataset.ytcsSmeta);
+    // колонка — точно посередине: в разных раскладках YouTube ставит её на пару пикселей по-разному
+    if (g.mid !== null) root.style.setProperty("--ytcs-bx", ((g.panel - g.right - p.shift) / 2 - g.mid).toFixed(1) + "px");
     root.style.setProperty("--ytcs-sw", p.room + "px");
     if (root.dataset.ytcsSmeta !== p.mode) root.dataset.ytcsSmeta = p.mode;
   }
@@ -118,18 +124,20 @@
     clearTimeout(limit);
     root.dataset.ytcsSmove = "";
     delete root.dataset.ytcsSmeta;
+    root.style.removeProperty("--ytcs-bx");
     const g = measure(el);
     let dv = 0;
     for (let x = g?.player; x && x !== el; x = x.parentElement) dv += toGo(x);
     const dp = g ? toGo(g.side) : 0;
-    const p = open && g ? plan({ ...g, left: g.left - dv, right: g.right - dv, bar: g.bar - dv, panel: g.panel - dp }) : null;
-    root.style.setProperty("--ytcs-sx", (p?.mode === "side" ? p.shift : 0) + "px");
+    const p = open && g ? plan({ ...g, left: g.left - dv, right: g.right - dv, panel: g.panel - dp }) : null;
+    root.style.setProperty("--ytcs-sx", (p?.shift || 0) + "px");
     const end = () => {
       if (finish !== end) return; // передумали — едет уже обратно
       finish = null;
       clearTimeout(limit);
       place(); // пока подписи ещё скрыты — иначе мелькнут на старом месте
       delete root.dataset.ytcsSmove;
+      soon(); // раскладку колонки YouTube меняет чуть позже — проверим ещё раз
       if (!dp || root.dataset.ytcsSmeta === "hover") return;
       for (const m of el.querySelectorAll(META)) if (visible(m)) m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
     };
@@ -170,6 +178,56 @@
   document.addEventListener("yt-navigate-finish", attach);
   document.addEventListener("yt-page-data-updated", attach);
   attach();
+
+  // ---------- «Во весь экран» ----------
+  // Родной полный экран Shorts спрятан в меню «⋮» и на клавише F. Кнопка — рядом с «⋮», в полосе
+  // верхних кнопок ролика (сама колонка справа — чужая, туда нельзя); нажимает ту же F.
+  const FS = "ytcs-sfs";
+  const full = document.createElement("button");
+  full.type = "button";
+  full.className = FS;
+  full.title = "Во весь экран (F)";
+  full.setAttribute("aria-label", "Во весь экран");
+  const pic = (cls, d) => {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", cls);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+    return svg;
+  };
+  full.append(pic("in", "M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5"), pic("out", "M19.5 10.5h-6v-6M13.5 10.5L20 4M4.5 13.5h6v6M10.5 13.5L4 20"));
+  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick"]) full.addEventListener(t, (e) => e.stopPropagation());
+  full.addEventListener("click", (e) => {
+    e.stopPropagation(); // до ролика щелчок не доходит — иначе он встал бы на паузу
+    full.blur(); // пробел после этого — снова пауза, а не наша кнопка
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", keyCode: 70, which: 70, bubbles: true, cancelable: true }));
+  });
+  const fullCss = document.createElement("style");
+  fullCss.textContent = `
+    .${FS} { all: unset; box-sizing: border-box; position: absolute; top: 16px; right: var(--r, 72px); width: 48px; height: 48px; border-radius: 50%;
+      display: grid; place-items: center; cursor: pointer; pointer-events: auto; color: #fff; background: rgba(0, 0, 0, .3); transition: background-color .14s ease; }
+    .${FS}:hover { background: rgba(0, 0, 0, .55); }
+    .${FS}:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+    .${FS} svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    ytd-shorts:not([is-fullscreen]) .${FS} .out, ytd-shorts[is-fullscreen] .${FS} .in { display: none; }`;
+  function button() {
+    const right = inShorts() && [...document.querySelectorAll("ytd-shorts ytd-shorts-player-controls #right-controls")].find((x) => visible(x));
+    const box = right && right.closest(".player-controls");
+    if (!box) return;
+    const b = box.getBoundingClientRect();
+    if (b.width < 320) return void full.remove(); // узкий ролик: место нужно ползунку громкости
+    if (!fullCss.isConnected) root.append(fullCss);
+    full.style.setProperty("--r", Math.round(b.right - right.getBoundingClientRect().left + 8) + "px");
+    if (full.parentElement !== box) box.append(full);
+  }
+  // верхние кнопки YouTube рисует чуть позже, чем ролик начал играть; мышь на ролике — они точно есть
+  document.addEventListener("pointerover", (e) => inShorts() && e.target.closest?.("ytd-shorts") && !visible(full) && button(), { capture: true, passive: true });
+  document.addEventListener("playing", () => inShorts() && (button(), setTimeout(button, 400), setTimeout(soon, 400)), true);
+  document.addEventListener("fullscreenchange", () => setTimeout(button, 300));
+  button();
 
   const read = (s) => {
     on = s?.xShortsClear !== false;

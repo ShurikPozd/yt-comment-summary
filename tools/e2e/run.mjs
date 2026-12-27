@@ -1212,7 +1212,7 @@ await step("Shorts: колонка кнопок рядом с роликом, а
     h.insertAdjacentHTML("beforeend", \`<style>
       #shorts-inner-container { position: fixed; left: 0; top: 60px; width: 100vw; height: 500px; } #shorts-inner-container > div { position: relative; }
       #e2e-reel { position: relative; margin-left: 450px; width: 370px; height: 500px; right: 0; transition: right .3s linear; }
-      #e2e-reel > reel-action-bar-view-model { position: absolute !important; inset: 0 auto auto 382px !important; width: 60px; }
+      #e2e-reel > reel-action-bar-view-model { position: absolute !important; inset: 0 auto auto var(--e2e-bar, 386px) !important; width: 60px; }
       #anchored-panel { position: fixed; top: 60px; width: 300px; height: 500px; right: -310px; transition: right .3s linear; }
       ytd-shorts[is-watch-while-mode] #e2e-reel { right: 100px; } ytd-shorts[is-watch-while-mode] #anchored-panel { right: calc(100vw - 1200px); }
     </style><div id="shorts-inner-container"><div><div id="e2e-reel"></div></div></div><div id="anchored-panel"></div>\`);
@@ -1241,6 +1241,30 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   const r3 = await ride();
   must([r1, r2, r3].every(smooth) && r1.to > 350 && r1.to === r3.to && r2.to === 450, "ролик при открытии и закрытии комментариев: " + JSON.stringify([r1, r2, r3]));
   must((await meta()) === "side,true", `комментарии открыты, подписи: ${await meta()}`);
+  // колонка кнопок — посередине между роликом и комментариями
+  const mid = () => evalIn(Z, `(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const v = q("#shorts-player"), c = q("reel-action-bar-view-model"), p = q("#anchored-panel"); return [c.left - v.right, p.left - c.right].map(Math.round).join(); })()`);
+  must((await mid()) === "16,16", `кнопки между роликом и комментариями: ${await mid()}`);
+  // листаем: пока новый ролик не заиграл, YouTube держит колонку поверх него — место под неё всё равно остаётся
+  await evalIn(Z, "(document.getElementById('e2e-reel').style.setProperty('--e2e-bar', '300px'), document.dispatchEvent(new Event('yt-navigate-finish')))");
+  await sleep(500);
+  await evalIn(Z, "document.getElementById('e2e-reel').style.removeProperty('--e2e-bar')");
+  must((await mid()) === "16,16", `после перелистывания кнопки: ${await mid()}`);
+  // «Во весь экран»: рядом с «⋮», нажимает родную F, до ролика щелчок не доходит
+  await evalIn(Z, `(() => {
+    const v = document.getElementById("shorts-player");
+    v.insertAdjacentHTML("afterend", '<div class="player-controls" style="position:absolute;inset:0 0 auto;height:72px;z-index:1"><ytd-shorts-player-controls style="display:block"><div id="right-controls" style="position:absolute;right:16px;top:16px;width:48px;height:48px"></div></ytd-shorts-player-controls></div>');
+    window.__f = 0; window.__reel = 0;
+    document.addEventListener("keydown", (e) => e.key === "f" && e.keyCode === 70 && window.__f++);
+    document.getElementById("e2e-reel").addEventListener("click", () => window.__reel++);
+  })()`);
+  const spot = await evalIn(Z, "(() => { const r = document.querySelector('#right-controls').getBoundingClientRect(); return [r.left - 32, r.top + 24]; })()");
+  await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: spot[0], y: spot[1] + 200 }, Z);
+  await sleep(150);
+  for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: spot[0], y: spot[1], button: "left", clickCount: 1 }, Z);
+  await sleep(150);
+  const fs = await evalIn(Z, "[document.querySelectorAll('.player-controls > .ytcs-sfs').length, window.__f, window.__reel].join()");
+  must(fs === "1,1,0", `кнопка «Во весь экран» (кнопок, нажатий F, щелчков по ролику): ${fs}`);
+  await evalIn(Z, "document.querySelector('.player-controls').remove()");
   await evalIn(Z, "(document.getElementById('anchored-panel').style.cssText = 'transition: none; right: calc(100vw - 800px)', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
   await sleep(600);
   must((await meta()).startsWith(","), "комментарии поверх ролика, а подписи сдвинуты");

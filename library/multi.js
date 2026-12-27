@@ -27,7 +27,7 @@ export const IC = {
   top: (s) => svg('<path d="M5 4h14"/><path d="M12 20V9"/><path d="M7.5 13.5L12 9l4.5 4.5"/>', s),
   bottom: (s) => svg('<path d="M5 20h14"/><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/>', s),
   // рисунки «списка» — по центру квадрата 24×24 (иначе значок «садится» ниже подписи)
-  save: (s) => svg('<path d="M4 4.5h16"/><path d="M4 10h16"/><path d="M4 16.75h6.75"/><path d="M17.25 14v5.5"/><path d="M14.5 16.75H20"/>', s),
+  save: (s) => svg('<path d="M4 4.6h16"/><path d="M4 10.6h16"/><path d="M4 16.6h6.75"/><path d="M17.25 13.85v5.5"/><path d="M14.5 16.6H20"/>', s),
   queue: (s) => svg('<path d="M4 4.75h11"/><path d="M4 10.75h11"/><path d="M4 16.75h7"/><path d="M15 14.25v5l4.5-2.5z"/>', s),
   remove: (s) => svg('<g transform="translate(0 -.1)"><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5"/><path d="M14 11v5"/></g>', s),
   minus: (s) => svg('<path d="M4 4.75h11"/><path d="M4 10.75h7"/><path d="M4 16.75h6"/><circle cx="17" cy="14.75" r="4.5"/><path d="M15 14.75h4"/>', s),
