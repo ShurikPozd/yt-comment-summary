@@ -168,6 +168,7 @@
     @keyframes wait { to { background: rgba(255, 255, 255, .07); } }
     .flash { align-self: flex-end; max-width: 100%; box-sizing: border-box; padding: 11px 18px 10px; border-radius: 999px; background: rgba(30, 30, 34, .68); zoom: var(--z, 1); text-align: center; ${GLASS} }
     /* низкий плеер: без подсказки, строки плотнее */
+    :host([slim]) .long { display: none; } /* узкий плеер и Shorts: одна строка */
     :host([compact]) .hint { display: none; }
     :host([compact]) .list { margin-right: 36px; }
     :host([compact]) .tx { font-size: 16px; line-height: 24px; }
@@ -198,7 +199,7 @@
       root.innerHTML = `<style>${CSS}</style>
         <div class="box" role="dialog" aria-label="Перевод слова" hidden>
           <button type="button" class="x" title="Закрыть — Q" aria-label="Закрыть">${ICONS.x}</button>
-          <div class="hint">Щёлкните слово или проведите по нескольким</div>
+          <div class="hint"><span>Щёлкните слово<span class="long"> или проведите по нескольким</span></span></div>
           <div class="state" role="status" aria-live="polite" hidden></div>
           <div class="list"></div>
         </div>
@@ -260,6 +261,7 @@
     ui.host.style.setProperty("--maxh", Math.max(80, Math.floor(Math.min(room, Math.max(230, h * 0.6)) / z)) + "px");
     ui.host.style.setProperty("--cw", Math.floor((w - 24) / z) + "px");
     ui.host.toggleAttribute("compact", room < 300 || w < 340);
+    ui.host.toggleAttribute("slim", w < 480);
     placeCard();
   }
 
