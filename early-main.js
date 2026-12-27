@@ -92,6 +92,7 @@
   document.addEventListener("ytcs-allow", () => {
     gestureAt = Date.now();
     allow(videoId());
+    if (heldShort) releaseShort(false); // запускает сам, кто разрешил
   });
 
   // Разрешение действует на видео, а не на полторы секунды после щелчка: пока страница
@@ -292,6 +293,7 @@
     (e) => {
       downShort = null;
       if (!(heldShort || idleShort) || !e.isTrusted || e.button !== 0 || !e.target.closest) return;
+      if (e.target.closest("[id^='ytcs-']")) return; // наше окно поверх ролика («Перевод слова») — не просьба играть
       const btn = e.target.closest("a, button, input, [role='button'], [class*='ytcs-']");
       const r = document.getElementById("shorts-player")?.getBoundingClientRect();
       const over = r && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;

@@ -426,7 +426,28 @@
   }
 
   // ---------- повтор места ----------
+  // Пока видео грузится, плеер YouTube через миг после чужой паузы запускает его снова. Это не вы:
+  // полторы секунды держим паузу, пока сами что-нибудь не нажмёте (мимо окна) или не запустим мы.
+  let release = null;
+  let userAt = 0;
+  function halt(v) {
+    release?.();
+    const at = (ui.haltAt = Date.now());
+    const onPlay = () => (userAt > at ? release?.() : v.pause());
+    const timer = setTimeout(() => release?.(), 1500);
+    v.addEventListener("play", onPlay);
+    release = () => {
+      release = null;
+      clearTimeout(timer);
+      v.removeEventListener("play", onPlay);
+    };
+    v.pause();
+  }
+  const noteUser = (e) => {
+    if (e.isTrusted && !e.target?.closest?.("#ytcs-lookup")) userAt = Date.now() + 1; // и в ту же миллисекунду
+  };
   function play(v) {
+    release?.();
     // это ваше нажатие — блокировщик автозапуска не должен тут же ставить видео на паузу
     globalThis.__ytcs?.allowPlay?.();
     void v.play?.()?.catch?.(() => {});
@@ -457,7 +478,7 @@
     if (!ui.replay || !v) return;
     if (!adShowing() && v.currentTime >= ui.replay.end) {
       stopReplay();
-      v.pause();
+      halt(v);
       return;
     }
     cancelAnimationFrame(ui.raf);
@@ -471,7 +492,7 @@
     // нажали паузу посреди повтора — повтор окончен
     if (e.type === "pause") return void (ui.replay && v.paused && v.currentTime < ui.replay.end - 0.05 && !v.seeking && stopReplay());
     // запустили видео сами — дальше смотрим, окно не нужно
-    if (e.type === "play") return void (!ui.replay && !v.paused && close({ resume: false }));
+    if (e.type === "play") return void (!ui.replay && !v.paused && !(release && userAt <= ui.haltAt) && close({ resume: false }));
     // перемотали сами — фразы для нового места
     if (ui.replay) return void (ui.seekTo = null);
     if (Math.abs(v.currentTime - ui.at) < 0.3) return;
@@ -570,7 +591,7 @@
     $(".flash").hidden = true;
     ui.turn++;
     Object.assign(ui, { open: true, id, at: v.currentTime, wasPlaying: !v.paused && !v.ended, moved: false, segs: [], replay: null, seekTo: null, drag: null });
-    v.pause();
+    halt(v);
     reveal();
     bind(v);
     // свои и родные субтитры, плашки на том же месте — уступают (dualsubs.js, resume.js, sponsor.js)
@@ -597,11 +618,11 @@
     ui.box.classList.remove("show");
     ui.box.hidden = true;
     ui.list.innerHTML = "";
-    if (!resume || !v || videoIdNow() !== ui.id) return;
+    if (!resume || !v || videoIdNow() !== ui.id) return void release?.();
     if (back && ui.backTo) window.scrollTo({ top: ui.backTo, behavior: "instant" });
     if (ui.moved) putBack(v, ui.id, ui.at);
     if (ui.wasPlaying) play(v);
-    else if (!v.paused) v.pause();
+    else halt(v);
   }
   // во время повтора началась реклама — на место вернём после неё
   function putBack(v, id, at) {
@@ -648,6 +669,7 @@
 
   // ---------- переходы и размеры ----------
   const onNavigate = () => ui.open && videoIdNow() !== ui.id && close({ resume: false });
+  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, noteUser, { capture: true, passive: true });
   window.addEventListener("yt-navigate-start", onNavigate);
   window.addEventListener("yt-navigate-finish", onNavigate);
   window.addEventListener("popstate", onNavigate);

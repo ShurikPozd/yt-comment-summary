@@ -764,11 +764,15 @@ await step("перевод слова из речи (lookup.js)", async () => {
   await pick("give", "up");
   must(await card("give up | [give up] | [Most people would give up after the first winter.]"), "два слова через строку: " + (await now()));
   must(await evalIn(W, `${V}.paused && Math.abs(${V}.currentTime - ${at}) < 0.05`), "щелчки по словам сдвинули или запустили видео");
+  // пока видео грузится, плеер YouTube через миг после паузы сам запускает его снова — окно не поддаётся
+  const retry = () => evalIn(W, `${V}.addEventListener("pause", () => setTimeout(() => ${V}.play(), 9), { once: true })`);
   // повтор места: играет фразу и снова встаёт
+  await retry();
   await evalIn(W, `${R}.querySelectorAll('.tc')[2].click()`);
   must(await until(W, `!${V}.paused && ${V}.currentTime >= 33 && ${V}.currentTime < 36`, 4000), "щелчок по времени не повторил место");
   must(await until(W, `${V}.paused && ${V}.currentTime >= 37.9 && ${V}.currentTime < 38.7`, 9000), "повтор не остановился в конце фразы: " + (await evalIn(W, `${V}.currentTime`)));
-  must(await isOpen(), "после повтора окно закрылось");
+  await sleep(200);
+  must((await isOpen()) && (await evalIn(W, `${V}.paused`)), "после повтора окно закрылось или видео пошло само");
   await press("q", "KeyQ", 81);
   must(!(await isOpen()), "Q не закрыл");
   must(await until(W, `!${V}.paused && ${V}.currentTime >= ${at} - 0.2 && ${V}.currentTime < ${at} + 3`, 4000), "видео не пошло дальше с того же места: " + (await evalIn(W, `${V}.currentTime`)));
@@ -776,6 +780,9 @@ await step("перевод слова из речи (lookup.js)", async () => {
   await stand(34);
   await press("q", "KeyQ", 81);
   must(await isOpen(), "Q на паузе не открыл");
+  await evalIn(W, `${R}.querySelectorAll('.tc')[1].click()`);
+  must(await until(W, `!${V}.paused`, 3000), "повтор с паузы не начался");
+  await retry();
   await press("Escape", "Escape", 27);
   await sleep(300);
   must(!(await isOpen()) && (await evalIn(W, `${V}.paused && Math.abs(${V}.currentTime - 34) < 0.3`)), "Esc: не закрыл или сдвинул видео");
@@ -1190,6 +1197,26 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   await evalIn(Z, "(document.getElementById('anchored-panel').style.left = '500px', document.querySelector('ytd-shorts').style.setProperty('--x', '1'))");
   await sleep(600);
   must((await meta()).startsWith(","), "комментарии поверх ролика, а подписи сдвинуты");
+  // «Не запускать видео само», ролик ещё не начат: щелчок по нашему окну поверх него — не «играть», по ролику — «играть»
+  await setX({ noAutoplay: true });
+  await evalIn(Z, `(() => {
+    const p = document.getElementById("shorts-player");
+    p.innerHTML = "<video></video>";
+    p.playVideo = () => (window.__started = (window.__started || 0) + 1);
+    document.body.insertAdjacentHTML("beforeend", '<div id="ytcs-e2e" style="position:fixed;left:430px;top:400px;width:200px;height:100px;z-index:9999"></div>');
+  })()`);
+  const tap = async (x, y) => {
+    for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, Z);
+    await sleep(250);
+    return evalIn(Z, "window.__started || 0");
+  };
+  try {
+    await sleep(200);
+    must((await tap(500, 450)) === 0, "щелчок по нашему окну запустил ролик");
+    must((await tap(450, 200)) === 1, "щелчок по ролику его не запустил");
+  } finally {
+    await setX({ noAutoplay: false });
+  }
   return `отступ ${wide} и ${narrow} px`;
 });
 await b.send("Target.closeTarget", { targetId: shortsTab.targetId });
