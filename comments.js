@@ -49,42 +49,9 @@
     .ytcs-tr-all { height: 36px; margin-left: 24px; padding: 2px 16px 0; box-sizing: border-box; border: 0; border-radius: 18px; cursor: pointer; white-space: nowrap;
       background: var(--yt-spec-badge-chip-background, rgba(255,255,255,.1)); color: var(--yt-spec-text-primary, #f1f1f1); font: 500 14px/34px Roboto, Arial, sans-serif; }
     .ytcs-tr-all[aria-pressed="true"] { background: #ff3b5c; color: #fff; }`;
-  const supported = typeof Translator !== "undefined" && typeof LanguageDetector !== "undefined";
-  const TARGET = "ru";
-  let detector = null;
-  const engines = new Map(); // язык → Promise<Translator>
+  const T = globalThis.__ytcsTranslate; // переводчик Chrome — общий с «Переводом слова»
+  const supported = Boolean(T?.supported());
   let all = false; // «Перевести все» — и те, что подгрузятся ниже
-
-  async function engine(lang, onProgress) {
-    if (!engines.has(lang))
-      engines.set(
-        lang,
-        Translator.create({
-          sourceLanguage: lang,
-          targetLanguage: TARGET,
-          monitor: (m) => m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded)),
-        })
-      );
-    try {
-      return await engines.get(lang);
-    } catch (e) {
-      engines.delete(lang);
-      throw e;
-    }
-  }
-  async function translate(text, onProgress) {
-    detector ||= LanguageDetector.create();
-    let d;
-    try {
-      d = await detector;
-    } catch (e) {
-      detector = null;
-      throw e;
-    }
-    const lang = (await d.detect(text))[0]?.detectedLanguage || "en";
-    if (lang === TARGET) return text;
-    return (await engine(lang === "und" ? "en" : lang, onProgress)).translate(text);
-  }
 
   // текст комментария вместе со смайликами (они картинками) и переносами строк
   function textOf(el) {
@@ -130,7 +97,7 @@
         return show(s, false);
       }
       try {
-        const t = await translate(s.text, (p) => (s.btn.textContent = `Готовлю переводчик… ${Math.round(p * 100)} %`));
+        const t = await T.translate(s.text, { onProgress: (p) => (s.btn.textContent = `Готовлю переводчик… ${Math.round(p * 100)} %`) });
         if (state.get(c) !== s) return;
         s.busy = false;
         s.out = document.createElement("div");

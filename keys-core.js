@@ -13,6 +13,7 @@
     ["done", "Досмотрел — убрать из очереди", "Shift+BracketRight"],
     ["note", "Заметка к этому моменту", "KeyN"],
     ["speech", "Поиск по речи", "Ctrl+Shift+KeyF"],
+    ["word", "Перевод слова из речи", "KeyQ"],
     ["shot", "Снимок кадра", "Shift+KeyS"],
     ["loopA", "Повтор отрезка: начало", "KeyA"],
     ["loopB", "Повтор отрезка: конец", "KeyB"],
@@ -49,7 +50,9 @@
   // Полная раскладка: действие → сочетание
   function layout(custom) {
     const out = {};
-    for (const [id, , def] of ACTIONS) out[id] = valid(custom?.[id]) ? custom[id] : def;
+    const own = new Set(ACTIONS.map(([id]) => custom?.[id]).filter((x) => x && valid(x)));
+    // клавишу по умолчанию вы уже отдали другому действию (например, новому — вашу старую) — ваше важнее
+    for (const [id, , def] of ACTIONS) out[id] = valid(custom?.[id]) ? custom[id] : own.has(def) ? "" : def;
     return out;
   }
   // Кто уже занял сочетание (кроме самого действия) — или null

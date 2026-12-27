@@ -157,7 +157,7 @@ async function shot(sid, name) {
   } catch {}
 }
 let shotSid = null; // какую вкладку снимать при сбое
-async function step(name, fn) {
+async function step(name, fn, after) {
   const t = Date.now();
   try {
     const note = await fn();
@@ -168,6 +168,7 @@ async function step(name, fn) {
     console.log(`FAIL ${name}: ${e.message}`);
     await shot(shotSid, "fail-" + name.replace(/[^\wа-яё-]+/gi, "_").slice(0, 60));
   }
+  await after?.(); // убрать за собой и после сбоя: открытое окно роняло бы следующие шаги
 }
 const must = (cond, msg) => {
   if (!cond) throw new Error(msg);
@@ -705,6 +706,91 @@ await step("поиск по речи (speech.js)", async () => {
   return `2 места, выбрано ${s0}, Enter → ${t.toFixed(1)} с`;
 });
 
+// «Перевод слова»: Q → пауза и фразы → щелчок по слову → карточка → повтор места → Q → дальше с того же места.
+// Субтитры здесь английские (у тестового видео — русские), переводчик подменён: словаря в чистом Chrome нет
+await step("перевод слова из речи (lookup.js)", async () => {
+  const V = "document.querySelector('#movie_player video')";
+  const R = "document.getElementById('ytcs-lookup')?.shadowRoot";
+  const ext = async (expression) => (await b.send("Runtime.evaluate", { expression, contextId: extCtx.get(W), returnByValue: true, awaitPromise: true }, W)).result?.value;
+  const press = async (key, code, vk) => {
+    await b.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: vk }, W);
+    await b.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk }, W);
+  };
+  const isOpen = () => ext("globalThis.__ytcsLookup.isOpen()");
+  await ext(`(() => {
+    globalThis.__was = globalThis.__ytcsGetTranscript;
+    globalThis.__ytcsGetTranscript = async () => ({ segments: [[4, "Hello there"], [30, "Most people would give"], [33, "up after the first winter."], [38, "But I didn't."], [60, "Later"]].map(([t, text]) => ({ t, text })) });
+    globalThis.LanguageDetector = { create: async () => ({ detect: async () => [{ detectedLanguage: "en" }] }) };
+    globalThis.Translator = { create: async () => ({ translate: async (t) => { await new Promise((r) => setTimeout(r, t === "winter" ? 400 : 20)); return "[" + t + "]"; } }) };
+  })()`);
+  const stand = async (t) => {
+    await evalIn(W, `(() => { const v = ${V}; v.pause(); v.currentTime = ${t}; })()`);
+    must(await until(W, `Math.abs(${V}.currentTime - ${t}) < 0.3 && !${V}.seeking`, 4000), "видео не встало на " + t);
+  };
+  await stand(39);
+  await b.send("Runtime.evaluate", { expression: `${V}.play()`, userGesture: true, awaitPromise: true }, W);
+  await press("й", "KeyQ", 81); // русская раскладка
+  must(await until(W, `${R}?.querySelectorAll('.box.show .r').length`, 4000), "Q не открыл фразы");
+  must(await evalIn(W, `${V}.paused`), "видео не встало на паузу");
+  const at = await evalIn(W, `${V}.currentTime`);
+  const rows = await evalIn(W, `[...${R}.querySelectorAll('.r')].map((r) => (r.hasAttribute('aria-current') ? '*' : '') + r.innerText.replace(/\\s+/g, ' ').trim()).join(' | ')`);
+  must(rows === "0:04 Hello there | 0:30 Most people would give | 0:33 up after the first winter. | *0:38 But I didn't.", "фразы: " + rows);
+  const spot = (w) => evalIn(W, `(() => { const r = [...${R}.querySelectorAll('.w')].find((x) => x.textContent === ${JSON.stringify(w)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`)
+  const mouse = (type, [x, y], buttons = 0) => b.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 }, W);
+  const pick = async (from, to = from) => {
+    const [p, q] = [await spot(from), await spot(to)];
+    await mouse("mouseMoved", p);
+    await mouse("mousePressed", p, 1);
+    if (from !== to) for (const k of [0.3, 0.7, 1]) await mouse("mouseMoved", [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k], 1);
+    await mouse("mouseReleased", q);
+  };
+  const card = (s, ms = 2500) => until(W, `(() => { const c = ${R}.querySelector('.card:not([hidden])'); const t = c && ['.src', '.tr', '.ph'].map((q) => c.querySelector(q)?.textContent).join(' | '); return t === ${JSON.stringify(s)} && t; })()`, ms);
+  const now = () => evalIn(W, `${R}.querySelector('.card').textContent`);
+  // щелчок по карточке её убирает (в тесном плеере она закрывает строку выше);
+  // быстрые щелчки: медленный ответ на первое слово не затирает второе
+  await pick("winter");
+  await evalIn(W, `${R}.querySelector('.card').click()`);
+  must(await evalIn(W, `${R}.querySelector('.card').hidden && !${R}.querySelector('.on')`), "щелчок по карточке её не убрал");
+  await pick("winter");
+  await pick("after");
+  must(await card("after | [after] | [Most people would give up after the first winter.]"), "второе слово в строке: " + (await now()));
+  await pick("But");
+  await pick("winter");
+  await evalIn(W, `${R}.querySelector('.card').click()`);
+  await pick("people");
+  must(await card("people | [people] | [Most people would give up after the first winter.]"), "карточка слова: " + (await now()));
+  await sleep(600);
+  must(await card("people | [people] | [Most people would give up after the first winter.]", 300), "старый ответ затёр новый: " + (await now()));
+  await pick("give", "up");
+  must(await card("give up | [give up] | [Most people would give up after the first winter.]"), "два слова через строку: " + (await now()));
+  must(await evalIn(W, `${V}.paused && Math.abs(${V}.currentTime - ${at}) < 0.05`), "щелчки по словам сдвинули или запустили видео");
+  // повтор места: играет фразу и снова встаёт
+  await evalIn(W, `${R}.querySelectorAll('.tc')[2].click()`);
+  must(await until(W, `!${V}.paused && ${V}.currentTime >= 33 && ${V}.currentTime < 36`, 4000), "щелчок по времени не повторил место");
+  must(await until(W, `${V}.paused && ${V}.currentTime >= 37.9 && ${V}.currentTime < 38.7`, 9000), "повтор не остановился в конце фразы: " + (await evalIn(W, `${V}.currentTime`)));
+  must(await isOpen(), "после повтора окно закрылось");
+  await press("q", "KeyQ", 81);
+  must(!(await isOpen()), "Q не закрыл");
+  must(await until(W, `!${V}.paused && ${V}.currentTime >= ${at} - 0.2 && ${V}.currentTime < ${at} + 3`, 4000), "видео не пошло дальше с того же места: " + (await evalIn(W, `${V}.currentTime`)));
+  // стояло на паузе — Esc оставляет на паузе
+  await stand(34);
+  await press("q", "KeyQ", 81);
+  must(await isOpen(), "Q на паузе не открыл");
+  await press("Escape", "Escape", 27);
+  await sleep(300);
+  must(!(await isOpen()) && (await evalIn(W, `${V}.paused && Math.abs(${V}.currentTime - 34) < 0.3`)), "Esc: не закрыл или сдвинул видео");
+  // в поле ввода Q — это буква
+  await evalIn(W, "(() => { const i = document.createElement('input'); i.id = 'e2e-q'; document.body.append(i); i.focus(); })()");
+  await press("q", "KeyQ", 81);
+  must(!(await isOpen()), "Q в поле ввода открыл перевод");
+  await evalIn(W, "document.getElementById('e2e-q').remove()");
+  await stand(1);
+  await press("q", "KeyQ", 81);
+  must(!(await isOpen()) && (await evalIn(W, `!${R}.querySelector('.flash').hidden`)), "до первой фразы — нет сообщения");
+  await stand(39); // дальше окно открывают во весь экран — там нужна фраза
+  return "слово, два слова, повтор места, Q и Esc";
+}, () => b.send("Runtime.evaluate", { expression: "globalThis.__ytcsLookup?.close({ resume: false }); globalThis.__ytcsGetTranscript = globalThis.__was || globalThis.__ytcsGetTranscript", contextId: extCtx.get(W) }, W));
+
 // Chrome без окна сам на Esc не реагирует — проверяем то, что делает расширение: первый Esc
 // закрывает окно (и не выходит, пока клавишу держат), следующий выходит из полного экрана
 await step("Esc во весь экран: сначала окно, потом полный экран (escape.js)", async () => {
@@ -721,6 +807,7 @@ await step("Esc во весь экран: сначала окно, потом п
   };
   const windows = [
     ["поиск по речи", "globalThis.__ytcsSpeech.open()", "globalThis.__ytcsSpeech.isOpen()"],
+    ["перевод слова", "globalThis.__ytcsLookup.open()", "globalThis.__ytcsLookup.isOpen()"],
     ["меню расширения", "document.querySelector('#movie_player .ytcs-btn').click()", "Boolean(document.querySelector('.ytcs-menu.open'))"],
     ["окно клипа", "document.querySelector('#movie_player .ytcs-clipbtn').click()", "Boolean(document.getElementById('ytcs-clip'))"],
     ["заметка", "globalThis.__ytcsNotes.open()", "Boolean(document.getElementById('ytcs-note-editor')?.shadowRoot.querySelector('.ed.show'))"],

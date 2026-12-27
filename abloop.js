@@ -95,6 +95,12 @@
     if (!C.active(st)) return;
     const v = mainVideo();
     if (!v || adShowing()) return; // реклама — не наше видео, ждём её конца
+    // «Перевод слова» (lookup.js) повторяет свою фразу и сам вернёт видео на место — не заворачиваем
+    if (globalThis.__ytcsLookup?.isOpen?.()) {
+      userJump = false;
+      timer = setTimeout(tick, 250);
+      return;
+    }
     const dur = duration();
     const jumped = userJump;
     userJump = false;
@@ -149,10 +155,10 @@
     if (!(el instanceof Element)) return false;
     return Boolean(el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']")) || el.isContentEditable;
   }
-  // открыто поле заметки (notes.js), окно клипа или плейлистов — клавиши их
+  // открыто поле заметки (notes.js), окно клипа, плейлистов или перевода слова — клавиши их
   const busy = () =>
     Boolean(document.getElementById("ytcs-note-editor")?.shadowRoot?.querySelector(".ed.show")) ||
-    Boolean(document.getElementById("ytcs-playlists") || document.getElementById("ytcs-clip"));
+    Boolean(document.getElementById("ytcs-playlists") || document.getElementById("ytcs-clip") || globalThis.__ytcsLookup?.isOpen?.());
   // 360° видео: A и D там поворачивают картинку — их не перехватываем
   const spherical = () => /\bytp-(webgl-)?spherical\b/.test(player()?.className || "");
 
@@ -163,7 +169,8 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
       if (e.key === "Escape") {
         // Esc закрывает сначала меню расширения (кнопки в плеере и по правому щелчку — ctxmenu.js)
-        // и выходит из полноэкранного режима
+        // и выходит из полноэкранного режима; держат Esc, которым закрыли окно, — это не наш
+        if (e.repeat) return;
         if (!C.any(st) || typing(e) || busy() || document.fullscreenElement || document.querySelector(".ytcs-menu.open") || globalThis.__ytcsCtxMenu?.isOpen?.()) return;
         if (clear()) {
           e.preventDefault();

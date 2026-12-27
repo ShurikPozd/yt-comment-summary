@@ -79,6 +79,8 @@
     :host { all: initial; position: absolute; left: 0; right: 0; bottom: var(--lift, 72px); z-index: 58;
       display: flex; justify-content: center; box-sizing: border-box; pointer-events: none;
       transition: bottom .22s cubic-bezier(0, 0, .2, 1); }
+    /* открыт «Перевод слова» (lookup.js) — фразы там же и крупнее */
+    :host-context([data-ytcs-lookup]) { visibility: hidden; }
     .box { pointer-events: auto; box-sizing: border-box; max-width: min(88%, 32em); display: flex; flex-direction: column;
       align-items: center; gap: .16em; padding: .34em .75em; border-radius: .5em;
       background: rgba(10, 10, 12, .8); box-shadow: 0 6px 24px rgba(0, 0, 0, .35);

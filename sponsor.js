@@ -144,6 +144,8 @@
   function check() {
     clearTimeout(timer);
     if (!prefs.on || !segs.length) return;
+    // «Перевод слова» (lookup.js) повторяет фразу — она может быть и внутри вставки: не прыгаем
+    if (globalThis.__ytcsLookup?.isOpen?.()) return;
     const v = mainVideo();
     if (!v || adShowing() || v.seeking) return;
     const t = v.currentTime;
@@ -198,6 +200,7 @@
   const NOTICE_CSS = `
     :host { all: initial; position: absolute; left: 12px; bottom: var(--lift, 76px); z-index: 61;
       max-width: calc(100% - 24px); pointer-events: none; }
+    :host-context([data-ytcs-lookup]) { visibility: hidden; } /* на этом месте окно «Перевод слова» (lookup.js) */
     /* высота одна и та же, видна панель плеера или спрятана: если опускаться за ней, плашка
        убегает из-под курсора (навели — панель появилась — плашка уехала вверх — и по кругу) */
     .n { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px 6px 6px 16px;

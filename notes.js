@@ -236,6 +236,7 @@
     const host = editorHost();
     if (!host) return false;
     const box = ed.root.querySelector(".ed");
+    globalThis.__ytcsLookup?.close?.({ back: false }); // «Перевод слова» — на том же месте; видео вернётся, где было
     if (!ed.open) {
       ed.wasPlaying = !v.paused && !v.ended;
       ed.t = Math.max(0, Math.floor(Number.isFinite(at) ? at : v.currentTime || 0));

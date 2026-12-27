@@ -210,6 +210,7 @@
       }
       lastT = to;
       if (adShowing() || !vid || cur.id !== vid) return;
+      if (globalThis.__ytcsLookup?.seeking?.()) return; // «Перевод слова»: повтор фразы и возврат на место
       if (Date.now() - userAt > 1500) {
         // YouTube сразу после нас вернул начало (своё место по истории) — пропускаем ещё раз
         if (cur.end != null && Date.now() < cur.guardUntil && cur.reapplied < 1 && to < cur.end - 1 && to <= core.startLimit) {

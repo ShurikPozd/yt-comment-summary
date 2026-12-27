@@ -149,6 +149,12 @@ export const PAGES = [
   { key: "yt-speech", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.speech('дом')", settle: 900, roots: shadow("ytcs-speech"), extra: ".tc" },
   { key: "yt-speech-error", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.speech('', 'error')", settle: 1200, roots: shadow("ytcs-speech") },
   { key: "yt-speech-narrow", url: "/watch?v=dQw4w9WgXcQ", w: 560, h: 900, wait: ytReady, act: "(document.getElementById('movie_player').style.width = '520px', document.getElementById('movie_player').style.height = '293px', __stand.speech('дом'))", settle: 900, roots: shadow("ytcs-speech"), extra: ".tc" },
+  // «Перевод слова» (lookup.js): фразы и карточка у слова; несколько слов; не загрузилось; узкий и низкий плеер
+  { key: "yt-lookup", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.lookup('3')", settle: 900, roots: shadow("ytcs-lookup"), extra: ".tc" },
+  { key: "yt-lookup-pick", url: "/watch?v=dQw4w9WgXcQ", w: 1920, h: 1080, wait: ytReady, act: "__stand.lookup('3-4', 'early')", settle: 900, roots: shadow("ytcs-lookup"), extra: ".tc" },
+  { key: "yt-lookup-error", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.lookup('', 'error')", settle: 900, roots: shadow("ytcs-lookup") },
+  { key: "yt-lookup-msg", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.lookup('3', 'msg')", settle: 900, roots: shadow("ytcs-lookup") },
+  { key: "yt-lookup-narrow", url: "/watch?v=dQw4w9WgXcQ", w: 560, h: 900, wait: ytReady, act: "(document.getElementById('movie_player').style.width = '520px', document.getElementById('movie_player').style.height = '293px', __stand.lookup('3'))", settle: 900, roots: shadow("ytcs-lookup"), extra: ".tc" },
   // повтор отрезка A–B (abloop.js): плашка «Повтор 1:23–1:41 · Снять», «Начало 1:23 · конец — B»,
   // узкий плеер и меню с раскрытым пунктом «Повтор отрезка» (A / B / «Снять»)
   { key: "yt-abloop", url: "/watch?v=dQw4w9WgXcQ", w: 1280, h: 900, wait: ytReady, act: "__stand.ab(83, 101)", settle: 900, roots: shadow("ytcs-abloop-notice") },

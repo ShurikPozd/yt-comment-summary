@@ -127,7 +127,7 @@
   /**
    * Меню плеера (вместо меню самого плеера YouTube).
    * ctx: { t (сейчас, с), rate («1,25×»), ab: { a, b, active, aside } | null, queue: { index } | null,
-   *        has: { frame, notes, ab, speed, speech }, native (есть меню YouTube) }
+   *        has: { frame, notes, ab, speed, speech, word }, native (есть меню YouTube) }
    */
   function playerItems(ctx = {}) {
     const has = ctx.has || {};
@@ -145,6 +145,7 @@
     }
     if (has.speed) items.push({ key: "speed", label: "Скорость", icon: "speed", kind: "rate", value: ctx.rate || "1×" });
     if (has.speech) items.push({ key: "speech", label: "Поиск по речи", icon: "speech" });
+    if (has.word) items.push({ key: "word", label: "Перевод слова", icon: "word" });
     items.push("-");
     items.push({ key: "copy", label: "Копировать ссылку", icon: "link" });
     if (t) items.push({ key: "copyT", label: `Ссылка с ${fmtTime(t)}`, icon: "time" });

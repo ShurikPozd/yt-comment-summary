@@ -342,8 +342,9 @@
   const CSS = `
     :host { all: initial; position: absolute; top: 16px; left: 16px; right: 16px; z-index: 82;
       display: flex; justify-content: center; pointer-events: none; }
-    /* открыт поиск по речи (speech.js) — он на том же месте: плашка вернётся, когда его закроют */
-    :host-context([data-ytcs-speech]) { visibility: hidden; }
+    /* открыт поиск по речи (speech.js) — он на том же месте; перевод слова (lookup.js) — карточка может
+       занять верх: плашка вернётся, когда их закроют */
+    :host-context(:is([data-ytcs-speech], [data-ytcs-lookup])) { visibility: hidden; }
     .n { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 7px 7px 7px 16px;
       border-radius: 999px; background: rgba(30, 30, 34, .55);
       -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(.72); backdrop-filter: blur(24px) saturate(1.8) brightness(.72);

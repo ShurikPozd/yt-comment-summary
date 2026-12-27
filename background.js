@@ -71,7 +71,24 @@ async function devAutoReload() {
     const self = await chrome.management.getSelf();
     if (self.installType !== "development") return;
     const disk = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
-    if (disk?.version && disk.version !== chrome.runtime.getManifest().version && !isAnalyzing()) chrome.runtime.reload();
+    if (!disk?.version || disk.version === chrome.runtime.getManifest().version || isAnalyzing()) return;
+    // новая версия ещё пишется (файл назван в manifest.json, но его пока нет) — перезапуск сломал бы
+    // расширение: Chrome выгрузил бы его с ошибкой. Ждём, пока все файлы будут на месте
+    const files = [disk.background?.service_worker, ...(disk.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])])].filter(Boolean);
+    const read = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""), () => "");
+    const seen = new Set();
+    // фон — модуль: проверяем и всё, что он импортирует
+    async function whole(url, module) {
+      if (seen.has(url)) return true;
+      seen.add(url);
+      const text = await read(url);
+      if (!text) return false;
+      if (!module) return true;
+      const next = [...text.matchAll(/^\s*(?:import|export)\b[^"';]*["'](\.[^"']+)["']/gm)].map((m) => new URL(m[1], url).href);
+      return (await Promise.all(next.map((u) => whole(u, true)))).every(Boolean);
+    }
+    const there = await Promise.all(files.map((f) => whole(chrome.runtime.getURL(f), f === disk.background?.service_worker)));
+    if (there.every(Boolean)) chrome.runtime.reload();
   } catch (e) {
     /* файл в процессе записи — проверим в следующий раз */
   }

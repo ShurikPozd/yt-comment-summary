@@ -1108,8 +1108,8 @@
   const UI_CSS = `
     :is(.ytcs-btn, .ytcs-pbtn) svg { width: 24px; height: 24px; display: block; margin: auto; }
     :is(.ytcs-btn, .ytcs-pbtn) { opacity: .92; }
-    /* ножницы — контурные: линии толще, чтобы не выглядели бледнее залитых значков YouTube */
-    .ytcs-pbtn:not(.ytcs-progbtn) svg { stroke-width: 2.2; }
+    /* чуть толще, чем в меню (рядом залитые значки YouTube), но не жирно: мелкие детали слипаются */
+    .ytcs-pbtn:not(.ytcs-progbtn) svg { stroke-width: 1.9; }
     .ytcs-pbtn[hidden] { display: none !important; }
     .ytcs-pbtn:not(.ytcs-progbtn)[aria-pressed="true"] svg { color: #ff8fa4; }
     :is(.ytcs-btn, .ytcs-pbtn):hover { opacity: 1; }
@@ -1292,7 +1292,7 @@
     // знак расширения: облачко-комментарий с «play» — сплошная заливка, как у
     // остальных кнопок плеера YouTube
     brand: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 4.5h10a4 4 0 0 1 4 4V13a4 4 0 0 1-4 4h-5.6l-4.3 3.2a.6.6 0 0 1-.96-.48V17H7a4 4 0 0 1-4-4V8.5a4 4 0 0 1 4-4Zm3.4 3.9v5.2c0 .4.43.64.77.43l4.15-2.6a.5.5 0 0 0 0-.86l-4.15-2.6a.5.5 0 0 0-.77.43Z"/></svg>`,
-    panel: SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="M17.5 8.5h1M17.5 11.5h1"/>'),
+    panel: SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14.5 4v16"/><path d="M17.2 8.5h1.2M17.2 12h1.2" stroke-width="1.5"/>'),
     eye: SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
     pause: SVG('<rect x="5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14.5" y="4" width="4.5" height="16" rx="1.2"/>'),
     bar: SVG('<path d="M3 12h18"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2" opacity=".5"/><path d="M4 4l16 16"/>'),
@@ -1305,16 +1305,16 @@
     quicksave: SVG('<path d="M6 4h12v16l-6-4-6 4z"/><path d="M9 9.8l2.2 2.2 3.8-4"/>'),
     // список с часами — «Отложить в очередь» (посмотреть потом)
     // рисунок по центру квадрата 24×24 (иначе значок «садится» ниже подписи)
-    defer: SVG('<path d="M4 4.75h10"/><path d="M4 9.75h10"/><path d="M4 14.75h6"/><circle cx="17.5" cy="15.25" r="4"/><path d="M17.5 13.35v2.1l1.4.9"/>'),
+    defer: SVG('<path d="M4 4.75h10"/><path d="M4 9.75h10"/><path d="M4 14.75h6"/><circle cx="17.5" cy="15.25" r="4"/><path d="M17.5 13.4v2l1.2.8" stroke-width="1.4"/>'),
     // стопка плейлистов — «Моя библиотека»
-    library: SVG('<rect x="3" y="8" width="14" height="12" rx="2"/><path d="M7 4.5h11a2.5 2.5 0 0 1 2.5 2.5v9"/><path d="M8.5 11.5v5l4-2.5z"/>'),
+    library: SVG('<rect x="3" y="8" width="14" height="12" rx="2"/><path d="M7 4.5h11a2.5 2.5 0 0 1 2.5 2.5v9"/><path d="M8.4 11.1v5.8l4.8-2.9z" fill="currentColor" stroke="none"/>'),
     // «перескок» через вставку — «Пропускать рекламные вставки»
     // (рисунок поднят на 2,5 — раньше «чернила» стояли ниже середины, и значок уходил вниз от подписи)
     skip: SVG('<path d="M3 16.5h3M18 16.5h3"/><path d="M8.5 16.5h7" stroke-dasharray="1 2.5" opacity=".6"/><path d="M4.5 13c1.8-6.5 13.2-6.5 15 0"/><path d="M19.5 9v4h-4"/>'),
     // ножницы — «Вырезать клип»
     clip: SVG('<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 17"/><path d="M8.2 15.6L20 7"/>'),
     // бумажный самолётик Telegram — «В архив Telegram» (бот @SaveandSort_bot)
-    archive: SVG('<path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4"/>'),
+    archive: SVG('<path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4" stroke-width="1.4"/>'),
     // итог «В архив»: галочка / предупреждение; ожидание — кольцо
     done: SVG('<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16.2 9.5"/>'),
     alert: SVG('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>'),
@@ -1349,14 +1349,16 @@
     // две строки в рамке — «Двойные субтитры» (оригинал и перевод, dualsubs.js)
     subs: SVG('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10.5h10M7 14.5h6.5"/>'),
     // листок с загнутым углом и строками — «Заметка» к моменту видео (notes.js)
-    note: SVG('<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 8.5h7M8.5 12h4"/>'),
+    note: SVG('<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 8.4h7M8.5 11.8h4" stroke-width="1.5"/>'),
     // табличка меню и указатель — «Меню по правому клику» (ctxmenu.js); на .6 ниже — рисунок выше середины (замер tools/align)
     ctxmenu: SVG('<g transform="translate(0 .6)"><rect x="3.5" y="3.5" width="12.5" height="15" rx="2.5"/><path d="M7 8h5.5M7 11.5h5.5"/><path d="M14.5 13.5l6 2.1-2.6 1.1-1.1 2.6z"/></g>'),
     // фотоаппарат — «Снимок кадра» (frame-shot.js); на полединицы ниже: иначе он выше середины
     // строки (4…19 при середине 12) — на 150 % на пиксель экрана (замер tools/align, yt-embed-menu)
     camera: SVG('<path d="M4 9A2.5 2.5 0 0 1 6.5 6.5h1.8l1.5-2h4.4l1.5 2h1.8A2.5 2.5 0 0 1 20 9v8A2.5 2.5 0 0 1 17.5 19.5h-11A2.5 2.5 0 0 1 4 17z"/><circle cx="12" cy="13" r="3.5"/>'),
     // лупа со звуком внутри — «Поиск по речи» (speech.js)
-    speech: SVG('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/><path d="M8.3 9.3v2.4M10.5 8v5M12.7 9.3v2.4"/>'),
+    speech: SVG('<circle cx="10.75" cy="10.75" r="7.25"/><path d="M16.1 16.1L20.5 20.5"/><path d="M7.75 9.75v2M10.75 8v5.5M13.75 9.75v2" stroke-width="1.5"/>'),
+    // буквы двух языков — «Перевод слова» (lookup.js)
+    word: SVG('<path d="M3.5 6h10M8.5 3.8V6M11.2 6c-.8 3.6-3.4 6.4-7 7.9M6 9c1 2.1 2.9 3.8 5.3 4.7"/><path d="M11.5 20l4.25-10L20 20M13 16.7h5.5"/>'),
     // наушники — «Только звук» (видео скрыто, audioonly.js)
     headphones: SVG('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="13" width="4.5" height="7" rx="2"/><rect x="16" y="13" width="4.5" height="7" rx="2"/>'),
     // две стрелки по кругу — «Повтор отрезка» A–B (abloop.js)
@@ -1374,6 +1376,7 @@
     frameshot: { icon: "camera", name: "Снимок кадра", short: "Снимок", title: "Кадр в буфер обмена как PNG — Shift+S" },
     preview: { icon: "eye", name: "Превью видео", short: "Превью" },
     speech: { icon: "speech", name: "Поиск по речи", short: "Поиск", title: "Где в видео говорят слово — Ctrl+Shift+F" },
+    word: { icon: "word", name: "Перевод слова", short: "Перевод", title: "Перевести слово из последних фраз — клавиша Q" },
     note: { icon: "note", name: "Заметка", title: "Заметка к этому моменту — клавиша N" },
     audioonly: { icon: "headphones", name: "Только звук", short: "Звук", title: "Только звук: видео скрыто, видна обложка — Shift+V" },
     archive: { icon: "archive", name: "В архив Telegram", short: "В архив" },
@@ -1426,6 +1429,7 @@
         <div class="ytcs-group">
         <button class="ytcs-item" role="menuitem" data-act="clip">${UI_ICONS.clip}<span class="ytcs-label">Вырезать клип</span></button>
         <button class="ytcs-item" role="menuitem" data-act="frameshot" title="Кадр в буфер обмена как PNG — Shift+S">${UI_ICONS.camera}<span class="ytcs-label">Снимок кадра</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="word" title="Перевести слово из последних фраз — клавиша Q">${UI_ICONS.word}<span class="ytcs-label">Перевод слова</span></button>
         <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
         <button class="ytcs-item" role="menuitem" data-act="preview">${UI_ICONS.eye}<span class="ytcs-label">Превью видео</span></button>
         </div>
@@ -2041,6 +2045,13 @@
       if (!globalThis.__ytcsSpeech) return setNote("Обновите страницу видео (F5).");
       openMenu(false);
       globalThis.__ytcsSpeech.open();
+      return;
+    }
+    // перевод слова из последних фраз — окно поверх плеера рисует lookup.js
+    if (act === "word") {
+      if (!globalThis.__ytcsLookup) return setNote("Обновите страницу видео (F5).");
+      openMenu(false);
+      globalThis.__ytcsLookup.toggle();
       return;
     }
     // отложить — в очередь с местом, где остановились, и закрыть вкладку

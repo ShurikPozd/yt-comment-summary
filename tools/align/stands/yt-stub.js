@@ -3,7 +3,8 @@
 //   __stand.preview() — окно превью, __stand.clip() — окно клипа,
 //   __stand.playlists() — «Сохранить в плейлисты», __stand.menu() — меню кнопки в плеере,
 //   __stand.toast() — плашка плеера, __stand.plToast() — плашка плейлистов на странице,
-//   __stand.speech(запрос, вид) — «Поиск по речи» с вымышленными субтитрами.
+//   __stand.speech(запрос, вид) — «Поиск по речи» с вымышленными субтитрами;
+//   __stand.lookup(слово, вид) — «Перевод слова» с ними же и поддельным переводчиком.
 // Адрес с &resume=1 — ролик открыт заново с нуля, а место сохранено: плашка
 // «Вы остановились на 2:30 · Продолжить» (resume.js). С &sleep=fade — видео «играет» за 8 с
 // до конца: таймер сна «в конце видео» сразу даёт плашку затухания с кнопкой (sleep.js).
@@ -274,6 +275,34 @@
         inp.value = q;
         inp.dispatchEvent(new Event("input"));
       }
+    },
+    // «Перевод слова» (lookup.js): английские фразы и поддельный Translator; word — номера слов в текущей
+    // строке («3» или «3-4»), kind — "error" (не загрузились), "msg" (словарь не скачан), "early" (выше по списку)
+    lookup: async (word = "", kind = "") => {
+      const lines = [[8, "Welcome back, everyone."], [21, "Before we start, let me show you the old workshop"], [38, "that I have been restoring for almost three years."],
+        [52, "Most people would give up after the first winter,"], [57, "but I couldn't just walk away from it."], [61, "The roof was leaking, the floor was rotten,"], [65, "and every single beam had to be replaced by hand."], [80, "So, here we go."]];
+      globalThis.__ytcsGetTranscript = async () => {
+        if (kind === "error") throw new Error("transcript:network стенд");
+        return { segments: lines.map(([t, text]) => ({ t, text })), chapters: [] };
+      };
+      const RU = { rotten: "гнилой", "give up": "сдаться", beam: "балка", "had to be replaced": "пришлось заменить" };
+      window.LanguageDetector = { create: async () => ({ detect: async () => [{ detectedLanguage: "en" }] }) };
+      window.Translator = { create: async () => ({ translate: async (t) => {
+        if (kind === "msg") throw Object.assign(new Error("стенд"), { name: "NotAllowedError" });
+        return RU[t] || (/leaking/.test(t) ? "Крыша протекала, пол сгнил, и каждую балку пришлось менять вручную." : "Большинство сдалось бы после первой же зимы, но я не мог просто взять и уйти.");
+      } }) };
+      mv.currentTime = 67;
+      globalThis.__ytcsLookup?.open();
+      await new Promise((r) => setTimeout(r, 300));
+      const root = document.getElementById("ytcs-lookup")?.shadowRoot;
+      if (!word || !root) return;
+      const rows = [...root.querySelectorAll(".r")];
+      const ws = (kind === "early" ? rows.find((r) => /give up/.test(r.textContent)) : rows.at(-1)).querySelectorAll(".w");
+      const [a, b = a] = String(word).split("-").map(Number);
+      const at = (el) => { const r = el.getBoundingClientRect(); return { bubbles: true, composed: true, button: 0, pointerType: "touch", clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }; };
+      ws[a].dispatchEvent(new PointerEvent("pointerdown", at(ws[a])));
+      ws[b].dispatchEvent(new PointerEvent("pointermove", at(ws[b])));
+      ws[b].dispatchEvent(new PointerEvent("pointerup", at(ws[b])));
     },
     toast: () => stub.storage.local.set({ settings: { ...store.settings, focusMode: true } }),
     // плашка плейлистов на странице: «быстрое сохранение» в последний плейлист

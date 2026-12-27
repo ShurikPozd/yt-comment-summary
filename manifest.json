@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Сводка комментариев YouTube",
-  "version": "0.32.40",
+  "version": "0.33.0",
   "description": "ИИ-сводка комментариев YouTube, поиск по всем плейлистам, очередь вместо сотен вкладок, клипы из видео и удобные режимы плеера.",
   "permissions": [
     "storage",
@@ -175,6 +175,9 @@
         "abloop.js",
         "ctxmenu-core.js",
         "ctxmenu.js",
+        "translate.js",
+        "lookup-core.js",
+        "lookup.js",
         "comments-core.js",
         "comments.js",
         "mini.js",

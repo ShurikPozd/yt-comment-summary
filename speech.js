@@ -79,7 +79,7 @@
   const SVG = (d, w = "2") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICONS = {
     // лупа со звуком внутри — тот же знак, что у пункта меню
-    find: SVG('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/><path d="M8.3 9.3v2.4M10.5 8v5M12.7 9.3v2.4"/>', "1.9"),
+    find: SVG('<circle cx="10.75" cy="10.75" r="7.25"/><path d="M16.1 16.1L20.5 20.5"/><path d="M7.75 9.75v2M10.75 8v5.5M13.75 9.75v2" stroke-width="1.5"/>', "1.9"),
     x: SVG('<path d="M6 6l12 12M18 6L6 18"/>', "2.2"),
     // стрелки клавиш — рисунком: знаки ↑ ↓ берутся из запасного шрифта (на Mac — другого) и стоят не по центру
     up: SVG('<path d="M12 19V5M6 11l6-6 6 6"/>', "2.4"),
@@ -364,6 +364,7 @@
     if (!id || !mainVideo() || !host()) return false;
     const box = ui.root.querySelector(".box");
     const inp = ui.root.querySelector("input");
+    globalThis.__ytcsLookup?.close?.({ back: false }); // «Перевод слова» — такое же окно, вместе тесно
     if (!ui.open) {
       // у каждого видео — свой последний запрос: открыли снова — тот же список
       if (ui.id !== id) {

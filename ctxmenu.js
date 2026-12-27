@@ -92,24 +92,25 @@
     save: SVG('<path d="M4 4.5h11"/><path d="M4 10.5h11"/><path d="M4 16.5h7"/><path d="M17 13.5v6"/><path d="M14 16.5h6"/>'),
     preview: SVG('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
     tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
-    archive: SVG('<g transform="translate(-.75 .2)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4"/></g>', 1.8),
+    archive: SVG('<g transform="translate(-.75 .2)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4" stroke-width="1.4"/></g>', 1.8),
     link: SVG('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
     time: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
     channel: SVG('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
     hide: SVG('<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'),
-    note: SVG('<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 8.5h7M8.5 12h4"/>'),
+    note: SVG('<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 8.4h7M8.5 11.8h4" stroke-width="1.5"/>'),
     camera: SVG('<path d="M4 9A2.5 2.5 0 0 1 6.5 6.5h1.8l1.5-2h4.4l1.5 2h1.8A2.5 2.5 0 0 1 20 9v8A2.5 2.5 0 0 1 17.5 19.5h-11A2.5 2.5 0 0 1 4 17z"/><circle cx="12" cy="13" r="3.5"/>'),
     loop: SVG('<path d="M17 4.5l2.5 2.5L17 9.5"/><path d="M19.5 7H8.5A4.5 4.5 0 0 0 4 11.5V12"/><path d="M7 19.5L4.5 17 7 14.5"/><path d="M4.5 17h11a4.5 4.5 0 0 0 4.5-4.5V12"/>'),
     close: SVG('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 2.1),
     speed: SVG('<path d="M4.2 19a9 9 0 1 1 15.6 0"/><path d="M12 15l4.2-4.6"/><circle cx="12" cy="15" r="1.4"/><path d="M12 6.7v1.6M6.3 9.5l1.2 1M17.7 9.5l-1.2 1" opacity=".6"/>'),
-    speech: SVG('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/><path d="M8.3 9.3v2.4M10.5 8v5M12.7 9.3v2.4"/>'),
+    speech: SVG('<circle cx="10.75" cy="10.75" r="7.25"/><path d="M16.1 16.1L20.5 20.5"/><path d="M7.75 9.75v2M10.75 8v5.5M13.75 9.75v2" stroke-width="1.5"/>'),
+    word: SVG('<path d="M3.5 6h10M8.5 3.8V6M11.2 6c-.8 3.6-3.4 6.4-7 7.9M6 9c1 2.1 2.9 3.8 5.3 4.7"/><path d="M11.5 20l4.25-10L20 20M13 16.7h5.5"/>'),
     minus: SVG('<path d="M6 12h12"/>', 2.2),
     plus: SVG('<path d="M6 12h12"/><path d="M12 6v12"/>', 2.2),
     // родное меню плеера YouTube — три точки
     yt: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></g></svg>',
   };
   // клавиши — справа в пункте, приглушённо (как в меню браузера)
-  const HINT = { frame: "Shift+S", note: "N", abA: "A", abB: "B", abOff: "Esc", speech: "Ctrl+Shift+F" };
+  const HINT = { frame: "Shift+S", note: "N", abA: "A", abB: "B", abOff: "Esc", speech: "Ctrl+Shift+F", word: "Q" };
 
   // ---------- оформление ----------
   const CSS = `
@@ -354,6 +355,7 @@
           ab: Boolean(globalThis.__ytcsAb?.on()),
           speed: Boolean(globalThis.__ytcsSpeed?.step),
           speech: Boolean(globalThis.__ytcsSpeech),
+          word: Boolean(globalThis.__ytcsLookup),
         },
         // у нового встроенного плеера (слой #player-controls, «Моя библиотека») своего меню нет;
         // на самом YouTube элемент с таким id — не этот слой (как content.js: только при OUR_EMBED)
@@ -519,6 +521,8 @@
           return void globalThis.__ytcsAb?.clear();
         case "speech":
           return void globalThis.__ytcsSpeech?.open();
+        case "word":
+          return void globalThis.__ytcsLookup?.toggle();
         case "copy":
           return void copy(C.videoUrl(id), "Ссылка скопирована");
         case "copyT":

@@ -19,7 +19,7 @@
   const root = document.documentElement;
   // всё, кроме самого видео, рекламы (у неё своя кнопка «Пропустить») и наших кнопок, прячем;
   // visibility мало: метки вставок на полосе видны и внутри спрятанного — поэтому ещё и opacity
-  const KEEP = ".html5-video-container, #ytcs-mini-ui, .video-ads, .ytp-ad-module, .ytp-spinner";
+  const KEEP = ".html5-video-container, #ytcs-mini-ui, .video-ads, .ytp-ad-module, .ytp-spinner, #ytcs-lookup";
   const CSS = `
     html.${CLS} #movie_player { position: fixed !important; left: auto !important; top: auto !important; right: 24px !important; bottom: 24px !important;
       cursor: grab; width: var(--ytcs-mini-w) !important; height: round(var(--ytcs-mini-w) * 9 / 16, 2px) !important; z-index: 2010; border-radius: 16px; overflow: hidden;

@@ -10,7 +10,7 @@
   const inShadow = (id, sel) => Boolean(document.getElementById(id)?.shadowRoot?.querySelector(sel));
   // открыто своё окно или меню: Esc закроет его (своим обработчиком), Enter — тоже его (sponsor.js)
   const ourOpen = (globalThis.__ytcsOverlayOpen = () =>
-    Boolean(globalThis.__ytcsCtxMenu?.isOpen?.() || globalThis.__ytcsSpeech?.isOpen?.()) ||
+    Boolean(globalThis.__ytcsCtxMenu?.isOpen?.() || globalThis.__ytcsSpeech?.isOpen?.() || globalThis.__ytcsLookup?.isOpen?.()) ||
     Boolean(document.querySelector("#ytcs-clip, #ytcs-playlists, #ytcs-preview, .ytcs-menu.open")) ||
     inShadow("ytcs-note-editor", ".ed.show") ||
     inShadow("ytcs-tldr", ".pop:not([hidden])"));

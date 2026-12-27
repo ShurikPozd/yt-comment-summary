@@ -1470,6 +1470,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(K.resolve(cu, "KeyN") === "mute" && K.resolve(cu, "KeyA") === "mute" && K.resolve(cu, "KeyB") === null && K.resolve(cu, "KeyM") === null, "клавиши: освобождённая и выключенная — не наши, остальные как были");
   ok(K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyA").code === "KeyN" && K.resolve({ note: "KeyA", loopA: "KeyN" }, "KeyN").code === "KeyA", "клавиши: два действия поменялись местами");
   ok(K.takenBy(cu, "KeyB", "note")?.[0] === "loopB" && !K.takenBy(cu, "KeyN", "loopA") && !K.takenBy(cu, "", "loopB"), "клавиши: занято другим действием");
+  ok(K.layout({ shot: "KeyQ" }).word === "" && K.resolve({ shot: "KeyQ" }, "KeyQ")?.code === "KeyS" && K.layout({}).word === "KeyQ", "клавиши: ваша Q важнее новой Q по умолчанию");
   ok(K.layout({ note: "<b>" }).note === "KeyN" && !K.valid("Shift") && !K.valid("Shift+ShiftLeft") && K.valid(""), "клавиши: мусор в настройках — по умолчанию");
   const lean = K.withOff({ xKeys: { shot: "KeyN" }, xNotes: false });
   ok(K.offActions({ xNotes: false, xAb: false }).join() === "note,loopA,loopB" && !K.offActions({}).length, "клавиши: чьи свободны у выключенных функций");
@@ -2745,6 +2746,63 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   const t0 = performance.now();
   for (const q of ["д", "до", "дом", "про дом", "немного про"]) S.find(big, q);
   ok(performance.now() - t0 < 600 && S.find(big, "немного про дом").results.length === 4000, "2,5 ч субтитров — поиск на каждую букву без задержки");
+}
+
+// ---------- «Перевод слова» (lookup-core.js) и общий переводчик (translate.js) ----------
+{
+  const ctx = vm.createContext({ Intl });
+  vm.runInContext(readFileSync(new URL("../lookup-core.js", import.meta.url), "utf8"), ctx);
+  const L = ctx.__ytcsLookupCore;
+  const J = JSON.stringify;
+  const segs = L.clean([{ t: 30, text: "and  that's it." }, { t: 3, text: "Hello there" }, { t: "x", text: "мимо" }, { t: 9, text: " " }, { t: 12, text: "I don't want to give" }, { t: 15, text: "up on this. Mr. Smith knew" }, { t: 19, text: "version 3.5 was better" }]);
+  ok(J(segs.map((s) => s.t)) === J([3, 12, 15, 19, 30]) && segs[4].text === "and that's it.", "перевод: фразы по времени, пустые — мимо");
+  ok(L.indexAt(segs, 1) === -1 && L.indexAt(segs, 3) === 0 && L.indexAt(segs, 14.9) === 1 && L.indexAt(segs, 14.97) === 2 && L.indexAt(segs, 999) === 4 && L.indexAt([], 5) === -1, "перевод: какая фраза звучит сейчас");
+  const many = L.clean(Array.from({ length: 100 }, (_, i) => ({ t: i * 5, text: "line " + i })));
+  const dense = L.clean(Array.from({ length: 100 }, (_, i) => ({ t: i, text: "line " + i })));
+  ok(L.firstShown(many, 50, 252) === 47 && L.firstShown(dense, 50, 50.5) === 44 && L.firstShown(segs, 4, 90) === 2 && L.firstShown(segs, 0, 4) === 0, "перевод: видно последние 15 секунд — от трёх до семи фраз");
+  ok(L.endOf(segs, 1, 100) === 15 && L.endOf(segs, 4, 100) === 34 && L.endOf(segs, 4, 33) === 32.95 && L.endOf(segs, 0, 100) === 12 && L.endOf(L.clean([{ t: 1, text: "a" }, { t: 1.2, text: "b" }]), 0, 9) === 2.2 && L.endOf(L.clean([{ t: 1, text: "a" }, { t: 60, text: "b" }]), 0, 90) === 13, "перевод: конец повторяемой фразы");
+  const long = L.clean([{ t: 0, text: "word ".repeat(40) }, { t: 14.5, text: "next" }, { t: 20, text: "word ".repeat(20) }]);
+  ok(L.endOf(long, 0, 99) === 14.5 && L.endOf(long, 2, 99) === 29.9, "перевод: длинная фраза повторяется до конца");
+  const words = (s, l) => L.tokens(s, l).filter((x) => x.word).map((x) => x.s);
+  ok(J(words("I don't know, OK?")) === J(["I", "don't", "know", "OK"]) && L.tokens("a, b").map((x) => x.s).join("") === "a, b" && words("今日は天気がいい", "ja").length > 2, "перевод: слова — «don't» целиком, японский без пробелов");
+  const at = (i, w) => [segs[i].text.indexOf(w), segs[i].text.indexOf(w) + w.length];
+  const [ga, gb] = at(1, "give");
+  const [ua, ub] = at(2, "up");
+  ok(L.picked(segs, 1, ga, 2, ub) === "give up" && L.picked(segs, 1, ga, 1, gb) === "give", "перевод: выбранное через границу строк");
+  ok(L.sentence(segs, 1, ga, 1, gb) === "Hello there I don't want to give up on this.", "перевод: предложение собирается из соседних строк до точки");
+  ok(L.sentence(segs, 2, ...at(2, "Smith").slice(0, 1), 2, at(2, "Smith")[1]) === "Mr. Smith knew version 3.5 was better and that's it.", "перевод: «Mr.» и «3.5» — не конец предложения");
+  ok(L.sentence(many, 50, 0, 50, 4) === "line 50" && L.sentence(many, 50, 0, 51, 4) === "line 50 line 51", "перевод: без точек (автоматические субтитры) — строка целиком");
+  const one = (text, w, extra = []) => L.sentence(L.clean([{ t: 1, text }, ...extra]), 0, text.indexOf(w), 0, text.indexOf(w) + w.length);
+  ok(one("He lives in the U.S. now and works. Yes.", "now") === "He lives in the U.S. now and works." && one("I met Mr. Smith at 5 a.m. there. Ok.", "Mr") === "I met Mr. Smith at 5 a.m. there." && one("So do I. Then he left.", "left") === "Then he left.", "перевод: сокращения предложение не рвут");
+  const far = "This is the end of a very long previous thought that has nothing to do with the word. ".repeat(2).trim();
+  ok(one(far + " I didn't have a room, so I slept on the floor and returned bottles", "room", [{ t: 9, text: "to buy food with, and walked across town. " + far }]) === "I didn't have a room, so I slept on the floor and returned bottles to buy food with, and walked across town.", "перевод: соседние предложения не мешают собрать своё целиком");
+  ok(L.tidy("rotten", "Гнилой.") === "гнилой" && L.tidy("London", "Лондон") === "Лондон" && L.tidy("nasa", "НАСА") === "НАСА" && L.tidy("Go.", "Иди.") === "Иди." && L.tidy("x", "") === "", "перевод: у слова нет лишней точки и большой буквы");
+  ok(L.soften("GIVE UP NOW") === "give up now" && L.soften("NASA") === "NASA" && L.soften("Give") === "Give", "перевод: БОЛЬШИЕ БУКВЫ — обычными, сокращения не трогаем");
+  ok(L.sample(many).split("line").length > 10 && L.sample(dense).length <= 1500 && L.sample([]) === "", "перевод: кусочки для определения языка — со всего видео");
+  ok(L.russian("Привет, это обычное русское видео") && !L.russian("Привіт, це українське відео") && !L.russian("Hello это") && !L.russian(""), "перевод: русский виден по буквам, украинский — не русский");
+
+  const log = [];
+  let fail = "";
+  const tc = vm.createContext({
+    LanguageDetector: { create: async () => ({ detect: async (t) => [{ detectedLanguage: /hola/.test(t) ? "es" : /привет/.test(t) ? "ru" : "und" }] }) },
+    Translator: { create: async (o) => {
+      log.push(o.sourceLanguage);
+      if (fail) throw Object.assign(new Error("x"), { name: fail });
+      o.monitor({ addEventListener: (_, f) => setTimeout(() => f({ loaded: 0.5 }), 0) });
+      await new Promise((r) => setTimeout(r, 15));
+      return { translate: async (t) => o.sourceLanguage + ":" + t };
+    } },
+  });
+  vm.runInContext(readFileSync(new URL("../translate.js", import.meta.url), "utf8"), tc);
+  const T = tc.__ytcsTranslate;
+  const seen = [];
+  const both = await Promise.all([T.translate("one", { onProgress: (p) => seen.push("a" + p) }), T.translate("two", { from: "en", onProgress: (p) => seen.push("b" + p) })]);
+  ok(T.supported() && J(both) === J(["en:one", "en:two"]) && J(log) === J(["en"]) && J(seen.sort()) === J(["a0.5", "b0.5"]), "переводчик: один на язык, ход скачивания видят оба");
+  ok((await T.translate("привет")) === "привет" && (await T.translate("hola")) === "es:hola", "переводчик: русское не трогает, язык определяет сам");
+  fail = "NotAllowedError";
+  const err = await T.translate("x", { from: "de" }).catch((e) => e.name);
+  fail = "";
+  ok(err === "NotAllowedError" && (await T.translate("x", { from: "de" })) === "de:x", "переводчик: не дали скачать — следующий щелчок пробует снова");
 }
 
 // ---------- «Только звук» (audioonly-core.js) ----------
