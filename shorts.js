@@ -262,6 +262,12 @@
   const row = () => early.el.closest("#shorts-inner-container > *");
   function peek() {
     const el = early.el;
+    if (!inShorts()) {
+      // ушли из Shorts, пока ролик грузился
+      clearInterval(early.timer);
+      early.timer = 0;
+      return void (el.classList.contains(EARLY) && put(false));
+    }
     if (!el.isConnected) return void watch(early.base); // YouTube поставил вместо этого блока новый
     if (!el.classList.contains(HIDE)) {
       // YouTube показал сам — вид теперь его
