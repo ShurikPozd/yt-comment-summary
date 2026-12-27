@@ -1281,6 +1281,20 @@ await step("кнопки на обложках главной", async () => {
   must(va, "при наведении на обложку главной нет кнопок video-actions.js");
   const sel = await until(H, `Boolean(${selHov})`, 3000);
   must(sel, "на главной нет кружка выбора select.js");
+  // «Открыть в новой вкладке»: одна вкладка, фоном, с этим видео; очередь не меняется
+  must(va.split(",").at(-1) === "tab", `кнопка новой вкладки не последняя: ${va}`);
+  const snap = () => swEval(`Promise.all([chrome.tabs.query({}), chrome.storage.local.get("queue")]).then(([t, q]) => ({ ids: t.map((x) => x.id), on: t.filter((x) => x.active).map((x) => x.id).join(), q: (q.queue || []).length }))`);
+  const was = await snap();
+  const vid = await evalIn(H, "document.querySelector('ytd-rich-item-renderer yt-lockup-view-model a[href*=\"/watch\"]').href.match(/v=([\\w-]{11})/)[1]");
+  await evalIn(H, "document.getElementById('ytcs-tldr').shadowRoot.querySelector('[data-va=tab]').click()");
+  let fresh = [];
+  for (let i = 0; i < 30 && !fresh.length; i++) {
+    await sleep(100);
+    fresh = await swEval(`chrome.tabs.query({}).then((t) => t.filter((x) => !${JSON.stringify(was.ids)}.includes(x.id)).map((x) => ({ id: x.id, url: x.pendingUrl || x.url })))`);
+  }
+  const now = await snap();
+  await swEval(`chrome.tabs.remove(${JSON.stringify(fresh.map((x) => x.id))})`);
+  must(fresh.length === 1 && fresh[0].url.includes(vid) && now.on === was.on && now.q === was.q, `новая вкладка: ${JSON.stringify({ fresh, vid, was, now })}`);
   // Shorts на полке — тоже карточки
   const shorts = await evalIn(H, "document.querySelectorAll('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2').length");
   return `карточек ${n}, Shorts ${shorts}, кнопки: ${va}`;

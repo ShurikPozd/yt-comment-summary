@@ -152,6 +152,8 @@
     eye: SVG('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
     // рисунки сдвинуты переносом (translate) так, чтобы рамка рисунка была ровно в центре 24×24 (замер по пикселям)
     tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
+    // квадрат со стрелкой наружу — как «Открыть в новой вкладке» в меню (ctxmenu.js)
+    tab: SVG('<g transform="translate(0 .6)"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></g>'),
     close: SVG('<path d="M6 6l12 12"/><path d="M18 6L6 18"/>', 2.2),
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
     copy: SVG('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>'),
@@ -297,6 +299,7 @@
     save: { icon: () => ICON.save, label: "Сохранить в плейлисты", hint: "Сохранить в плейлисты" },
     preview: { icon: () => ICON.eye, label: "Превью обложки", hint: "Превью: обложка крупно и скачать" },
     tldr: { icon: () => ICON.tldr, label: "О чём видео", hint: "О чём видео: краткий пересказ по субтитрам" },
+    tab: { icon: () => ICON.tab, label: "Открыть в новой вкладке", hint: "Открыть в новой вкладке, рядом с этой" },
     archive: { icon: () => ICON.archive, label: "В архив Telegram", hint: "В архив Telegram: сохранить видео в бот-архив" },
   };
   let host = null;
@@ -336,6 +339,7 @@
       if (act === "preview") return void openPreview(info);
       if (act === "archive") return void archive(info);
       if (act === "save") return void savePlaylists(info);
+      if (act === "tab") return void openTab(info, target.card);
       if (cur && cur.vid === info.videoId && !$(".pop").hidden) return close();
       openTldr(target.el, info, { card: target.card });
     });
@@ -468,10 +472,10 @@
       if (hv && hv.width && hv.left < r.left + 40 && hv.right + g > leftX) leftX = hv.right + g;
       pad = 8 + (circle - s) / 2; // по одной линии с кружком
     }
-    // на узкой обложке все кнопки не влезают — «Превью», потом «В архив» уступают место (есть в меню);
+    // на узкой обложке все кнопки не влезают — «Превью», «В архив», потом «В новой вкладке» уступают место (есть в меню);
     // справа оставляем колонку под кнопки живого превью YouTube (~44 px)
     const room = target.auto ? r.right - 44 - leftX : r.width - ((target.right ?? (small ? 6 : 8)) + 4);
-    for (const drop of ["preview", "archive"]) {
+    for (const drop of ["preview", "archive", "tab"]) {
       if (actions.length > 2 && actions.length * s + (actions.length - 1) * g > room) actions = actions.filter((a) => a !== drop);
     }
     const w = actions.length * s + (actions.length - 1) * g;
@@ -924,7 +928,17 @@
   }
 
   // «В архив» — слева: «Превью» и «О чём видео» остаются на привычных местах в углу.
-  const defaultActions = () => [...(archiveReady ? ["archive"] : []), ...(ON_YT || target?.onSave ? ["save"] : []), "preview", "tldr"];
+  // «В новой вкладке» — последней и только на карточках YouTube: в очереди и библиотеке своё «открыть»
+  const defaultActions = () => [...(archiveReady ? ["archive"] : []), ...(ON_YT || target?.onSave ? ["save"] : []), "preview", "tldr", ...(target?.auto ? ["tab"] : [])];
+
+  // Новая вкладка рядом с этой, фоном (как в меню по правому щелчку); адрес — самой карточки: Shorts, плейлист, время
+  async function openTab(info, card) {
+    const a = card && linkOf(card);
+    const url = a?.href?.includes(info.videoId) ? a.href : `https://www.youtube.com/watch?v=${info.videoId}`;
+    const r = alive() ? await chrome.runtime.sendMessage({ type: "tab:open", url }).catch(() => null) : null;
+    if (r?.ok) toast("Открыто в новой вкладке", "ok");
+    else toast("Не получилось открыть — обновите страницу (F5)", "err", 4200);
+  }
 
   // «Сохранить в плейлисты»: на YouTube — наше окно (грузится по требованию, lazy.js),
   // в «Моей библиотеке» — её собственное (onSave из attach)
@@ -1113,7 +1127,7 @@
      *       (для карточек, которые переиспользуются под другие видео);
      *       card — рядом с чем ставить окно пересказа (по умолчанию обложка);
      *       right/top — отступы кнопок от правого верхнего угла обложки (8 px);
-     *       actions — по умолчанию ["archive", "save", "preview", "tldr"] (без "archive",
+     *       actions — по умолчанию ["archive", "save", "preview", "tldr"] (на карточках YouTube ещё "tab"; без "archive",
      *       если бот не настроен); onSave(info) — «Сохранить» вне YouTube (без него кнопки нет); zIndex — слоя (2019).
      * Возвращает detach().
      */
