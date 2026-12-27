@@ -1,6 +1,7 @@
 // «Подходит» для окна «Сохранить в плейлисты» (playlists.js): каталог «Моей библиотеки»
 // лежит в IndexedDB расширения — странице YouTube его читает и считает фон.
 import { kv } from "./library/store.js";
+import { fingerprint } from "./omnibox-core.js";
 import { buildProfile, suggestMany } from "./library/suggest-core.js";
 
 let memo = null; // { at, cat: время каталога, profile } — пока фон жив, пересчитываем не чаще раза в минуту
@@ -9,7 +10,7 @@ async function profileNow() {
   if (memo && Date.now() - memo.at < 60000) return memo.profile;
   const cat = await kv("catalog").catch(() => null);
   if (!cat?.videos?.length) return null;
-  const key = `${cat.at || cat.updatedAt || cat.ts || 0}:${cat.videos.length}`;
+  const key = fingerprint(cat); // и когда видео лишь добавили в другой плейлист
   if (memo?.key === key) memo.at = Date.now();
   else memo = { at: Date.now(), key, profile: buildProfile(cat) };
   return memo.profile;

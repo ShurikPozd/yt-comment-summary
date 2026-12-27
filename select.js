@@ -201,7 +201,7 @@
   // ---------- своё окно: кружок при наведении и полоса внизу ----------
   // Кружок наведения — в своём слое поверх страницы: превью YouTube при
   // наведении начинает играть поверх карточки и закрыло бы вставленный в неё.
-  // Слой ниже шапки YouTube (z 2020), меню и боковой панели — они его закрывают.
+  // Слой ниже стекла шапки YouTube (z 2018), меню и боковой панели — они его закрывают.
   const UI_CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
@@ -270,10 +270,10 @@
     if (host?.isConnected) return;
     host = document.createElement("div");
     host.id = "ytcs-select";
-    // свой слой: ниже шапки YouTube, всплывающих меню и окон расширения
-    // ниже слоя кнопок обложки и окна «О чём видео» (video-actions.js, 2019) — иначе
-    // кружок соседней карточки просвечивал сквозь открытое окно
-    host.style.cssText = "position:fixed;inset:auto;z-index:2018;";
+    // свой слой: ниже кнопок обложки (video-actions.js, 2017) и стекла шапки YouTube (2018) —
+    // иначе кружок виден сквозь прозрачную шапку и открытое окно «О чём видео»
+    // Слой лежит в начале страницы и прокручивается с ней (кружок), полоса внизу — закреплена.
+    host.style.cssText = "position:absolute;top:0;left:0;z-index:2016;";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${UI_CSS}</style>
       <button class="hov" aria-label="Выбрать видео" title="Выбрать (Shift — диапазон)">${CHECK}</button>
@@ -336,8 +336,12 @@
       hov.classList.remove("show");
       return;
     }
-    hov.style.left = `${Math.round(r.left + 8)}px`;
-    hov.style.top = `${Math.round(r.top + 8)}px`;
+    // обложка едет со страницей — кружок лежит на странице, и при прокрутке его двигает сам браузер
+    const paged = globalThis.__ytcsPage?.withPage?.(hovThumb);
+    const zero = paged ? host.getBoundingClientRect() : { left: 0, top: 0 };
+    hov.style.position = paged ? "absolute" : "fixed";
+    hov.style.left = `${Math.round(r.left + 8 - zero.left)}px`;
+    hov.style.top = `${Math.round(r.top + 8 - zero.top)}px`;
     // в режиме очереди — подсказка словами, что сделает клик
     hov.classList.toggle("q", qmode);
     if (qmode) {
@@ -372,11 +376,10 @@
 
   const inside = (r, p) => r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   let moveRaf = 0;
-  document.addEventListener(
-    "pointermove",
-    (e) => {
+  const onPoint = (e) => {
       pointer = { x: e.clientX, y: e.clientY };
       const path = e.composedPath();
+      if (path.some((x) => x.id === "ytcs-tldr")) return; // кнопки обложки рядом с кружком — карточка та же
       if (moveRaf) return;
       moveRaf = requestAnimationFrame(() => {
         moveRaf = 0;
@@ -384,9 +387,9 @@
         const card = cardFromPath(path) || (overPreview(path) ? cardAt(pointer.x, pointer.y) : null);
         setHovered(card);
       });
-    },
-    { passive: true, capture: true }
-  );
+  };
+  // pointerover — страницу прокрутили под неподвижной мышью
+  for (const t of ["pointermove", "pointerover"]) document.addEventListener(t, onPoint, { passive: true, capture: true });
   document.addEventListener("pointerleave", () => setHovered(null));
   let scrollRaf = 0;
   window.addEventListener(
@@ -914,8 +917,8 @@
     if (!want && !qhost) return;
     ensureQHost();
     const tog = q$(".tog");
+    qhost.toggleAttribute("dark", isDark()); // тему сменили без перезагрузки — и колонка в ней
     if (tog.hidden === !want) return;
-    qhost.toggleAttribute("dark", isDark());
     tog.hidden = !want;
   }
   void loadQueue();

@@ -12,6 +12,7 @@ import { icon } from "../sidepanel/icons.js";
 import { useCatalog } from "./catalog.js";
 import { $, esc, inPlWord, nf, state, videosWord } from "./state.js";
 import { kv } from "./store.js";
+import { sure } from "./sure.js";
 import { shrink } from "./sync-plan.js";
 import { update } from "./view-lib.js";
 import { releaseTab, yt } from "./youtube.js";
@@ -190,6 +191,8 @@ document.addEventListener("click", (e) => {
   if (!t || tidy.busy) return;
   if (t === "close") toggleTidy(false);
   else if (t === "open") toggleTidy(true);
-  else if (t === "gone") void cleanGone();
-  else if (t === "dups") void cleanDups();
+  else if (t === "gone" || t === "dups") {
+    if (!sure(e.target.closest("[data-td]"), "Точно убрать?")) return;
+    void (t === "gone" ? cleanGone() : cleanDups());
+  }
 });

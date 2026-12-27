@@ -1,6 +1,7 @@
 // Service worker: открытие боковой панели и контекстное меню.
 import { sanitizeFilename } from "./groq.js";
 import "./tldr-bg.js"; // окно «О чём видео» на ленте: пересказ через порт
+import { isBusy } from "./keep-alive.js"; // пишется пересказ, идёт запрос к ИИ
 import { isAnalyzing } from "./analyze-bg.js"; // анализ комментариев: идёт и при закрытой панели
 import { setupOmnibox } from "./omnibox.js"; // «yt» + пробел в адресной строке — поиск по библиотеке
 import { saveVideo } from "./archive-bg.js"; // «В архив Telegram»: видео в бот-архив
@@ -72,7 +73,10 @@ async function devAutoReload() {
     const self = await chrome.management.getSelf();
     if (self.installType !== "development") return;
     const disk = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
-    if (!disk?.version || disk.version === chrome.runtime.getManifest().version || isAnalyzing()) return;
+    if (!disk?.version || disk.version === chrome.runtime.getManifest().version || isAnalyzing() || isBusy()) return;
+    // смотрят «Мою библиотеку» — перезапуск закрыл бы её вкладку: подождём, пока уйдут с неё
+    const [here] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (here?.url?.startsWith(chrome.runtime.getURL(""))) return;
     // новая версия ещё пишется (файл назван в manifest.json, но его пока нет) — перезапуск сломал бы
     // расширение: Chrome выгрузил бы его с ошибкой. Ждём, пока все файлы будут на месте
     const files = [disk.background?.service_worker, ...(disk.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])])].filter(Boolean);
@@ -116,6 +120,44 @@ function setup() {
 }
 
 chrome.runtime.onInstalled.addListener(setup);
+// Расширение обновилось: в уже открытых вкладках YouTube работают скрипты прошлой версии, и кнопки там
+// мертвы, пока страницу не обновят. Говорим об этом сами. Перешли по ссылке — обновляемся молча.
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason !== "update" || previousVersion === chrome.runtime.getManifest().version) return;
+  for (const t of await chrome.tabs.query({ url: ["https://www.youtube.com/*"] }).catch(() => [])) {
+    if (!t.discarded && !t.frozen) chrome.scripting.executeScript({ target: { tabId: t.id }, func: staleTabNotice }).catch(() => {});
+  }
+});
+// выполняется во вкладке: ничего снаружи этой функции там нет
+function staleTabNotice() {
+  const ID = "ytcs-updated-notice";
+  document.getElementById(ID)?.remove();
+  const host = document.createElement("div");
+  host.id = ID;
+  host.style.cssText = "position:fixed;left:0;right:0;bottom:24px;margin:0 auto;box-sizing:border-box;width:max-content;z-index:2147483000;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);" +
+    "padding:10px 10px 10px 18px;border-radius:14px;background:#212121;color:#f1f1f1;font:500 15px/1.35 Roboto,Arial,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.12)";
+  const text = document.createElement("span");
+  text.textContent = "Расширение обновилось — кнопкам нужна свежая страница";
+  const button = (label, css, run) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.style.cssText = "all:unset;box-sizing:border-box;flex:none;height:38px;display:grid;place-items:center;border-radius:10px;cursor:pointer;font:600 15px/1 Roboto,Arial,sans-serif;" + css;
+    b.addEventListener("click", run);
+    return b;
+  };
+  host.append(
+    text,
+    button("Обновить страницу", "padding:0 16px;background:#ff3b5c;color:#fff;", () => location.reload()),
+    button("Позже", "padding:0 12px;color:#c9c9cf;", () => host.remove())
+  );
+  document.documentElement.append(host);
+  // ушли на другую страницу YouTube — там всё равно всё новое; играет мини-плеер — не прерываем
+  document.addEventListener("yt-navigate-finish", () => {
+    if (location.pathname.startsWith("/shorts/") || document.fullscreenElement || document.querySelector("ytd-app[miniplayer-is-active]")) return;
+    location.reload();
+  });
+}
 // 0.32.18, один раз: заметки, повтор отрезка и память звука по каналам убраны с глаз (просьба
 // пользователя) — вернуть их можно в настройках панели, «Функции в плеере»
 chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion = "" }) => {
@@ -553,7 +595,7 @@ async function sbSegments(videoId) {
   }
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(videoId))), (b) => b.toString(16).padStart(2, "0")).join("");
   const url = `https://sponsor.ajay.app/api/skipSegments/${hash.slice(0, 4)}?categories=${encodeURIComponent(JSON.stringify(SB_CATS))}`;
-  const r = await fetch(url, { credentials: "omit", cache: "no-store" });
+  const r = await fetch(url, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(8000) });
   let segments = [];
   if (r.ok) {
     const list = await r.json();
@@ -964,7 +1006,8 @@ async function queuePlay(id, from = null) {
   const url = rec.short ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}${t > 5 ? `&t=${t}s` : ""}`;
   const { queueTab } = await chrome.storage.session.get("queueTab");
   const tab = queueTab ? await chrome.tabs.get(queueTab).catch(() => null) : null;
-  if (tab) {
+  // в этой вкладке уже открыли другой сайт — его не трогаем
+  if (/^https:\/\/www\.youtube\.com\//.test(tab?.pendingUrl || tab?.url || "")) {
     await chrome.tabs.update(tab.id, { url, active: true });
     chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
     return;
@@ -1180,7 +1223,10 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   const got = await chrome.storage.local.get([SELFCHECK_KEY, SELFCHECK_AUTO_KEY]);
   if (got[SELFCHECK_AUTO_KEY] === false) return;
   const last = got[SELFCHECK_KEY];
-  if (last?.at && Date.now() - last.at < AUTO_EVERY && !last.running) return;
+  if (!navigator.onLine) return;
+  // нашли поломку — перепроверяем через час: вдруг это был сбой связи
+  const every = last && failuresOf(last).length ? 55 * 60e3 : AUTO_EVERY;
+  if (last?.at && Date.now() - last.at < every && !last.running) return;
   // тихо: только когда YouTube уже открыт (своих вкладок не открываем)
   const yt = await chrome.tabs.query({ url: ["https://www.youtube.com/*"] });
   if (!yt.some((t) => !t.discarded && t.status === "complete" && !/\/embed\//.test(t.url || ""))) return;

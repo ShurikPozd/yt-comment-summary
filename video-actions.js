@@ -302,15 +302,19 @@
     tab: { icon: () => ICON.tab, label: "Открыть в новой вкладке", hint: "Открыть в новой вкладке, рядом с этой" },
     archive: { icon: () => ICON.archive, label: "В архив Telegram", hint: "В архив Telegram: сохранить видео в бот-архив" },
   };
+  // Шапка YouTube прозрачная, стекло под ней — отдельным слоем (2018), полоса тем — ещё одним (2019).
+  // Кнопки обложек — ниже стекла, вместе с самими обложками: иначе при прокрутке они видны сквозь шапку.
+  // Окно «О чём видео» — выше, но и тогда кнопок под шапкой быть не должно (placeButtons).
+  const UNDER = 2017;
+  const popOpen = () => Boolean($ && !$(".pop").hidden);
   let host = null;
   let $ = null;
   function ensureHost() {
     if (host?.isConnected) return;
     host = document.createElement("div");
     host.id = "ytcs-tldr";
-    // свой слой: ниже шапки YouTube (2020) и её меню; выше колонки «Режим очереди» и
-    // кружка выбора (у них 2018–2019, наш слой добавлен позже)
-    host.style.cssText = "position:fixed;inset:auto;z-index:2019;";
+    // слой лежит в начале страницы и прокручивается с ней (кнопки обложек), окно и плашки — закреплены
+    host.style.cssText = `position:absolute;top:0;left:0;z-index:${ON_YT ? UNDER : 2019};`;
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${UI_CSS}</style>
       <div class="va" role="group" aria-label="Действия с видео"></div>
@@ -370,8 +374,9 @@
     const r = target?.el?.isConnected ? target.el.getBoundingClientRect() : g;
     const maxRight = Math.min(r.right - 4, vw - 8);
     const left = Math.max(8, Math.min(b.left + b.width / 2 - w / 2, maxRight - w));
-    tip.style.left = `${Math.round(left) / btnZoom}px`;
-    tip.style.top = `${Math.round(g.bottom + 6 * btnZoom) / btnZoom}px`;
+    const zero = tip.style.position === "absolute" ? host.getBoundingClientRect() : { left: 0, top: 0 };
+    tip.style.left = `${Math.round(left - zero.left) / btnZoom}px`;
+    tip.style.top = `${Math.round(g.bottom + 6 * btnZoom - zero.top) / btnZoom}px`;
   }
   function hideTip() {
     $?.(".tip")?.classList.remove("show");
@@ -412,7 +417,8 @@
       if (b) return bindingTarget(el, b);
     }
     if (!ON_YT) return null;
-    const card = cardFromPath(path) || (overPreview(path) ? cardAt(pointer.x, pointer.y) : null);
+    // сквозь играющее превью YouTube и кружок выбора: на нём кнопки остаются на месте
+    const card = cardFromPath(path) || (overPreview(path) || path.some((x) => x.id === "ytcs-select") ? cardAt(pointer.x, pointer.y) : null);
     if (!card) return null;
     const el = thumbOf(card);
     if (!el) return null;
@@ -446,7 +452,10 @@
     const va = $(".va");
     const vis = target?.el?.isConnected ? visibleRect(target.el) : null;
     // по ширине — вся обложка (раскладка кнопок), по высоте — только видимая её часть
-    const r = vis && { top: vis.top, bottom: vis.bottom, left: vis.full.left, right: vis.full.right, width: vis.full.width, height: vis.height };
+    // Обложка едет со страницей — и кнопки лежат на странице, а не на экране: при прокрутке их двигает
+    // сам браузер. Иначе скрипт догонял обложку каждый кадр, и кнопки дёргались вверх-вниз.
+    const paged = Boolean(vis && target.auto && globalThis.__ytcsPage?.withPage?.(target.el));
+    const r = vis && (paged ? vis.full : { top: vis.top, bottom: vis.bottom, left: vis.full.left, right: vis.full.right, width: vis.full.width, height: vis.height });
     const info = r ? target.info() : null;
     const topLimit = mastheadBottom();
     if (!r || !info?.videoId || !VID_RE.test(info.videoId) || r.width < 90 || r.height < 50 || r.top < topLimit - r.height / 2 || r.top > innerHeight) {
@@ -492,17 +501,25 @@
     va.style.setProperty("--g", `${g / bz}px`);
     va.querySelector('[data-va="tldr"]')?.classList.toggle("on", Boolean(cur && cur.vid === info.videoId && !$(".pop").hidden));
     paintArchive(va.querySelector('[data-va="archive"]'), info.videoId);
-    host.style.zIndex = String(target.zIndex || 2019);
+    host.style.zIndex = String(target.zIndex || (ON_YT && !popOpen() ? UNDER : 2019));
+    const zero = paged ? host.getBoundingClientRect() : { left: 0, top: 0 };
+    va.style.position = $(".tip").style.position = paged ? "absolute" : "fixed";
     if (target.auto) {
       va.style.right = "auto";
-      va.style.left = `${Math.round(leftX) / bz}px`;
+      va.style.left = `${Math.round(leftX - zero.left) / bz}px`;
     } else {
       const off = target.right ?? (small ? 6 : 8);
       const vw = document.documentElement.clientWidth || innerWidth;
       va.style.left = "auto";
       va.style.right = `${Math.round(vw - (r.right - off)) / bz}px`;
     }
-    va.style.top = `${Math.round(r.top + pad) / bz}px`;
+    va.style.top = `${Math.round(r.top + pad - zero.top) / bz}px`;
+    // открыто «О чём видео» — слой выше стекла шапки: ряд, заехавший под неё, прячем сами
+    if (target.auto && popOpen() && r.top + pad < (globalThis.__ytcsPage?.headerBottom?.() ?? topLimit)) {
+      va.classList.remove("show");
+      hideTip();
+      return;
+    }
     // обложку закрыло маленькое видео в углу — кнопки не должны проступать поверх него
     const x = target.auto ? leftX : r.right - (target.right ?? (small ? 6 : 8)) - w;
     if ((target.zIndex || 2019) <= 2019 && globalThis.__ytcsPage?.underMini({ left: x, right: x + w, top: r.top + pad, bottom: r.top + pad + s })) {
@@ -541,15 +558,13 @@
 
   const inside = (r, p) => r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   let moveRaf = 0;
-  window.addEventListener(
-    "pointermove",
-    (e) => {
+  const onPoint = (e) => {
       pointer = { x: e.clientX, y: e.clientY };
       const path = e.composedPath();
       if (host && path.includes(host)) {
         // на наших кнопках или в окне: карточка остаётся «под указателем»
         // и для YouTube, и для кружка выбора select.js
-        e.stopPropagation();
+        if (e.type === "pointermove") e.stopPropagation();
         return;
       }
       if (moveRaf) return;
@@ -561,9 +576,9 @@
           if (!t.auto) placeButtons();
         } else setTarget(t);
       });
-    },
-    { passive: true, capture: true }
-  );
+  };
+  // pointerover — страницу прокрутили под неподвижной мышью: движения нет, а обложка под ней уже другая
+  for (const t of ["pointermove", "pointerover"]) window.addEventListener(t, onPoint, { passive: true, capture: true });
   document.addEventListener("pointerleave", () => setTarget(null));
   let scrollRaf = 0;
   window.addEventListener(
@@ -882,6 +897,10 @@
       retried: false,
     };
     const pop = $(".pop");
+    // во весь экран видно только то, что внутри развёрнутого
+    const fs = document.fullscreenElement;
+    const home = fs && !(fs instanceof HTMLVideoElement) ? fs : document.documentElement;
+    if (host.parentNode !== home) home.append(host);
     render();
     pop.hidden = false;
     position();
@@ -1074,6 +1093,12 @@
     $(".pop").hidden = true;
     placeButtons();
   }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!host || (host.parentNode === document.documentElement && !popOpen())) return;
+    close();
+    document.documentElement.append(host);
+  });
 
   // клик мимо окна — закрыть (прокрутка колесом окно не трогает)
   window.addEventListener(

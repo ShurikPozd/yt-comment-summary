@@ -309,7 +309,9 @@
   const isMain = (e) => e.target instanceof HTMLVideoElement && e.target === video();
   document.addEventListener("play", (e) => isMain(e) && (watch(), seen || enter(), tick()), true);
   // видео могло заиграть раньше, чем загрузилось расширение, — место плеера находим и по ходу
-  for (const t of ["pause", "timeupdate"]) document.addEventListener(t, (e) => isMain(e) && (watch(), isOn() && tick()), true);
+  // пролистали, пока шла реклама или у видео ещё не было размеров, — входим, как только станет можно
+  const late = () => !seen && spot?.getBoundingClientRect().top < 0 && enter();
+  for (const t of ["pause", "timeupdate"]) document.addEventListener(t, (e) => isMain(e) && (watch(), isOn() ? tick() : late()), true);
   document.addEventListener("fullscreenchange", () => document.fullscreenElement && leave());
   document.addEventListener("enterpictureinpicture", leave, true);
   window.addEventListener("yt-navigate-start", leave);

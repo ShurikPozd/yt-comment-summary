@@ -73,6 +73,7 @@
         if (!document.fullscreenElement || e.isComposing) return;
         if (e.repeat) return eat(); // окно закрылось первым нажатием, клавишу ещё держат
         if (ourOpen() || playerPopup()) return;
+        if (globalThis.__ytcsShortsEsc?.()) return eat(); // комментарии Shorts — сначала они
         eat();
         eating = true;
         document.exitFullscreen().catch(() => {});

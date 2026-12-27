@@ -242,10 +242,12 @@ async function undoRemove() {
   qt.busy = true;
   render();
   // сначала всё, кроме досмотренного, потом досмотренное — места посчитаны под этот порядок
-  if (u.plan.undo.drop.length) await qmsg({ type: "queue:put", items: u.plan.undo.drop, undo: "drop" });
-  if (u.plan.undo.done.length) await qmsg({ type: "queue:put", items: u.plan.undo.done });
+  let ok = true;
+  if (u.plan.undo.drop.length) ok = (await qmsg({ type: "queue:put", items: u.plan.undo.drop, undo: "drop" }))?.ok && ok;
+  if (u.plan.undo.done.length) ok = (await qmsg({ type: "queue:put", items: u.plan.undo.done }))?.ok && ok;
   qt.busy = false;
-  qt.undo = null;
+  if (ok) qt.undo = null; // не вышло — кнопка «Вернуть» остаётся
+  else qt.msg = "Не всё вернулось — нажмите «Вернуть» ещё раз.";
   render();
 }
 

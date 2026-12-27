@@ -32,7 +32,8 @@
     asked = id;
     if (p.querySelectorAll(".ytp-chapters-container .ytp-chapter-hover-container").length > 1) return; // есть главы
     const list = await globalThis.__ytcsFirstComments?.(id).catch(() => null);
-    if (!list || vid() !== id || !on.marks) return;
+    if (!list) return void setTimeout(() => asked === id && (asked = null), 15000); // сбой — спросим ещё раз
+    if (vid() !== id || !on.marks) return;
     globalThis.__ytcsNotes?.extra?.(id, C.marksOf(list, v.duration));
   }
   document.addEventListener("pointerover", (e) => e.target.closest?.(".ytp-progress-bar-container") && void loadMarks(), { passive: true, capture: true });

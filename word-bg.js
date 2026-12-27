@@ -9,10 +9,11 @@
 
 import { serverSettings } from "./bot-settings.js";
 
+import { keepAlive } from "./keep-alive.js";
 export const WORD_PATH = "/api/word";
 export const WORD_STORE = "wordExact"; // { ключ: { w, n, p, t } }
 export const WORD_KEEP = 300; // столько ответов помним
-export const WORD_TIMEOUT_MS = 35000;
+export const WORD_TIMEOUT_MS = 80000;
 
 const line = (s, cap) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, cap);
 
@@ -81,6 +82,7 @@ export async function exactWord(m) {
     if (!baseUrl || !token) return wordResult(403);
     let status = 0;
     let data = null;
+    const release = keepAlive(); // бот может просыпаться до минуты
     const signal = AbortSignal.timeout(WORD_TIMEOUT_MS);
     try {
       const r = await fetch(baseUrl + WORD_PATH, {
@@ -93,6 +95,8 @@ export async function exactWord(m) {
       data = await r.json().catch(() => null);
     } catch (e) {
       status = signal.aborted ? -1 : 0;
+    } finally {
+      release();
     }
     const res = wordResult(status, data);
     if (res.ok) await save(key, res);

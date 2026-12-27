@@ -360,12 +360,25 @@ export class GroqProxy {
 //    (наоборот, добавляет запросов и усугубляет OTPM), помогает только пауза.
 const limitText = (e) => String(e?.message || e || "");
 
-/** Сколько Groq велит ждать: «try again in 20.4s» / «try again in 1.5s». */
+/** «try again in 20.4s», «7m12s», «1h2m3s» → секунды; нет — null. */
+function retrySeconds(e) {
+  const m = limitText(e).match(/try again in\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!s))?\s*(?:([\d.]+)\s*s)?/i);
+  return m && (m[1] || m[2] || m[3]) ? (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (parseFloat(m[3]) || 0) : null;
+}
+
+/** Кончился лимит на СУТКИ: ждать минуту и повторять бесполезно. */
+export const isDailyLimitError = (e) => /per day|\bTPD\b|\bRPD\b/i.test(limitText(e));
+export function dailyLimitText(e) {
+  const min = Math.ceil((retrySeconds(e) || 0) / 60);
+  const when = !min ? "Попробуйте позже" : min < 60 ? `Вернётся примерно через ${min} мин` : `Вернётся примерно через ${Math.round(min / 60)} ч`;
+  return `Бесплатный запас ИИ на сегодня кончился (бот и расширение делят его). ${when}.`;
+}
+
+/** Сколько Groq велит ждать: «try again in 20.4s» / «try again in 1m5s». */
 export function retryAfterMs(e, fallbackMs) {
-  const m = limitText(e).match(/try again in\s*([\d.]+)\s*s/i);
   const fallback = fallbackMs || 6000;
-  if (!m) return fallback;
-  const sec = parseFloat(m[1]);
+  const sec = retrySeconds(e);
+  if (sec === null) return fallback;
   if (!Number.isFinite(sec) || sec <= 0) return fallback;
   return Math.min(Math.max(2000, (sec + 1) * 1000), 120000);
 }

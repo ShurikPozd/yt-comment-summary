@@ -62,6 +62,9 @@ export function sendBackup({ manual = false } = {}) {
     } catch (e) {
       st.err = e?.name === "AbortError" ? "Бот не ответил за 90 с (просыпается?) — попробую позже" : String(e?.message || e);
     }
+    // пока отправляли, автокопию могли выключить — переключатель берём свежий
+    const { [AUTO_BACKUP_KEY]: now = {} } = await chrome.storage.local.get(AUTO_BACKUP_KEY);
+    st.on = now.on !== false;
     await chrome.storage.local.set({ [AUTO_BACKUP_KEY]: st });
     return st;
   })().finally(() => (running = null));

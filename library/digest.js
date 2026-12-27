@@ -104,6 +104,7 @@ const stale = () => !dg.at || Date.now() - dg.at > DIGEST_STALE;
 // только если вкладка YouTube уже открыта (чтобы ради числа на вкладке не
 // открывать фоновую)
 async function autoRefresh() {
+  if (Date.now() - (dg.triedAt || 0) < 5 * 60e3) return; // только что пробовали и не вышло
   if (!dg.ready || dg.loading || !stale() || document.visibilityState === "hidden") return;
   if (!shown()) {
     const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*"] }).catch(() => []);
@@ -123,6 +124,7 @@ const ERR = {
 export async function refreshDigest({ auto = false } = {}) {
   if (dg.loading) return;
   dg.loading = true;
+  dg.triedAt = Date.now();
   dg.error = "";
   dg.progress = 0;
   renderStatus();

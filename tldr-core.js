@@ -10,7 +10,7 @@
 // Готовый пересказ кешируется по videoId в chrome.storage.local — кеш общий:
 // пересказали в окне на ленте — в панели он уже готов, и наоборот.
 
-import { extractJson, sleep, retryAfterMs, isOutputLimitError, isRateLimitError, isSizeLimitError } from "./groq.js";
+import { extractJson, sleep, retryAfterMs, isOutputLimitError, isRateLimitError, isSizeLimitError, isDailyLimitError, dailyLimitText } from "./groq.js";
 import {
   TLDR_PART_SYSTEM,
   tldrPartUser,
@@ -199,7 +199,7 @@ async function ask(messages, { proxy, pacer, estIn, estOut, maxTokens, stream = 
       return out;
     } catch (e) {
       if (e?.cancelled || signal.aborted) throw cancelledError();
-      if (tries >= 3 || isSizeLimitError(e)) throw e;
+      if (tries >= 3 || isSizeLimitError(e) || isDailyLimitError(e)) throw e;
       if (isOutputLimitError(e)) {
         const w = Math.max(30000, retryAfterMs(e, 30000));
         note(`Бесплатный лимит ИИ занят — жду ~${Math.round(w / 1000)} с и повторю…`);
@@ -331,6 +331,7 @@ export function tldrErrorText(e) {
       ? "YouTube не ответил — проверьте интернет и попробуйте ещё раз."
       : "YouTube не отдал субтитры. Обновите страницу (F5) и попробуйте ещё раз.";
   }
+  if (isDailyLimitError(e)) return dailyLimitText(e);
   if (isOutputLimitError(e) || isRateLimitError(e)) {
     return "Бесплатный лимит ИИ на эту минуту закончился (бот и расширение делят один ключ). Подождите минуту и попробуйте ещё раз.";
   }

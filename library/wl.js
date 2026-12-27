@@ -10,6 +10,7 @@
 
 import { icon } from "../sidepanel/icons.js";
 import { useCatalog } from "./catalog.js";
+import { toast } from "./digest.js";
 import { loadQueue, qmsg, renderQueueSide } from "./queue-view.js";
 import { $, esc, nf, state, videosWord } from "./state.js";
 import { kv } from "./store.js";
@@ -133,7 +134,7 @@ async function wlRestore() {
   if (back.length === wl.backup.ids.length) {
     wl.backup = null;
     await chrome.storage.local.remove("wlBackup");
-    wl.error = "Вернул. Чтобы библиотека увидела их снова — «Плейлисты» → «Обновить».";
+    toast("Видео возвращены. Чтобы библиотека увидела их снова — «Плейлисты» → «Обновить».");
   } else {
     wl.backup = { ...wl.backup, ids: wl.backup.ids.filter((id) => !back.includes(id)) };
     await chrome.storage.local.set({ wlBackup: wl.backup });

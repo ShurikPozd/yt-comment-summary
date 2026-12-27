@@ -85,6 +85,7 @@
     if (id === vid) return;
     vid = id;
     loadedFor = null;
+    fails = retryAt = 0;
     segs = [];
     reverted.clear();
     offered.clear();
@@ -93,9 +94,11 @@
     void load();
   }
 
+  let fails = 0;
+  let retryAt = 0; // служба не ответила — ждём всё дольше, а не долбим раз в секунду
   async function load() {
     const id = vid;
-    if (!id || !prefs.ready || !prefs.on || loadedFor === id || !alive()) return;
+    if (Date.now() < retryAt || !id || !prefs.ready || !prefs.on || loadedFor === id || !alive()) return;
     loadedFor = id;
     let r = null;
     try {
@@ -105,7 +108,8 @@
     }
     if (vid !== id) return;
     if (!r?.ok) {
-      loadedFor = null; // сбой сети — попробуем при следующей проверке
+      loadedFor = null; // сбой сети — попробуем ещё, с паузой
+      retryAt = Date.now() + [3000, 10000, 30000, 60000][Math.min(fails++, 3)];
       return;
     }
     segs = (r.segments || []).map((s) => ({ ...s, mode: prefs.cats[s.cat] || "off" })).sort((a, b) => a.start - b.start);
@@ -182,6 +186,7 @@
     const { end, ids } = chainEnd(s);
     const d = v.duration;
     const from = v.currentTime;
+    globalThis.__ytcsAutoSeek = Date.now(); // не ваша перемотка (intro.js)
     v.currentTime = Number.isFinite(d) && end >= d - 0.3 ? d : end;
     showNotice("skipped", s, ids);
     notice.saved = savedStat(v, from);
@@ -367,6 +372,7 @@
     // предложение «Пропустить» для сегмента «только на полосе»
     const d = v.duration;
     const from = v.currentTime;
+    globalThis.__ytcsAutoSeek = Date.now();
     v.currentTime = Number.isFinite(d) && s.end >= d - 0.3 ? d : s.end;
     savedStat(v, from);
     hideNotice();

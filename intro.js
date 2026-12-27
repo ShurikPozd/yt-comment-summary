@@ -210,6 +210,7 @@
       }
       lastT = to;
       if (adShowing() || !vid || cur.id !== vid) return;
+      if (Date.now() - (globalThis.__ytcsAutoSeek || 0) < 1000) return; // перемотали мы: вставка (sponsor.js) или место (resume.js)
       if (globalThis.__ytcsLookup?.seeking?.()) return; // «Перевод слова»: повтор фразы и возврат на место
       if (Date.now() - userAt > 1500) {
         // YouTube сразу после нас вернул начало (своё место по истории) — пропускаем ещё раз

@@ -103,10 +103,11 @@
   let navAt = 0;
   let emptiedAt = 0;
   let metaAt = 0;
+  let metaId = null; // чьи это метаданные: из мини-плеера YouTube ролик разворачивается без новых
   function loaded(v) {
     const el = video();
     if (!el || el.readyState < 1) return false;
-    return v.first || metaAt > v.boundary;
+    return v.first || metaId === v.id || metaAt > v.boundary;
   }
 
   function startVisit() {
@@ -167,6 +168,7 @@
 
   function seek(el, t) {
     ourSeek = true;
+    globalThis.__ytcsAutoSeek = Date.now(); // не ваша перемотка (intro.js)
     el.currentTime = t;
   }
 
@@ -247,6 +249,7 @@
       (e) => {
         if (!mine(e)) return;
         metaAt = Date.now();
+        if (type === "loadedmetadata") metaId = curId();
         if (!visit || visit.id !== curId()) startVisit();
         tryRestore();
         guard(e.target);
@@ -269,7 +272,9 @@
   document.addEventListener(
     "emptied",
     (e) => {
-      if (mine(e)) emptiedAt = Date.now();
+      if (!mine(e)) return;
+      emptiedAt = Date.now();
+      metaId = null;
     },
     true
   );

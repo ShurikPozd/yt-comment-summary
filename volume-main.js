@@ -29,6 +29,14 @@
     document.dispatchEvent(new CustomEvent("ytcs-vol:info", { detail: JSON.stringify(info) }));
   });
 
+  document.addEventListener("ytcs-vol:unmute", () => {
+    try {
+      player()?.unMute?.();
+    } catch (err) {
+      /* останется без звука — включат кнопкой плеера */
+    }
+  });
+
   document.addEventListener("ytcs-vol:set", (e) => {
     const vol = Number(e.detail);
     if (!Number.isFinite(vol) || vol < 0 || vol > 100) return;

@@ -18,6 +18,7 @@ import { serverSettings } from "./bot-settings.js";
 import { runTldr, loadTldr, parseTldr, tldrCopyText, tldrErrorText } from "./tldr-core.js";
 
 export const TLDR_PORT = "ytcs-tldr";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Бюджет лимитов фона: пересказы и анализ комментариев (analyze-bg.js). У панели свой,
 // о запросах они сообщают друг другу ("ai:spent").
@@ -50,7 +51,7 @@ async function transcriptFor(vid, tabId, signal) {
   const tabs = [];
   if (tabId != null) tabs.push(tabId);
   try {
-    for (const t of await chrome.tabs.query({ url: ["https://www.youtube.com/*"] })) if (t.id !== tabId && !t.discarded) tabs.push(t.id);
+    for (const t of await chrome.tabs.query({ url: ["https://www.youtube.com/*"] })) if (t.id !== tabId && !t.discarded && !t.frozen) tabs.push(t.id);
   } catch (e) {
     /* без вкладок */
   }
@@ -58,7 +59,7 @@ async function transcriptFor(vid, tabId, signal) {
   for (const id of tabs.slice(0, 3)) {
     if (signal.aborted) throw new Error("cancelled");
     try {
-      const r = await chrome.tabs.sendMessage(id, { type: "yt:transcript-for", videoId: vid });
+      const r = await Promise.race([chrome.tabs.sendMessage(id, { type: "yt:transcript-for", videoId: vid }), sleep(25000)]); // вкладка уснула — не ждём вечно
       if (r?.ok) return r.transcript;
       if (r?.error) {
         lastErr = new Error(r.error);
@@ -131,10 +132,12 @@ globalThis.chrome?.runtime?.onConnect.addListener((port) => {
     if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return;
     if (msg.type === "cancel") {
       const job = jobs.get(vid);
-      if (job) {
-        job.ac.abort();
-        jobs.delete(vid);
-      }
+      if (!job) return;
+      job.ports.delete(port);
+      mine.delete(vid);
+      if (job.ports.size) return; // этот же пересказ ждут в другой вкладке
+      job.ac.abort();
+      jobs.delete(vid);
       return;
     }
     if (msg.type !== "start" && msg.type !== "attach") return;

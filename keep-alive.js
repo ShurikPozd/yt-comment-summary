@@ -3,6 +3,9 @@
 let users = 0;
 let timer = 0;
 
+/** Идёт долгая работа — перезапускать расширение сейчас нельзя. */
+export const isBusy = () => users > 0;
+
 /** Держит фон живым, пока не вызвали возвращённую функцию. */
 export function keepAlive() {
   users++;

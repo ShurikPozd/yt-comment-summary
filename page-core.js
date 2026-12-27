@@ -221,5 +221,25 @@
     return Boolean(m && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top);
   }
 
-  globalThis.__ytcsPage = { underMini, openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  /** Низ шапки вместе с закреплённой под ней полосой тем. */
+  function headerBottom() {
+    let y = 0;
+    for (const el of document.querySelectorAll("#masthead-container, #frosted-glass, #chips-wrapper")) {
+      const r = el.getBoundingClientRect();
+      if (r.height && r.top <= 60 && r.bottom < 240 && getComputedStyle(el).position === "fixed") y = Math.max(y, r.bottom);
+    }
+    return y;
+  }
+
+  /** Едет ли элемент вместе со страницей: не внутри закреплённого блока и не в своей прокрутке. */
+  function withPage(el) {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement || n.getRootNode()?.host) {
+      const cs = getComputedStyle(n);
+      if (cs.position === "fixed" || cs.position === "sticky") return false;
+      if (/auto|scroll/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) return false;
+    }
+    return true;
+  }
+
+  globalThis.__ytcsPage = { underMini, headerBottom, withPage, openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
 })();

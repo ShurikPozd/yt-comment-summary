@@ -350,6 +350,7 @@
       ui.root.querySelector(".state").innerHTML = `<span>Перейти можно после рекламы</span>`;
       return;
     }
+    globalThis.__ytcsResume?.userSeek?.(); // иначе после F5 место «вернулось» бы обратно
     v.currentTime = Math.max(0, r.t);
     // это ваше нажатие — блокировщик автозапуска не должен тут же ставить видео на паузу
     globalThis.__ytcs?.allowPlay?.();

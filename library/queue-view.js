@@ -273,8 +273,9 @@ export function onQueueGridClick(e) {
   if (top) return void qmsg({ type: "queue:top", id: top.dataset.qtop });
   const del = e.target.closest("[data-qdel]");
   if (del) {
-    del.closest(".card")?.style.setProperty("opacity", ".4");
-    return void qmsg({ type: "queue:remove", ids: [del.dataset.qdel], why: "drop" });
+    const card = del.closest(".card");
+    card?.style.setProperty("opacity", ".4");
+    return void qmsg({ type: "queue:remove", ids: [del.dataset.qdel], why: "drop" }).then((r) => r?.ok || card?.style.removeProperty("opacity"));
   }
   const play = e.target.closest("[data-play]");
   // обычный клик — в одной вкладке очереди; Ctrl/средний клик — как обычная ссылка

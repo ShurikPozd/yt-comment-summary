@@ -11,6 +11,8 @@ import {
   isInputLimitError,
   isSizeLimitError,
   isRateLimitError,
+  isDailyLimitError,
+  dailyLimitText,
 } from "../groq.js";
 import {
   SEARCH_SYSTEM,
@@ -34,6 +36,7 @@ import { FAIL_KEY, HIST_INDEX, HIST_PREFIX, PACE, estimateRequestTokens, safeSes
 import { icon, hydrateIcons } from "./icons.js";
 import { NOT_SET_UP, SHARE_KEY_PREFIX, SHARE_PATH, SHARE_TIMEOUT_MS, linkRecord, revokeResult, savedLink, shareBody, shareResult } from "../share-core.js";
 import { initSelfCheckUI } from "./selfcheck-ui.js";
+import { sure } from "../library/sure.js";
 
 hydrateIcons();
 
@@ -200,6 +203,8 @@ window.addEventListener("error", (e) => {
   showFatal("Необработанная ошибка в панели.", e.message + " @ " + (e.filename || "") + ":" + e.lineno);
 });
 window.addEventListener("unhandledrejection", (e) => {
+  // панель уже работает — из-за одной мелочи не закрываем её экраном ошибки
+  if (!document.documentElement.classList.contains("booting")) return void console.info("панель:", e.reason?.message || e.reason);
   showFatal("Ошибка в панели (promise).", e.reason?.message || String(e.reason));
 });
 
@@ -407,7 +412,7 @@ async function wakeServer() {
   const abortTimer = setTimeout(() => ctrl.abort(), 90000);
   try {
     const r = await fetch(`${base}/healthz`, { cache: "no-store", signal: ctrl.signal });
-    server.status = r.ok ? "ok" : "down";
+    server.status = r.ok || r.status === 503 ? "ok" : "down"; // 503 — беда с Telegram, ИИ отвечает
   } catch (e) {
     server.status = "down";
   } finally {
@@ -562,6 +567,7 @@ function friendlyError(e) {
   LAST_RAW_ERROR = s;
   // Порядок важен: сначала выходной лимит — он самый частый, а раньше его
   // подменяли текстом про входные токены.
+  if (isDailyLimitError(e)) return dailyLimitText(e);
   if (isOutputLimitError(e)) {
     const wait = retryAfterMs(e, 0);
     const tail = wait ? ` Подождать нужно ~${Math.round(wait / 1000)} с.` : "";
@@ -704,10 +710,19 @@ function flushAutoSave() {
   void saveSettings(true);
 }
 
+// Свои поля панели; остальное в settings ведут другие страницы — берём из хранилища свежим, не затираем
+const OWN_SETTINGS = ["baseUrl", "token", "model", "maxComments", "lang", "theme", "collectMode", "thumbTemplate", "commentOrder", "noAutoplay", "hideProgress"];
+async function storeSettings(keys = OWN_SETTINGS) {
+  const { settings: cur = {} } = await chrome.storage.local.get("settings");
+  const next = { ...state.settings, ...cur };
+  for (const k of keys) next[k] = state.settings[k];
+  await chrome.storage.local.set({ settings: next });
+}
+
 async function saveSettings(showFeedback = true) {
   readSettingsFromFields();
   applyTheme();
-  await chrome.storage.local.set({ settings: state.settings });
+  await storeSettings();
   const serverChanged = proxy.baseUrl !== state.settings.baseUrl || proxy.token !== state.settings.token;
   proxy.baseUrl = state.settings.baseUrl;
   proxy.token = state.settings.token;
@@ -818,7 +833,10 @@ async function loadFor(videoId) {
   state.fail = obj[FAIL_KEY]?.vid === videoId && !jobHere() ? obj[FAIL_KEY].error : null;
   renderJob();
   state.meta = obj[`meta:${videoId}`] || (switched ? null : state.meta);
-  state.comments = obj[`comments:${videoId}`] || [];
+  // те же комментарии — тот же массив: список не перерисовывается под мышью
+  const fresh = obj[`comments:${videoId}`] || [];
+  const old = state.comments || [];
+  if (switched || old.length !== fresh.length || fresh.some((c, i) => c.id !== old[i].id || c.likes !== old[i].likes || c.text !== old[i].text)) state.comments = fresh;
   const comments = state.comments;
   const summary = unpackSummary(obj[`summary:${videoId}`], comments) || (await loadHistory(videoId, comments));
   if (seq !== loadSeq) return;
@@ -911,6 +929,7 @@ function renderHeader() {
       : "https://www.youtube.com" + cu
     : `https://www.youtube.com/results?search_query=${encodeURIComponent(m.channelName || "")}`;
   const avatar = $("channel-avatar");
+  avatar.style.visibility = ""; // у прошлого канала могла не открыться
   avatar.src = m.channelAvatar || "";
   avatar.hidden = !m.channelAvatar; // без аватарки не оставляем пустое место
   avatar.onerror = () => (avatar.style.visibility = "hidden");
@@ -2604,8 +2623,11 @@ function setEmptyState(iconName, title, text, extra = "") {
     ${extra ? `<div class="empty-extra">${extra}</div>` : ""}`;
 }
 
+let refreshSeq = 0; // переключили вкладку, пока ждали прежнюю, — старый вызов выходит
 async function refreshFromActiveTab() {
+  const seq = ++refreshSeq;
   const tab = await findActiveVideoTab();
+  if (seq !== refreshSeq) return;
   // вкладка, за которой следит панель: сообщения от других вкладок YouTube
   // (канал в фоне, другое окно) не должны сбрасывать панель
   state.tabId = tab?.id ?? null;
@@ -2621,6 +2643,7 @@ async function refreshFromActiveTab() {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const reply = await chrome.tabs.sendMessage(tab.id, { type: "yt:meta-query" });
+      if (seq !== refreshSeq) return;
       if (reply?.videoId) {
         await loadFor(reply.videoId);
         if (reply.meta && state.videoId === reply.videoId) {
@@ -2633,6 +2656,7 @@ async function refreshFromActiveTab() {
     } catch (e) {
       // контент-скрипт ещё не инициализирован — пробуем ещё пару раз
       await sleep(700);
+      if (seq !== refreshSeq) return;
     }
   }
   // контент-скрипт так и не ответил: расширение установлено/обновлено после открытия вкладки
@@ -2726,6 +2750,9 @@ function bindEvents() {
   });
   $("btn-restart").addEventListener("click", async () => {
     if (!state.videoId) return;
+    // страница не отвечает — собранное не стираем
+    const alive = await findActiveVideoTab().then((t) => t?.id && chrome.tabs.sendMessage(t.id, { type: "yt:meta-query" })).catch(() => null);
+    if (!alive) return showToast("Не получилось связаться со страницей — обновите вкладку с видео (F5).");
     cancelAnalysis("Анализ прерван: комментарии собираются заново.");
     const quick = parseInt($("quick-max").value, 10);
     if (Number.isFinite(quick)) {
@@ -2770,8 +2797,7 @@ function bindEvents() {
       state.settings.maxComments = Math.min(2000, Math.max(10, quick));
       $("set-max").value = state.settings.maxComments;
       // сохраняем только лимит — недосохранённые правки в настройках не трогаем
-      void chrome.storage.local
-        .set({ settings: { ...state.settings } })
+      void storeSettings(["maxComments"])
         .catch(() => {})
         .then(() => analyze());
     } else {
@@ -3000,7 +3026,8 @@ function bindEvents() {
       $("ask-suggest").classList.toggle("hidden", r.value !== "ask");
     })
   );
-  $("btn-clear-history").addEventListener("click", async () => {
+  $("btn-clear-history").addEventListener("click", async (e) => {
+    if (!sure(e.currentTarget, "Точно очистить?")) return;
     const n = await clearHistory();
     $("history-status").textContent = n ? `Удалено сводок: ${n}` : "История пуста";
     void renderHistoryList();
@@ -3153,6 +3180,12 @@ async function main() {
     if (area !== "local" || !changes.settings?.newValue) return;
     const nv = changes.settings.newValue;
     for (const key of ["noAutoplay", "hideProgress"]) state.settings[key] = Boolean(nv[key]);
+    // всё, что ведут другие страницы, — как в хранилище
+    for (const key of new Set([...Object.keys(state.settings), ...Object.keys(nv)])) {
+      if (OWN_SETTINGS.includes(key)) continue;
+      if (key in nv) state.settings[key] = nv[key];
+      else delete state.settings[key];
+    }
     // пропуск рекламных вставок ведёт sponsor-settings.js — только не затираем
     for (const key of ["sponsorSkip", "sponsorCats"]) state.settings[key] = nv[key];
     state.settings.channelSpeed = nv.channelSpeed; // скорость по каналам — channel-speed.js

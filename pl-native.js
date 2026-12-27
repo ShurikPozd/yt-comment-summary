@@ -243,7 +243,7 @@
   let n = 0;
   function look() {
     const my = ++n;
-    for (const ms of [120, 300, 600, 1000, 1600, 2500, 4000])
+    for (const ms of [120, 300, 600, 1000, 1600, 2500, 4000, 6000, 9000, 13000])
       setTimeout(() => {
         if (my !== n) return;
         const sh = sheet();

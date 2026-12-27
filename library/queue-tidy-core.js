@@ -39,7 +39,7 @@ export function playability(html) {
   if (st === "OK" || st === "AGE_CHECK_REQUIRED" || st === "CONTENT_CHECK_REQUIRED" || st === "LIVE_STREAM_OFFLINE") return "ok";
   if (st === "ERROR") return "gone";
   if (st === "UNPLAYABLE") return "blocked";
-  if (st === "LOGIN_REQUIRED") return AGE.test(rest) ? "ok" : "private";
+  if (st === "LOGIN_REQUIRED") return AGE.test(rest) ? "ok" : /private|приватн|закрыт\w* доступ|с ограниченным доступом/i.test(rest) ? "private" : null; // «подтвердите, что вы не бот» — не повод убирать
   return null;
 }
 

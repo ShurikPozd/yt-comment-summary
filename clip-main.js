@@ -394,9 +394,9 @@
         } else {
           // окно клипа ещё открыто (или видео стояло) — не даём плееру запуститься самому
           const until = Date.now() + 2500;
-          while (Date.now() < until && !mine.closing) {
+          while (Date.now() < until && !mine.closing && !mine.watched) {
             await sleep(150);
-            if (videoEl() && !videoEl().paused) videoEl().pause();
+            if (!mine.watched && videoEl() && !videoEl().paused) videoEl().pause();
           }
           if (mine.closing && saved.preview !== null) {
             // окно закрыли, пока плеер возвращался к отрезку, — туда, где смотрели
@@ -579,6 +579,9 @@
       run(req).catch((err) => post(req.id, { type: "error", code: err?.code || "fail", message: String(err?.message || err) }));
     }
   });
+
+  // нажали «Смотреть» в окне клипа — видео играет, больше его не останавливаем
+  document.addEventListener("ytcs-clip-play", () => running && (running.watched = true));
 
   // ушли на другое видео посреди клипа — останавливаемся; место в видео не трогаем,
   // звук и качество возвращаем (restore)

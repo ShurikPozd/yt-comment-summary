@@ -223,6 +223,7 @@
     if (r == null || !v) return;
     inputAt = Date.now();
     // до 2× — через плеер, чтобы и в меню YouTube была та же скорость
+    cur.chosen = r;
     if (r <= YT_MAX) document.dispatchEvent(new CustomEvent("ytcs-speed:set", { detail: String(r) }));
     if (!core.same(v.playbackRate, r)) v.playbackRate = r;
     showNotice("rate");
@@ -247,6 +248,7 @@
         return;
       }
       cur.userChose = true;
+      cur.chosen = rate;
       cur.target = null;
       if (cur.live || !enabled) return;
       if (!cur.known) cur.pending = rate;
@@ -458,6 +460,8 @@
         cur.appliedAt = Date.now();
         setRate(cur.target);
       }
+    } else if (adWas && !ad && cur.chosen > YT_MAX && core.same(rateOf(mainVideo() || {}), cur.chosen) === false) {
+      setRate(cur.chosen); // выше 2× ставили мы — YouTube после рекламы сам её не вернёт
     }
     adWas = ad;
     tick();

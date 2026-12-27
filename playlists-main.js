@@ -283,7 +283,9 @@
         if (o.lockupViewModel?.contentId) {
           const l = o.lockupViewModel;
           const s = JSON.stringify(l);
-          const thumb = (s.match(/https:\/\/i\.ytimg\.com\/[^"]+?\.(?:jpg|webp)/) || [])[0] || "";
+          // кадр видео открывается и без подписи; обложка, собранная YouTube или вами (pl_c), — только с ней
+          const cover = (s.match(/https:\/\/i\d?\.ytimg\.com\/[^"]+/) || [])[0] || "";
+          const thumb = /\/vi(?:_webp)?\//.test(cover) ? cover.split("?")[0] : cover;
           const lines = [...s.matchAll(/"content":"([^"]{1,60})"/g)].map((m) => m[1]);
           let count = null; // «683 видео» на обложке
           (function badge(o) {

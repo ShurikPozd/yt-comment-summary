@@ -669,6 +669,8 @@
   }
 
   // ---------- открыть / закрыть ----------
+  // вошли во весь экран или вышли — окно осталось бы под видео
+  document.addEventListener("fullscreenchange", () => close());
   function close() {
     if (!ui) return;
     const cur = ui;
@@ -943,6 +945,8 @@
   // когда Short оказался на экране, одним запросом; после сохранения — сразу.
   const savedCache = new Map();
   let savedAsking = null;
+  let savedFails = 0;
+  let savedWait = 0; // после сбоя не спрашиваем раньше этого времени
   // ids: какие видео; saved: true/false — знаем точно, null — забыть и спросить заново
   function markSaved(ids, saved) {
     for (const id of ids) saved === null ? savedCache.delete(id) : savedCache.set(id, saved);
@@ -959,11 +963,18 @@
       st.textContent = SHORTS_CSS;
       (document.head || document.documentElement).appendChild(st);
     }
-    if (savedCache.has(id) || savedAsking) return; // по одному запросу; следующий — на следующем тике
+    if (savedCache.has(id) || savedAsking || Date.now() < savedWait) return; // по одному запросу; следующий — на следующем тике
     savedAsking = id;
     call("list", { videoIds: [id] }, 15000)
-      .then((rows) => savedCache.set(id, rows.some((r) => r.contains)))
-      .catch(() => savedCache.set(id, false)) // не вошли в аккаунт и т. п. — остаётся «Сохранить», по кругу не спрашиваем
+      .then((rows) => {
+        savedFails = 0;
+        savedCache.set(id, rows.some((r) => r.contains));
+      })
+      .catch((e) => {
+        // не вошли в аккаунт — остаётся «Сохранить», по кругу не спрашиваем; сбой сети — спросим ещё, всё реже
+        if (e?.code === "loggedout" || e?.code === "denied") return void savedCache.set(id, false);
+        savedWait = Date.now() + Math.min(60000, 3000 * 2 ** savedFails++);
+      })
       .finally(() => {
         savedAsking = null;
         syncShort();

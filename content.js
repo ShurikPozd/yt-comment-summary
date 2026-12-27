@@ -661,10 +661,15 @@
     return segments.length ? { segments, chapters: [], source: "timedtext" } : null;
   }
 
+  const transcriptNodes = () => [...document.querySelectorAll("transcript-segment-view-model, ytd-transcript-segment-renderer")];
+  const transcriptSign = (nodes) => nodes.slice(0, 5).map((n) => n.textContent.replace(/\s+/g, " ").trim()).join("|");
+  let staleTranscript = ""; // начало расшифровки, открытой у прошлого видео
+  document.addEventListener("yt-navigate-start", () => (staleTranscript = transcriptSign(transcriptNodes())));
   async function transcriptFromDom(id) {
     if (OUR_EMBED || location.pathname !== "/watch" || videoIdFromUrl() !== id) return null;
-    const read = () => [...document.querySelectorAll("transcript-segment-view-model, ytd-transcript-segment-renderer")];
+    const read = transcriptNodes;
     let nodes = read();
+    if (nodes.length && transcriptSign(nodes) === staleTranscript) return null; // осталась от прошлого видео
     let opened = null;
     if (!nodes.length) {
       // кнопки «Показать расшифровку» нет — значит, у видео нет субтитров
@@ -673,6 +678,7 @@
       btn.click();
       opened = true;
       for (let i = 0; i < 40 && !(nodes = read()).length; i++) await sleep(250);
+      if (videoIdFromUrl() !== id) return null; // ушли на другое видео — расшифровка уже его
     }
     const segments = [];
     for (const n of nodes) {
@@ -978,7 +984,7 @@
         setTimeout(() => {
           if (currentVideoId !== id) return;
           const again = extractMeta();
-          if (again && (again.channelName !== meta?.channelName || again.title !== meta?.title || again.duration !== meta?.duration)) {
+          if (again && (again.channelName !== meta?.channelName || again.title !== meta?.title || again.duration !== meta?.duration || again.channelAvatar !== meta?.channelAvatar)) {
             void storeMeta(again);
           }
         }, delay);

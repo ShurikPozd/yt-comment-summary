@@ -35,6 +35,8 @@
   const cache = new Map(); // `${vid}|${lang}` → [{s, e, text, tr}]
 
   const player = () => document.getElementById("movie_player");
+  let movedAt = 0; // когда мышь двигали на самом деле
+  document.addEventListener("pointermove", (e) => (e.movementX || e.movementY) && (movedAt = Date.now()), { capture: true, passive: true });
   const video = () => player()?.querySelector("video.html5-main-video") || player()?.querySelector("video") || null;
   const alive = () => {
     try {
@@ -118,16 +120,23 @@
       ui.host = host;
       // клики по плашке не должны ставить видео на паузу/запускать и разворачивать на весь экран
       for (const t of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) host.addEventListener(t, (e) => e.stopPropagation());
-      ui.box.addEventListener("mouseenter", () => {
-        ui.hover = true;
+      // пауза — только когда мышь двигали: строка сама появляется под неподвижной и меняет ширину
+      const hold = () => {
+        if (ui.held) return;
+        ui.held = true;
         const v = video();
         if (v && !v.paused && !v.ended) {
           v.pause();
           ui.hoverPaused = true;
         }
+      };
+      ui.box.addEventListener("mouseenter", () => {
+        ui.hover = true;
+        if (Date.now() - movedAt < 300) hold();
       });
+      ui.box.addEventListener("mousemove", (e) => (e.movementX || e.movementY) && hold());
       ui.box.addEventListener("mouseleave", () => {
-        ui.hover = false;
+        ui.hover = ui.held = false;
         const v = video();
         if (ui.hoverPaused && !ui.locked && v?.paused) v.play().catch(() => {});
         ui.hoverPaused = false;
@@ -270,6 +279,25 @@
     return JSON.parse(t);
   }
 
+  function keep(key, cues) {
+    cache.set(key, cues);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
+  }
+  async function again(s, key, orig) {
+    for (const wait of [10000, 30000, 60000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (st !== s) return;
+      const trans = await getJson(core.trackUrl(s.url, s.plan.tr)).then(core.parseJson3, () => []);
+      if (st !== s) return;
+      if (!trans.length) continue;
+      s.cues = core.pairCues(orig, trans);
+      keep(key, s.cues);
+      return render(true);
+    }
+  }
+  // не вышло — через полминуты ещё раз, до трёх раз за видео
+  const fail = (s) => Object.assign(s, { state: "fail", failAt: Date.now(), fails: (s.fails || 0) + 1 });
+
   async function load(s) {
     const key = `${s.vid}|${target}`;
     try {
@@ -287,8 +315,8 @@
           if (st !== s) return;
         }
         cues = core.pairCues(orig, trans);
-        cache.set(key, cues);
-        if (cache.size > 8) cache.delete(cache.keys().next().value);
+        if (trans.length) keep(key, cues);
+        else void again(s, key, orig); // перевода пока нет — идёт оригинал, перевод спросим ещё
       }
       if (st !== s) return;
       s.cues = cues;
@@ -299,7 +327,7 @@
       render(true);
       kick();
     } catch (e) {
-      if (st === s) s.state = "fail"; // тихо: без субтитров видео смотрится как обычно
+      if (st === s) fail(s); // тихо: без субтитров видео смотрится как обычно
     } finally {
       if (s.primed) {
         s.primed = false;
@@ -355,7 +383,9 @@
       s.state = cache.has(`${s.vid}|${target}`) ? "load" : "url";
       if (s.state === "load") void load(s);
     }
+    if (s.state === "fail" && s.plan && s.fails < 3 && Date.now() - s.failAt > 30000) Object.assign(s, { state: "url", tries: 0, primedAt: 0 });
     if (s.state === "url") {
+      if (player()?.classList.contains("ad-showing")) return; // на рекламе попытки не тратим
       if (info.url) {
         s.url = info.url;
         s.state = "load";
@@ -367,7 +397,7 @@
       if (!v || v.readyState < 2) return;
       if (s.primedAt && Date.now() - s.primedAt < PRIME_WAIT_MS) return;
       if (s.tries >= PRIME_TRIES) {
-        s.state = "fail";
+        fail(s);
         if (s.primed) toMain("ytcs-ds:restore");
         s.primed = false;
         mark("ytcs-ds-prime", false);

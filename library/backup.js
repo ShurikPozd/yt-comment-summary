@@ -13,6 +13,7 @@ import { useCatalog } from "./catalog.js";
 import { loadQueue, qmsg, renderQueueSide } from "./queue-view.js";
 import { $, esc, inPlWord, nf, state, videosWord } from "./state.js";
 import { kv } from "./store.js";
+import { sure } from "./sure.js";
 import { ago } from "./view-lib.js";
 
 const FORMAT = "ytcs-backup";
@@ -83,8 +84,17 @@ async function restore(mode) {
   const items = d.queue
     .filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x?.id || ""))
     .map((x) => ({ id: x.id, title: x.title, channel: x.channel, len: x.len, short: x.short, t: d.queuePos?.[x.id] || 0 }));
-  if (mode === "replace" && state.queue.length) await qmsg({ type: "queue:remove", ids: state.queue.map((x) => x.id) });
+  const fail = (text) => {
+    bk.err = text;
+    render();
+  };
+  const before = mode === "replace" ? state.queue.slice() : [];
+  if (before.length && !(await qmsg({ type: "queue:remove", ids: before.map((x) => x.id) }))?.ok) return fail("Не получилось заменить очередь — обновите страницу и попробуйте ещё раз.");
   const r = await qmsg({ type: "queue:add", items });
+  if (!r?.ok) {
+    if (before.length) await qmsg({ type: "queue:add", items: before.map((x) => ({ ...x, t: state.qpos[x.id] || 0 })) }); // вернуть, как было
+    return fail("Очередь из файла не добавилась — обновите страницу и попробуйте ещё раз.");
+  }
   if ($("#bk-opts")?.checked) {
     // настройки — свои, секрет бота оставляем тот, что уже есть
     const cur = (await chrome.storage.local.get("settings")).settings || {};
@@ -231,7 +241,9 @@ document.addEventListener("click", (e) => {
   else if (a === "cancel") {
     bk.file = null;
     render();
-  } else if (a === "add" || a === "replace") void restore(a);
+  } else if (a === "add" || a === "replace") {
+    if (a === "add" || !state.queue.length || sure(e.target.closest("[data-bk]"), "Точно заменить?")) void restore(a);
+  }
 });
 document.addEventListener("change", (e) => {
   if (e.target.matches?.("[data-bk-auto]")) {

@@ -248,6 +248,7 @@
     return m ? m[0] : s.slice(0, 200);
   };
   async function offer(items) {
+    const id = curId();
     offerAbout = {};
     try {
       const keys = (items || []).map((r) => `tldr:${r.id}`);
@@ -259,8 +260,15 @@
     } catch (e) {
       /* расширение обновилось — без строк «о чём» */
     }
-    drawOffer(items);
+    // пока спрашивали, видео могли запустить снова или уйти с него
+    if (curId() === id && video()?.ended) drawOffer(items);
   }
+  // видео пошло снова (клавиша, таймкод в комментариях) — подборка поверх него не нужна
+  document.addEventListener("play", (e) => {
+    if (!offerHost || e.target !== video()) return;
+    hideOffer();
+    offerPageStyle();
+  }, true);
   function drawOffer(items) {
     hideOffer();
     const player = document.querySelector("#movie_player");
@@ -355,13 +363,16 @@
   // ---------- где остановились ----------
   let lastSent = { id: null, t: -1 };
   let nearEnd = null;
+  // место и конец рекламы — не место и не конец видео
+  const adShowing = () => Boolean(document.querySelector("#movie_player")?.classList.contains("ad-showing"));
   function savePos(force = false) {
     const id = curId();
     const v = video();
-    if (!id || !v || !inQueue(id) || !(v.currentTime > 0)) return;
+    if (!id || !v || !inQueue(id) || !(v.currentTime > 0) || adShowing()) return;
     const len = Number.isFinite(v.duration) ? v.duration : 0;
     const atEnd = len && v.currentTime >= len - Math.max(15, len * 0.03);
     if (atEnd) nearEnd = id;
+    else if (nearEnd === id) nearEnd = null; // отмотали назад — досматривают
     const t = atEnd ? 0 : Math.floor(v.currentTime); // досмотрели — следующий раз с начала
     if (!force && lastSent.id === id && Math.abs(lastSent.t - t) < 4) return;
     lastSent = { id, t };
@@ -379,7 +390,7 @@
   document.addEventListener(
     "ended",
     (e) => {
-      if (e.target !== video()) return;
+      if (e.target !== video() || adShowing()) return;
       const id = curId();
       if (!inQueue(id)) return;
       const how = opts.autoNext ? true : "offer"; // по умолчанию — только предложить следующее
@@ -650,7 +661,7 @@
     return document.querySelector("ytd-watch-flexy #secondary-inner") || document.querySelector("ytd-watch-flexy #secondary");
   }
 
-  function render() {
+  function render(force = false) {
     // пока тянут плитку, галерею не перестраиваем (место просмотра пишется раз в 5 с) — дорисуем после
     if (drag?.on) return void (drag.dirty = true);
     const id = curId();
@@ -705,7 +716,7 @@
       </button>`;
     };
     const done = doneId === id && !inQueue(id);
-    host.shadowRoot.innerHTML = `<style>${CSS}</style>
+    const html = `<style>${CSS}</style>
       <div class="box" role="region" aria-label="Очередь">
         <div class="head">
           <div class="ttl"><b>Очередь</b><span>${i >= 0 ? `${i + 1} из ${total}` : total ? `${total} видео` : "больше ничего нет"}${leftAll ? ` · осталось\u00a0≈\u00a0${fmtDur(leftAll)}` : ""}</span></div>
@@ -737,6 +748,11 @@
             : ""
         }
       </div>`;
+    // место просмотра пишется раз в 5 с: на экране ничего не сменилось — панель не пересобираем,
+    // иначе под мышью мигают обложки и пропадает начатый щелчок
+    if (host.isSame === html && !force) return;
+    host.isSame = html;
+    host.shadowRoot.innerHTML = html;
     const list = host.shadowRoot.querySelector(".list");
     // новое видео — галерея с начала; то же — оставляем, где листали
     if (list) list.scrollTop = host.dataset.cur !== id ? 0 : keepScroll;
@@ -1061,7 +1077,7 @@
     ghost?.remove();
     ghost = null;
     if (commit && d.target) void moveTo(d.ids, d.target.before);
-    else render(); // отмена — всё как было (и то, что пришло, пока тянули)
+    else render(true); // отмена — всё как было (и то, что пришло, пока тянули)
   }
 
   // Esc — отменить перетаскивание (раньше, чем Esc снимет выбор)
@@ -1153,7 +1169,7 @@
       text(card?.querySelector("#video-title, .yt-lockup-metadata-view-model__title, h3 a, h3, .shortsLockupViewModelHostMetadataTitle")) ||
       globalThis.__ytcsPage?.cleanTitle(a.getAttribute("aria-label"), { label: true }) ||
       "";
-    const channel = text(card?.querySelector("ytd-channel-name a, #channel-name a, .yt-content-metadata-view-model__metadata-row a, .yt-content-metadata-view-model__metadata-text"));
+    const channel = text(card?.querySelector("ytd-channel-name a, #channel-name a, .yt-content-metadata-view-model__metadata-row a, .yt-content-metadata-view-model__metadata-text, [class*='ContentMetadataViewModelMetadataText']"));
     const badge = [...(card?.querySelectorAll(".yt-badge-shape__text, .badge-shape-wiz__text, ytd-thumbnail-overlay-time-status-renderer #text, badge-shape") || [])]
       .map(text)
       .find((x) => /^\d+(:\d+)+$/.test(x));

@@ -7,6 +7,7 @@ import {
   isInputLimitError,
   isOutputLimitError,
   isRateLimitError,
+  isDailyLimitError,
   isSizeLimitError,
   normalizeSummary,
   retryAfterMs,
@@ -359,6 +360,7 @@ export async function runAnalysis({ comments, lang, proxy, pacer, signal, onUpda
       // OTPM (лимит ВЫХОДНЫХ токенов) дроблением НЕ лечится: меньше входа —
       // не меньше выхода, а запросов станет больше и OTPM только усугубится.
       // Лечится паузой на минутное окно (Groq сам пишет, сколько ждать).
+      if (isDailyLimitError(e)) throw e;
       if (isOutputLimitError(e)) {
         const waitMs = Math.max(30000, retryAfterMs(e, 30000));
         note(`Бесплатный лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`);
@@ -416,7 +418,7 @@ export async function runAnalysis({ comments, lang, proxy, pacer, signal, onUpda
     } catch (pe) {
       if (pe?.cancelled || signal.aborted) throw pe;
       // размер не лечится следующими частями — дальше пробовать бессмысленно
-      if (isSizeLimitError(pe) || nodes.length === 1) throw pe;
+      if (isSizeLimitError(pe) || isDailyLimitError(pe) || nodes.length === 1) throw pe;
       partsFailed++;
       lastPartError = pe;
       // не warn: сбой части обработан (панель покажет «разобрано N из M частей») и не должен
@@ -468,6 +470,7 @@ export async function runAnalysis({ comments, lang, proxy, pacer, signal, onUpda
       );
       break;
     } catch (fe) {
+      if (isDailyLimitError(fe)) throw fe;
       if (isOutputLimitError(fe) && finTry < 3) {
         const waitMs = Math.max(30000, retryAfterMs(fe, 30000));
         note(`Осталась общая сводка, лимит ИИ занят — жду ~${Math.round(waitMs / 1000)} с, затем повтор…`);

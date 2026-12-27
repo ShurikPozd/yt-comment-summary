@@ -129,7 +129,8 @@ async function checkBot(server, update) {
     } finally {
       clearTimeout(t);
     }
-    if (!r.ok) return item("bot", "fail", `Сервер ответил ошибкой ${r.status}.`, "Загляните в панель Render: сервис мог упасть или ещё разворачивается. Повторите проверку через пару минут.");
+    // 503 — у бота не в порядке Telegram, а ИИ может работать: спросим его самого
+    if (!r.ok && r.status !== 503) return item("bot", "fail", `Сервер ответил ошибкой ${r.status}.`, "Загляните в панель Render: сервис мог упасть или ещё разворачивается. Повторите проверку через пару минут.");
   } catch (e) {
     return item("bot", "fail", "Сервер не отвечает.", "Проверьте интернет и что сервер запущен. Если он только что просыпался — повторите проверку.");
   } finally {
@@ -366,6 +367,10 @@ export async function runSelfCheck({ auto = false, server = null, repairEmbed = 
   } finally {
     await tabs.close();
   }
+  // тихая проверка попала на обрыв связи — это не поломка расширения
+  const pics = report.items.find((x) => x.id === "thumbs");
+  if (auto && pics?.status === "fail" && /нет связи|не ответил/.test(pics.text || ""))
+    report.items = report.items.map((x) => (x.status === "fail" ? item(x.id, "skip", "Не было связи с интернетом — проверим позже.") : x));
   report.running = false;
   report.ms = Date.now() - startedAt;
   onUpdate(report);

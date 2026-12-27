@@ -350,6 +350,8 @@
     const n = core.cleanVol(p);
     if (n == null || !mainVideo()) return;
     inputAt = Date.now();
+    // звук был выключен, а вы прибавляете — включаем, иначе число растёт, а тишина остаётся
+    if (askVol()?.muted && n > (levelNow() ?? 0)) document.dispatchEvent(new CustomEvent("ytcs-vol:unmute"));
     applyVol(n);
     cur.userChose = true;
     cur.target = null;

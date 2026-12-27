@@ -330,6 +330,117 @@
     look(from);
   }
 
+  // ---------- слой кнопок после листания ----------
+  // На время листания YouTube делает слой прозрачным и возвращает его, только когда лента совсем
+  // замрёт: ролик уже играет, а кнопок нет секунду-две (инерция тачпада — дольше, иногда и насовсем).
+  // Ролик встал на место, и кнопки в нём уже его — показываем сразу. Поехал дальше — снова как у YouTube.
+  const calm = { timer: 0, y: null, at: 0, till: 0 };
+  const calmCss = document.createElement("style");
+  calmCss.textContent = `html[data-ytcs-scalm] ytd-shorts #experiment-overlay { opacity: 1 !important; }`;
+  const restless = () => {
+    clearInterval(calm.timer);
+    calm.timer = 0;
+    calm.y = null;
+    delete root.dataset.ytcsScalm;
+  };
+  function settle() {
+    const layer = inShorts() && [...document.querySelectorAll("ytd-shorts #experiment-overlay")].find((x) => visible(x));
+    if (!layer) return void (inShorts() ? delete root.dataset.ytcsScalm : restless());
+    const now = performance.now();
+    if (layer.style.opacity !== "0") return void (now > calm.till && restless()); // YouTube вернул сам
+    const y = layer.getBoundingClientRect().top;
+    if (calm.y === null || Math.abs(y - calm.y) > 1) {
+      calm.y = y;
+      calm.at = now;
+      delete root.dataset.ytcsScalm;
+      return;
+    }
+    const over = layer.querySelector(OVER);
+    const ready = over && (!over.classList.contains(HIDE) || over.classList.contains(EARLY));
+    if (now - calm.at < 120 || Math.abs(y) > innerHeight / 5 || !ready) return;
+    if (!calmCss.isConnected) root.append(calmCss);
+    root.dataset.ytcsScalm = "";
+  }
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target?.id !== "shorts-container" || !inShorts()) return;
+      calm.till = performance.now() + 1500;
+      if (root.dataset.ytcsScalm !== undefined) settle();
+      calm.timer ||= setInterval(settle, 50);
+    },
+    { capture: true, passive: true }
+  );
+
+  // ---------- клавиши: Esc, Enter, пробел ----------
+  // Esc закрывает комментарии, Enter открывает. Пробел YouTube в Shorts принимает, но на паузу не ставит
+  // (K при этом работает) — если за ним ничего не произошло, нажимаем K. Починят у себя — вмешиваться не будем.
+  const PANEL = "ytd-shorts #anchored-panel ytd-engagement-panel-section-list-renderer[visibility='ENGAGEMENT_PANEL_VISIBILITY_EXPANDED']";
+  const field = (el) => Boolean(el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || ""));
+  const panelOpen = () => [...document.querySelectorAll(PANEL)].find((x) => x.getClientRects().length);
+  // открыто меню или окно — своё или YouTube: клавиши его
+  const busy = () =>
+    Boolean(globalThis.__ytcsOverlayOpen?.()) ||
+    [...document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, yt-sheet-view-model")].some((x) => x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
+  /** Закрыть комментарии; пишете комментарий — сперва выйти из поля. true — было что закрывать. */
+  function closePanel() {
+    const panel = inShorts() && !busy() && panelOpen();
+    if (!panel) return false;
+    const at = document.activeElement;
+    if (field(at) && !panel.contains(at)) return false; // поиск YouTube
+    if (field(at)) at.blur();
+    else panel.querySelector("#visibility-button button")?.click();
+    return true;
+  }
+  globalThis.__ytcsShortsEsc = closePanel; // во весь экран Esc ведёт escape.js
+  function openComments() {
+    const bar = [...document.querySelectorAll("ytd-shorts reel-action-bar-view-model")].find((x) => visible(x));
+    const all = [...(bar?.querySelectorAll(":scope > button-view-model button") || [])];
+    const btn = all.find((b) => /comment|коммент/i.test(b.ariaLabel || "")) || all[0];
+    btn?.click();
+    return Boolean(btn);
+  }
+  let byTab = false; // фокус переводили клавишей Tab — тогда Enter и пробел нажимают то, что в фокусе
+  window.addEventListener("pointerdown", () => (byTab = false), { capture: true, passive: true });
+  let space = null; // пробел нажат: ролик и стоял ли он
+  const nowVideo = () => [...document.querySelectorAll("ytd-shorts video")].find((v) => visible(v));
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Tab") byTab = true;
+      if (!e.isTrusted || !inShorts() || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const at = e.composedPath()[0];
+      const eat = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (e.key === "Escape") return void (!e.repeat && !document.fullscreenElement && closePanel() && eat());
+      const own = at?.closest?.("a, button, [role='button']");
+      if (e.code === "Space" && e.repeat && space) return void (space.held = true);
+      if ((e.key !== "Enter" && e.code !== "Space") || e.repeat || field(at) || (own && byTab) || busy()) return;
+      if (e.key === "Enter") return void (!panelOpen() && openComments() && eat());
+      const v = nowVideo();
+      space = v && v.played.length ? { v, paused: v.paused, held: false } : null;
+      if (own && space) eat(); // щёлкнули «Нравится», потом пробел — это пауза, а не ещё раз «Нравится»
+    },
+    true
+  );
+  window.addEventListener(
+    "keyup",
+    (e) => {
+      if (e.code !== "Space" || !space) return;
+      const { v, paused, held } = space;
+      space = null;
+      if (e.composedPath()[0]?.closest?.("a, button, [role='button']")) e.preventDefault();
+      if (held) return;
+      setTimeout(() => {
+        if (!inShorts() || !visible(v) || v.paused !== paused) return; // YouTube справился сам
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", keyCode: 75, which: 75, bubbles: true, cancelable: true }));
+      }, 40);
+    },
+    true
+  );
+
   const read = (s) => {
     on = s?.xShortsClear !== false;
     if (!on) finish?.();

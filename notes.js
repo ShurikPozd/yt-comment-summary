@@ -326,7 +326,10 @@
         // поле заметки открыто, а фокус увёл плеер (YouTube сам ставит его на себя при паузе):
         // печатное, Backspace, Enter и Esc — всё равно в поле, а не в клавиши плеера
         // (но не при открытом меню по правому щелчку, ctxmenu.js: стрелки, Enter и Esc — его)
-        if (!where && ed.open && !globalThis.__ytcsCtxMenu?.isOpen?.() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || /^(Enter|Escape|Backspace|Delete)$/.test(e.key))) {
+        // (и не когда печатают в поле самого YouTube — поиск, комментарий)
+        const other = e.composedPath()[0];
+        const typing = other?.isContentEditable || /^(input|textarea|select)$/i.test(other?.tagName || "");
+        if (!where && !typing && ed.open && !globalThis.__ytcsCtxMenu?.isOpen?.() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || /^(Enter|Escape|Backspace|Delete)$/.test(e.key))) {
           const inp = ed.root.querySelector("input");
           if (type === "keydown" && e.key.length === 1) {
             e.preventDefault();

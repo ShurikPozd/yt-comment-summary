@@ -586,6 +586,7 @@
     if (v.currentTime < ui.start - 0.25 || v.currentTime >= ui.end - 0.25) v.currentTime = ui.start;
     ui.want = null;
     globalThis.__ytcs?.allowPlay?.(); // это ваше нажатие — автостоп не мешает
+    document.dispatchEvent(new CustomEvent("ytcs-clip-play")); // clip-main.js после клипа больше не держит паузу
     v.play().catch(() => {});
     ui.previewing = true;
     setPlayBtn(true);
@@ -1034,6 +1035,10 @@
     globalThis.__ytcsPlaylists?.close?.(); // одно окно за раз — иначе спорят за клавиши
     const v = video();
     if (!v) return false;
+    if (document.querySelector("#movie_player")?.classList.contains("ad-showing")) {
+      globalThis.__ytcsPageToast?.("Идёт реклама — клип можно вырезать сразу после неё");
+      return false;
+    }
     const host = document.createElement("div");
     host.id = "ytcs-clip";
     const root = host.attachShadow({ mode: "open" });

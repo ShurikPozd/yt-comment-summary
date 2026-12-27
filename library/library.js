@@ -17,7 +17,7 @@ import { loadQueue, onQueueGridClick, refreshTabsCount } from "./queue-view.js";
 import { $, EMBED, SORTS, STALE, esc, state } from "./state.js";
 import { kv } from "./store.js";
 import { more, renderSide, renderSync, update } from "./view-lib.js";
-import { closeWatch, openWatch, watchHere } from "./watch.js";
+import { closeWatch, openWatch, watch, watchHere } from "./watch.js";
 import { yt } from "./youtube.js";
 import "./cover-actions.js"; // «Превью» и «О чём видео» на обложках
 import "./digest.js"; // «Подписки» — дайджест новых видео из подписок
@@ -39,6 +39,7 @@ export function saveHash() {
   if (state.view !== "lib") h.set("v", state.view);
   if (state.q.trim()) h.set("q", state.q.trim());
   if (state.pl && state.view === "lib") h.set("pl", state.pl);
+  if (watch.on && watch.id) h.set("w", watch.id); // открытое видео — после F5 вернётся
   const s = h.toString();
   history.replaceState(null, "", location.pathname + location.search + (s ? `#${s}` : ""));
 }
@@ -285,6 +286,7 @@ document.addEventListener(
 for (const el of document.querySelectorAll("[data-icon]")) el.innerHTML = icon(el.dataset.icon, { size: Number(el.dataset.size) || 16 });
 
 // ---------- старт ----------
+const startW = new URLSearchParams(location.hash.slice(1)).get("w"); // сразу: дальше адрес перепишут
 readHash();
 // очередь (chrome.storage) и каталог (IndexedDB) читаем одновременно — сетка появляется раньше
 const [, cached] = await Promise.all([loadQueue(), kv("catalog").catch(() => null)]);
@@ -294,6 +296,5 @@ update();
 // каталог обновляем сами, только когда смотрят плейлисты (а не очередь сразу после сбора вкладок)
 state.cached = cached;
 maybeSync();
-const startW = new URLSearchParams(location.hash.slice(1)).get("w");
 if (startW && !EMBED) openWatch(startW, state.view);
 $("#q").focus();
