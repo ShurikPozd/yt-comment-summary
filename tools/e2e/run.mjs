@@ -505,6 +505,10 @@ await step("Alt+Shift+S, которую Chrome не узнал из-за рас�
   const was = await swEval(auto);
   await press("Z", "KeyS", 90);
   must(await until(W, "document.querySelector('#ytcs-playlists')", 8000), "окно «Сохранить в плейлисты» не открылось");
+  await sleep(350);
+  const lay = await evalIn(W, `(() => { const q = document.getElementById("ytcs-playlists").shadowRoot, d = q.querySelector(".dlg").getBoundingClientRect(), v = document.getElementById("movie_player").getBoundingClientRect();
+    return { free: Math.max(0, Math.min(d.left, v.right) - v.left) / v.width, hole: q.querySelector(".bg").style.clipPath, w: d.width, out: d.right > innerWidth }; })()`);
+  must(lay.free >= 0.55 && /evenodd/.test(lay.hole) && lay.w >= 379 && !lay.out, `окно закрывает видео: ${JSON.stringify(lay)}`);
   for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
   must(await until(W, "!document.querySelector('#ytcs-playlists')", 5000), "окно не закрылось по Esc");
   await press("Л", "KeyK", 75);
@@ -1366,6 +1370,36 @@ await step("Shorts: чужие и незагруженные комментар�
   await evalIn(Z, "window.__cp.fail()");
   must(await until(Z, own, 15000), "пустая панель не загрузилась");
   return "чужие → свои, пустая → свои";
+});
+await step("Shorts: пробел — пауза, удержание — 2× (shorts.js)", async () => {
+  const Z = shortsTab.sid;
+  await evalIn(Z, `(async () => {
+    const v = document.createElement("video");
+    v.id = "e2e-reel-video"; v.muted = true; v.loop = true; v.src = "/e2e/media.wav?d=60"; v.style.cssText = "position:absolute;left:0;top:0;width:200px;height:200px";
+    document.querySelectorAll("ytd-shorts video").forEach((x) => x.remove()); // пустое видео стенда
+    document.querySelector("ytd-shorts").append(v);
+    window.__sp = [];
+    for (const t of ["mousedown", "mouseup"]) document.addEventListener(t, (e) => window.__sp.push(t + (e.target === v ? "" : "?")));
+    document.addEventListener("keydown", (e) => e.code === "KeyK" && window.__sp.push("K"));
+    await v.play();
+  })()`);
+  must(await until(Z, "document.getElementById('e2e-reel-video').played.length", 5000), "стенд: ролик не играет");
+  await evalIn(Z, "document.activeElement?.blur()");
+  const key = (type, autoRepeat = false) => b.send("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32, autoRepeat }, Z);
+  const hold = async (ms) => {
+    await evalIn(Z, "void (window.__sp.length = 0)");
+    await key("rawKeyDown");
+    await sleep(ms);
+    await key("rawKeyDown", true);
+    await key("keyUp");
+    await sleep(200);
+    return evalIn(Z, "window.__sp.join()");
+  };
+  const long = await hold(650);
+  must(long === "mousedown,mouseup", `удержание: ${long}`);
+  const short = await hold(80);
+  must(short === "mousedown,mouseup,K", `короткое нажатие: ${short}`);
+  return "удержание не ставит на паузу, короткое ставит";
 });
 await b.send("Target.closeTarget", { targetId: shortsTab.targetId });
 

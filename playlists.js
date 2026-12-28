@@ -140,7 +140,7 @@
     .bg { position: absolute; inset: 0; background: rgba(8, 8, 10, .55);
       -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .2s ease-out; }
     .dlg { --z: 1; zoom: var(--z); position: relative; display: flex; flex-direction: column; gap: 14px;
-      width: min(480px, calc((100vw - 32px) / var(--z))); max-height: calc((100vh - 32px) / var(--z));
+      width: min(480px, calc(var(--w, 100vw - 32px) / var(--z))); max-height: calc((100vh - 32px) / var(--z));
       padding: 20px; border-radius: 18px; background: rgba(28, 28, 30, .95);
       -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
       box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .07);
@@ -148,6 +148,7 @@
       transition: opacity .18s ease-out, transform .26s cubic-bezier(.23, 1, .32, 1); }
     @media (min-width: 1600px) and (min-height: 860px) { .dlg { --z: 1.2; } }
     @media (min-width: 2200px) and (min-height: 1150px) { .dlg { --z: 1.45; } }
+    .wrap.aside { justify-items: start; } /* рядом с видео — место ставит beside() */
     .wrap.open .bg { opacity: 1; }
     .wrap.open .dlg { opacity: 1; transform: none; }
     .dlg > * { flex-shrink: 0; }
@@ -671,6 +672,61 @@
     }
   }
 
+  // ---------- окно не закрывает видео ----------
+  // На странице есть ролик — окно встаёт сбоку от него, а в размытом фоне под ролик вырез: можно смотреть дальше.
+  const GAP = 24;
+  const EDGE = 16;
+  /** Видео на экране: { x, y, r, b, radius } или null (нет его, или почти всё прокручено). */
+  function stage() {
+    const sel = location.pathname.startsWith("/shorts/") ? "ytd-shorts #shorts-player" : location.pathname === "/watch" ? "#movie_player" : null;
+    if (!sel) return null;
+    const full = document.fullscreenElement;
+    const top = full ? 0 : Math.max(0, document.querySelector("#masthead-container")?.getBoundingClientRect().bottom || 0);
+    for (const el of document.querySelectorAll(sel)) {
+      const q = el.getBoundingClientRect();
+      const s = { x: Math.max(0, q.left), y: Math.max(top, q.top), r: Math.min(innerWidth, q.right), b: Math.min(innerHeight, q.bottom), radius: 0 };
+      if (!q.width || !q.height || s.r - s.x < q.width / 2 || s.b - s.y < q.height / 2) continue;
+      for (let p = el, i = 0; p && i < 6; p = p.parentElement, i++) s.radius = Math.max(s.radius, parseFloat(getComputedStyle(p).borderTopLeftRadius) || 0);
+      return s;
+    }
+    return null;
+  }
+  /** Куда поставить окно шириной w рядом с видео s: { left, width }, { center } или null — видео всё равно не видно. */
+  function beside(s, w, W) {
+    const min = Math.min(w, 380);
+    if ((W - w) / 2 >= s.r + EDGE || (W + w) / 2 <= s.x - EDGE) return { center: true }; // и так не мешает
+    const right = W - s.r - EDGE * 2;
+    const left = s.x - EDGE * 2;
+    if (right >= min || left >= min) {
+      const onRight = right >= min; // там же, где кнопка «Сохранить»
+      const width = Math.min(w, onRight ? right : left);
+      const gap = Math.min(GAP, (onRight ? right : left) - width + EDGE);
+      return { width, left: onRight ? s.r + gap : s.x - gap - width };
+    }
+    // места сбоку нет (широкий экран, весь экран, узкое окно) — к правому краю, если больше половины видео останется видно
+    const width = [w, min].find((k) => W - EDGE - k - s.x >= (s.r - s.x) * 0.55);
+    return width ? { width, left: W - EDGE - width } : null;
+  }
+  function arrange(cur) {
+    const { wrap } = cur;
+    const s = stage();
+    const dlg = wrap.querySelector(".dlg");
+    const at = s && beside(s, 480 * (parseFloat(getComputedStyle(dlg).zoom) || 1), wrap.clientWidth);
+    const aside = Boolean(at?.width);
+    wrap.classList.toggle("aside", aside);
+    wrap.style.paddingLeft = aside ? `${at.left}px` : "";
+    wrap.style.paddingRight = aside ? "0" : "";
+    wrap.style.setProperty("--w", aside ? `${at.width}px` : "100vw - 32px");
+    let hole = "";
+    if (at) {
+      const { x, y, r, b } = s;
+      const k = Math.min(s.radius, (r - x) / 2, (b - y) / 2);
+      const arc = (dx, dy) => `a${k} ${k} 0 0 1 ${dx} ${dy}`;
+      hole = `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0ZM${x + k} ${y}H${r - k}${arc(k, k)}V${b - k}${arc(-k, k)}H${x + k}${arc(-k, -k)}V${y + k}${arc(k, -k)}Z")`;
+    }
+    if (cur.hole !== hole) wrap.querySelector(".bg").style.clipPath = cur.hole = hole;
+  }
+
   // ---------- открыть / закрыть ----------
   // вошли во весь экран или вышли — окно осталось бы под видео
   document.addEventListener("fullscreenchange", () => close());
@@ -681,6 +737,7 @@
     cur.wrap.classList.remove("open");
     cur.wrap.style.pointerEvents = "none";
     window.removeEventListener("keydown", onKeys, true);
+    clearInterval(cur.watch);
     setTimeout(() => cur.host.remove(), 220);
     cur.prevFocus?.focus?.({ preventScroll: true });
   }
@@ -774,6 +831,7 @@
             })
             .catch(() => {});
     root.querySelector(".bg").addEventListener("click", close);
+    wrap.addEventListener("click", (e) => e.target === wrap && close()); // щелчок по видео в вырезе
     root.querySelector(".x").addEventListener("click", close);
     root.querySelector(".go").addEventListener("click", () => (ui?.tune ? endTune() : apply()));
     root.querySelector(".back").addEventListener("click", () => void endTune());
@@ -810,6 +868,8 @@
     for (const t of ["click", "mousedown", "pointerdown", "dblclick"]) wrap.addEventListener(t, (e) => e.stopPropagation());
     window.addEventListener("keydown", onKeys, true);
     render();
+    arrange(mine);
+    mine.watch = setInterval(() => arrange(mine), 150); // окно браузера, комментарии, прокрутка — видео сдвинулось
     void wrap.offsetWidth;
     wrap.classList.add("open");
     input.focus({ preventScroll: true });

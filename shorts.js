@@ -402,7 +402,21 @@
   }
   let byTab = false; // фокус переводили клавишей Tab — тогда Enter и пробел нажимают то, что в фокусе
   window.addEventListener("pointerdown", () => (byTab = false), { capture: true, passive: true });
-  let space = null; // пробел нажат: ролик и стоял ли он
+  let space = null; // пробел нажат: ролик, стоял ли он и когда нажали
+  // Удерживаете пробел — 2×, как на странице видео. В Shorts YouTube ускоряет только при удержании мыши, поэтому
+  // говорим плееру, что держат её: и ускорение, и значок «2x» — его собственные, включаются через полсекунды.
+  const HOLD = 500;
+  const hand = { x: 0, y: 0 }; // где мышь: сдвиг дальше 10 точек плеер считает перетаскиванием
+  window.addEventListener("pointermove", (e) => inShorts() && ((hand.x = e.clientX), (hand.y = e.clientY)), { capture: true, passive: true });
+  const mouse = (el, type) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons: type === "mousedown" ? 1 : 0, clientX: hand.x, clientY: hand.y }));
+  /** Пробел отпущен (или окно ушло): вернуть обычную скорость. Возвращает, что было нажато. */
+  function release() {
+    const s = space;
+    space = null;
+    if (s) mouse(s.v.isConnected ? s.v : document, "mouseup");
+    return s;
+  }
+  window.addEventListener("blur", release);
   const nowVideo = () => [...document.querySelectorAll("ytd-shorts video")].find((v) => visible(v));
   window.addEventListener(
     "keydown",
@@ -416,12 +430,14 @@
       };
       if (e.key === "Escape") return void (!e.repeat && !document.fullscreenElement && closePanel() && eat());
       const own = at?.closest?.("a, button, [role='button']");
-      if (e.code === "Space" && e.repeat && space) return void (space.held = true);
       if ((e.key !== "Enter" && e.code !== "Space") || e.repeat || field(at) || (own && byTab) || busy()) return;
       if (e.key === "Enter") return void (!panelOpen() && openComments() && eat());
       const v = nowVideo();
-      space = v && v.played.length ? { v, paused: v.paused, held: false } : null;
-      if (own && space) eat(); // щёлкнули «Нравится», потом пробел — это пауза, а не ещё раз «Нравится»
+      release();
+      if (!v || !v.played.length) return;
+      space = { v, paused: v.paused, at: performance.now() };
+      if (own) eat(); // щёлкнули «Нравится», потом пробел — это пауза, а не ещё раз «Нравится»
+      mouse(v, "mousedown");
     },
     true
   );
@@ -429,10 +445,9 @@
     "keyup",
     (e) => {
       if (e.code !== "Space" || !space) return;
-      const { v, paused, held } = space;
-      space = null;
+      const { v, paused, at } = release();
       if (e.composedPath()[0]?.closest?.("a, button, [role='button']")) e.preventDefault();
-      if (held) return;
+      if (performance.now() - at >= HOLD) return; // держали ради 2×
       setTimeout(() => {
         if (!inShorts() || !visible(v) || v.paused !== paused) return; // YouTube справился сам
         document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", keyCode: 75, which: 75, bubbles: true, cancelable: true }));

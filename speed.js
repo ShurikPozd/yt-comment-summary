@@ -188,6 +188,9 @@
   );
   document.addEventListener("click", (e) => e.target?.closest?.(MENU) && (inputAt = Date.now()), true);
   for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => (holding = false), true);
+  document.addEventListener("keydown", (e) => e.code === "Space" && !typing(e) && (holding = true), true); // 2× и с пробела
+  document.addEventListener("keyup", (e) => e.code === "Space" && (holding = false), true);
+  window.addEventListener("blur", () => (holding = false));
   document.addEventListener(
     "keydown",
     (e) => {
