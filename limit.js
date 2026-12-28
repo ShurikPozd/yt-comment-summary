@@ -35,7 +35,7 @@
   function mainVideo() {
     const own = document.querySelector("#movie_player video.html5-main-video");
     if (own && !own.paused) return own;
-    const list = [...document.querySelectorAll("video.html5-main-video")];
+    const list = [...document.querySelectorAll("video.html5-main-video")].filter((v) => !v.closest("ytd-video-preview")); // предпросмотр на обложке — не просмотр
     return list.find((v) => !v.paused) || own || list[0] || document.querySelector("#movie_player video");
   }
   const playerOf = (v) => v?.closest(".html5-video-player") || document.getElementById("movie_player");

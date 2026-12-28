@@ -550,6 +550,23 @@ await step("кнопки на обложках рекомендаций (/watch)
 
 // «Средний щелчок — в очередь» (queue.js): колёсико гасится только над ссылкой на видео.
 // Раньше пустой адрес «без ссылки» дополнялся адресом /watch — и автопрокрутка колёсиком пропадала на всей странице.
+await step("предпросмотр у видео справа (related-preview-main.js)", async () => {
+  // окошко рисует сам YouTube — здесь проверяем, что его просят о нужном ролике и вовремя закрывают
+  await evalIn(W, `(() => {
+    window.__rp = []; const cfg = window.yt.config_; cfg.EXPERIMENT_FLAGS = cfg.EXPERIMENT_FLAGS || {};
+    window.addEventListener("yt-action", (e) => /video-preview/.test(e.detail.actionName) && window.__rp.push([e.detail.actionName.replace(/yt-|-video-preview-action/g, ""), e.detail.args[0]?.videoPreviewData.inlinePlaybackEndpoint.watchEndpoint.videoId, cfg.EXPERIMENT_FLAGS.enable_web_watch_next_imp_client]));
+  })()`);
+  const card = "[...document.querySelectorAll('ytd-watch-flexy yt-lockup-view-model')].find((x) => x.querySelector(\"a[href*='/watch?']\") && !/list=/.test(x.querySelector(\"a[href*='/watch?']\").href) && x.querySelector('yt-thumbnail-view-model'))";
+  const id = await evalIn(W, `${card}.querySelector("a[href*='/watch?']").href.match(/v=([\\w-]{11})/)[1]`);
+  await hover(W, `${card}.querySelector('yt-thumbnail-view-model')`);
+  must(await until(W, "window.__rp.length", 3000), "предпросмотр не попросили");
+  await hover(W, "document.querySelector('#movie_player')");
+  must(await until(W, "window.__rp.length > 1", 3000), "мышь ушла — предпросмотр не закрыли");
+  const got = await evalIn(W, "JSON.stringify(window.__rp)");
+  const [a, z] = JSON.parse(got);
+  must(a[0] === "open" && a[1] === id && a[2] === true && z[0] === "terminate", `события: ${got}, ждали ${id}`);
+  return id;
+});
 await step("средний щелчок мимо ссылок не гасит автопрокрутку (/watch)", async () => {
   const { queueOpts } = await swEval(`chrome.storage.local.get("queueOpts")`);
   await swEval(`chrome.storage.local.set({ queueOpts: { ...${JSON.stringify(queueOpts || {})}, intercept: true } })`);
@@ -1095,6 +1112,15 @@ await step("«Выберите плейлист»: подходящие — св
   await type("список");
   const found = await evalIn(W, order);
   must(found === "1234567", `при поиске порядок: ${found}`);
+  // «наруто» по-русски → плейлист NARUTO; и он же — набранный в другой раскладке капсом
+  const nameIt = (t) => evalIn(W, `document.querySelectorAll('#e2e-pop toggleable-list-item-view-model .ytListItemViewModelTitle')[2].textContent = ${JSON.stringify(t)}`);
+  await nameIt("NARUTO");
+  for (const q of ["Наруто", "ТФКГЕЩ", "нару"]) {
+    await type(q);
+    const got = await evalIn(W, order);
+    must(got === "3", `«${q}» → «${got}»`);
+  }
+  await nameIt("Список 3");
   await type("");
   must((await evalIn(W, order)) === "5123467", "поиск стёрли — «Подходит» не вернулось");
   // видео уже лежит в 7-м — он в самом верху, отдельным разделом; убрали прямо здесь — строка остаётся на месте

@@ -67,6 +67,8 @@
     sh.items[0]?.parentElement.classList.toggle("ytcs-plq-fit", !q.trim()); // ищут — подсказка не мешает
     let hit = run(q);
     if (q.trim() && !hit.size) hit = run(globalThis.__ytcsPage?.swapLayout(q) || q);
+    // «наруто» → NARUTO
+    if (q.trim() && !hit.size) hit = new Set(sh.items.filter((it) => globalThis.__ytcsPage?.soundsLike?.(norm(q).split(" ").filter(Boolean), titleOf(it))));
     for (const it of sh.items) it.classList.toggle("ytcs-plq-off", !hit.has(it));
     none.style.display = hit.size ? "none" : "block";
     sh.box.scrollTop = 0;

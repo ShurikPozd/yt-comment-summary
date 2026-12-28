@@ -68,8 +68,69 @@
   const RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
   const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
   const MAP = new Map([...RU].flatMap((c, i) => [[c, EN[i]], [EN[i], c]]));
+  // заглавные Х, Ъ, Ж, Э, Б, Ю, Ё на английской раскладке — это знаки с Shift; Ё на Mac — на клавише «\\»
+  [...'{}:"<>~\\|'].forEach((c, i) => MAP.set(c, "хъжэбюёёё"[i]));
   /** Текст, набранный не в той раскладке: каждая буква — та же клавиша в другой. */
   const swapLayout = (s) => [...String(s || "").toLowerCase()].map((c) => MAP.get(c) || c).join("");
+
+  // ---------- одно имя на двух языках: «Наруто» ↔ NARUTO, «Майнкрафт» ↔ Minecraft ----------
+  const CYR = {
+    а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "J", з: "z", и: "i", й: "i", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p",
+    р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "C", ш: "S", щ: "S", ъ: "", ы: "i", ь: "", э: "e", ю: "iu", я: "ia",
+  };
+  const single = (s) => s.replace(/(.)\1+/g, "$1");
+  const isCyr = (w) => /^[а-яё]+$/.test(w);
+  const isLat = (w) => /^[a-z]+$/.test(w);
+
+  /** Как слово звучит (условная запись); "" — не русское и не английское слово. */
+  function sound(w) {
+    if (isCyr(w)) return single(w.replace(/дж/g, "J").replace(/./g, (c) => (c === "J" ? c : CYR[c] ?? "")));
+    if (!isLat(w)) return "";
+    return single(
+      w
+        .replace(/tch|ch/g, "C").replace(/sch|sh/g, "S").replace(/zh|j/g, "J").replace(/kh/g, "h").replace(/ph/g, "f").replace(/th/g, "t")
+        .replace(/ck/g, "k").replace(/qu/g, "kv").replace(/x/g, "ks").replace(/ee|ea/g, "i").replace(/oo/g, "u").replace(/ow/g, "ou")
+        .replace(/c(?=[eiy])/g, "s").replace(/[cq]/g, "k").replace(/w/g, "v").replace(/y/g, "i")
+    );
+  }
+
+  // костяк: согласные и отметка гласной в начале
+  const bones = (s) => single((/^[aeiou]/.test(s) ? "." : "") + s.replace(/[aeiou]/g, ""));
+  const vowels = (s) => (s.match(/[aeiou]+/g) || []).length;
+
+  function distance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let k = 1; k <= b.length; k++) next[k] = Math.min(row[k] + 1, next[k - 1] + 1, row[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  }
+
+  /** Похоже ли звучат две записи (sound). Короткие — только одинаковые, длинные — с разницей в гласных. */
+  function alike(a, b) {
+    if (a.length < 4 || b.length < 4) return false;
+    if (a === b) return true;
+    const c = bones(a);
+    if (c.length < 4 || c !== bones(b)) return false;
+    const [x, y] = [a, b].map((s) => s.replace(/e$/, "")); // немая «e» на конце: Fortnite
+    if (Math.abs(vowels(x) - vowels(y)) > (c.length > 4 ? 1 : 0)) return false;
+    return distance(x, y) <= Math.max(x.length, y.length) * 0.34;
+  }
+  /** Название по-другому алфавиту: каждое слово запроса звучит как слово названия или как его начало (текст — уже через norm). */
+  function soundsLike(words, title) {
+    const all = String(title || "").split(" ").filter(Boolean);
+    return (
+      words.length > 0 &&
+      words.every((w) => {
+        if (!w) return false;
+        if (all.some((x) => x.includes(w))) return true;
+        const s = sound(w);
+        return s.length >= 3 && all.some((x) => isCyr(x) !== isCyr(w) && (sound(x).startsWith(s) || alike(s, sound(x))));
+      })
+    );
+  }
 
   /** Ближайший прокручиваемый по вертикали предок (сквозь границы shadow DOM), кроме самой страницы. */
   function scroller(el) {
@@ -241,5 +302,5 @@
     return true;
   }
 
-  globalThis.__ytcsPage = { underMini, headerBottom, withPage, openNow, about, peekFrames, cleanTitle, swapLayout, tailDuration, wheelThrough, healThumbs };
+  globalThis.__ytcsPage = { underMini, headerBottom, withPage, openNow, about, peekFrames, cleanTitle, swapLayout, sound, alike, bones, isCyr, soundsLike, tailDuration, wheelThrough, healThumbs };
 })();

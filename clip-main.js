@@ -416,6 +416,7 @@
 
     spoof = true;
     cap = { tracks: new Map(), formats: [], appends: 0 };
+    window.__ytcsClipBusy = true; // пока копим куски, предпросмотр справа молчит: его куски попали бы в клип
     const log = []; // для __ytcsClipDebug
     const t0 = Date.now();
     const note = (what) => log.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`);
@@ -553,6 +554,7 @@
     } finally {
       lastRun = { log, formats: summarize(cap.formats) };
       cap = null;
+      window.__ytcsClipBusy = false;
       spoof = false;
       await restore();
       running = null; // только после возврата: новый клип не пересечётся с ним

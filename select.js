@@ -62,6 +62,9 @@
     return null;
   }
   const overPreview = (path) => path.some((el) => el.tagName === "YTD-VIDEO-PREVIEW" || el.id === "video-preview");
+  // листают предпросмотр по полосе: кадр над ней не должен прятаться под нашими кружками
+  const scrubbing = (path, buttons) =>
+    path.some((el) => typeof el.className === "string" && el.className.includes("ytPlayerProgressBar")) || (buttons > 0 && overPreview(path));
 
   function thumbOf(card) {
     for (const el of card.querySelectorAll(THUMB)) {
@@ -384,7 +387,7 @@
       moveRaf = requestAnimationFrame(() => {
         moveRaf = 0;
         if (host && path.includes(host)) return; // на нашем кружке или полосе
-        const card = cardFromPath(path) || (overPreview(path) ? cardAt(pointer.x, pointer.y) : null);
+        const card = scrubbing(path, e.buttons) ? null : cardFromPath(path) || (overPreview(path) ? cardAt(pointer.x, pointer.y) : null);
         setHovered(card);
       });
   };

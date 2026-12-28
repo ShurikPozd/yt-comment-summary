@@ -16,6 +16,8 @@ for (let i = 0; i < EN.length; i++) {
   SWAP.set(EN[i], RU[i]);
   SWAP.set(RU[i], EN[i]);
 }
+// заглавные Х, Ъ, Ж, Э, Б, Ю, Ё на английской раскладке — это знаки с Shift; Ё на Mac — на клавише «\\»
+[...'{}:"<>~\\|'].forEach((c, i) => SWAP.set(c, "хъжэбюёёё"[i]));
 
 // Нормализация, слова, основы и подсветка — общие с «Поиском по речи» в плеере (words-core.js)
 const W = globalThis.__ytcsWords;

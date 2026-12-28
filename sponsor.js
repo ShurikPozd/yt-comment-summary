@@ -462,7 +462,7 @@
   // ---------- Подписки ----------
   // События <video> не всплывают, но ловятся на перехвате (capture) на document —
   // так не важно, что YouTube подменяет элемент при переходах.
-  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video");
+  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video") && !e.target.closest("ytd-video-preview"); // не предпросмотр на обложке
   for (const t of ["timeupdate", "playing", "seeked", "ratechange"]) {
     document.addEventListener(t, (e) => isMain(e) && check(), true);
   }

@@ -53,6 +53,7 @@ const ix = buildIndex(docs);
 const titles = (q) => (search(ix, q).results || []).map((r) => docs[r.d].title);
 ok(stem("котики") === "котик" && stem("cooking") === "cook" && stem("майнкрафте") === "майнкрафт", "основы слов");
 ok(swapLayout("ghbdtn") === "привет", "раскладка: буквы");
+ok(swapLayout("GHBDTN") === "привет" && swapLayout('>VJH "RHFY <JKMITT |:BR') === "юмор экран большее ёжик", "раскладка: заглавные и знаки с Shift");
 ok(titles("котики")[0] === "Котики спят на подоконнике" && !titles("котики").includes("НАРКОТИКИ VS СБЕРБАНК"), "котики — не «наркотики»");
 ok(titles("майнкрафр")[0] === "Как построить дом в Майнкрафте", "опечатка");
 ok(titles("постройка майнкрафт")[0] === "Как построить дом в Майнкрафте", "родственные основы");
@@ -2953,6 +2954,12 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(cleanTitle("Как собрать полку за 5 минут", { len: 300 }) === "Как собрать полку за 5 минут", "«за 5 минут» — часть названия");
   ok(cleanTitle("24 часа", { len: 86400 }) === "24 часа" && cleanTitle("", L) === "", "название из одной длительности остаётся");
   ok(swap("ащщв") === "food" && swap("vepsrf") === "музыка", "другая раскладка");
+  ok(swap("ТФКГЕЩ") === "naruto" && swap("NARUTO") === "тфкгещ" && swap('":BR') === "эжик", "другая раскладка: заглавные и знаки с Shift");
+  const { soundsLike: snd } = globalThis.__ytcsPage;
+  const has = (q, t) => snd(q.split(" "), t);
+  ok(has("наруто", "naruto") && has("нар", "naruto") && has("соник", "sonic") && has("майнкрафт", "minecraft") && has("naruto", "наруто клипы"), "плейлист по-другому алфавиту находится");
+  ok(has("наруто 2", "naruto 2 сезон") && !has("наруто 3", "naruto 2 сезон"), "другой алфавит: остальные слова запроса обязательны");
+  ok(!has("на", "naruto") && !has("борщ", "naruto") && !has("naruta", "naruto") && !has("", "naruto") && !snd([], "naruto"), "другой алфавит: лишнего не находит");
 
   const SG = await import("../library/suggest-core.js");
   const vid = (title, channel, ...pl) => ({ title, channel, in: pl.map((p) => [p, 0, ""]) });

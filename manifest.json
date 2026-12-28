@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Сводка комментариев YouTube",
-  "version": "0.36.6",
+  "version": "0.37.0",
   "description": "ИИ-сводка комментариев YouTube, поиск по всем плейлистам, очередь вместо сотен вкладок, клипы из видео и удобные режимы плеера.",
   "permissions": [
     "storage",
@@ -121,7 +121,8 @@
         "audioonly-main.js",
         "dualsubs-main.js",
         "pl-native-main.js",
-        "shorts-main.js"
+        "shorts-main.js",
+        "related-preview-main.js"
       ],
       "run_at": "document_idle",
       "world": "MAIN"

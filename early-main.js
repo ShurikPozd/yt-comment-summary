@@ -267,7 +267,7 @@
   }
 
   const isMainVideo = (el) =>
-    el instanceof HTMLVideoElement && (el.classList.contains("html5-main-video") || Boolean(el.closest?.("#movie_player, ytd-player")));
+    el instanceof HTMLVideoElement && !el.closest?.("ytd-video-preview") && (el.classList.contains("html5-main-video") || Boolean(el.closest?.("#movie_player, ytd-player")));
 
   // Ваше действие отпускает первый шортс. Не начатый ролик плеер Shorts по щелчку и
   // пробелу сам не запускает — просим его. Листание (колесо, ↑ ↓) просто снимает паузу.

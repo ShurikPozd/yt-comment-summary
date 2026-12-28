@@ -101,7 +101,10 @@
     const a = as(query);
     if (a.found.length || !a.words.length) return a;
     const b = as(swap(query));
-    return b.found.length ? { ...b, swapped: true } : a;
+    if (b.found.length) return { ...b, swapped: true };
+    // «наруто» → NARUTO: подсветить нечего, буквы другие
+    const near = items.filter((p) => globalThis.__ytcsPage?.soundsLike?.(a.words, norm(p.title)));
+    return near.length ? { words: [], found: near, swapped: true } : a;
   }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   // подсветка найденных слов в названии

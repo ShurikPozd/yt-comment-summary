@@ -52,7 +52,7 @@
   const player = () => document.getElementById("movie_player");
   const mainVideo = () => player()?.querySelector("video.html5-main-video") || document.querySelector("video.html5-main-video");
   const adShowing = () => Boolean(player()?.classList.contains("ad-showing"));
-  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video");
+  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video") && !e.target.closest("ytd-video-preview"); // не предпросмотр на обложке
   const videoIdNow = () => (location.pathname === "/watch" ? new URLSearchParams(location.search).get("v") : null);
   const same = (a, b) => Math.abs(Number(a) - Number(b)) < 0.001;
 

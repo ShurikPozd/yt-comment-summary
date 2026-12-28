@@ -777,7 +777,7 @@
     if (lst.undo && lst.undo.id !== id) lst.undo = null;
     renderAll();
   }
-  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video");
+  const isMain = (e) => e.target instanceof HTMLVideoElement && e.target.classList.contains("html5-main-video") && !e.target.closest("ytd-video-preview"); // не предпросмотр на обложке
   for (const t of ["loadedmetadata", "durationchange"]) {
     document.addEventListener(t, (e) => isMain(e) && (onNavigate(), renderMarks()), true);
   }

@@ -197,7 +197,7 @@
       }
       if (heldReload && (recentGesture() || allowedId === heldReload || targetVideo() !== heldReload)) heldReload = null;
       if (!(prefs.noAutoplay || heldReload) || !isWatch()) return;
-      if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player")) return;
+      if (!(v instanceof HTMLVideoElement) || !v.closest("#movie_player, ytd-player") || v.closest("ytd-video-preview")) return;
       if (recentGesture()) {
         allowedId = targetVideo() || allowedId; // это вы нажали play
         return;
