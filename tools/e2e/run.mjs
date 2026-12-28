@@ -1401,6 +1401,23 @@ await step("кнопки на обложках главной", async () => {
   return `карточек ${n}, Shorts ${shorts}, кнопки: ${va}`;
 });
 
+await step("предпросмотр Shorts на главной (related-preview-main.js)", async () => {
+  await evalIn(H, `(() => { window.__rp = []; window.addEventListener("yt-action", (e) => /video-preview/.test(e.detail.actionName) && window.__rp.push([e.detail.actionName, e.detail.args[0]])); })()`);
+  const card = "[...document.querySelectorAll('ytm-shorts-lockup-view-model')].find((x) => x.querySelector(\"a[href*='/shorts/']\") && x.querySelector('yt-thumbnail-view-model, .shortsLockupViewModelHostThumbnailContainer')?.getClientRects().length)";
+  const id = await evalIn(H, `${card}?.querySelector("a[href*='/shorts/']").href.match(/shorts\\/([\\w-]{11})/)[1]`);
+  must(id, "на главной стенда нет Shorts");
+  await hover(H, `${card}.querySelector('yt-thumbnail-view-model, .shortsLockupViewModelHostThumbnailContainer')`);
+  must(await until(H, "window.__rp.length", 3000), "предпросмотр не попросили");
+  const got = await evalIn(H, "(([, o]) => [o.videoPreviewData.inlinePlaybackEndpoint.watchEndpoint.videoId, o.videoPreviewData.navigationEndpoint.reelWatchEndpoint?.videoId, o.centerCrop, o.hideScrubber, window.yt?.config_?.EXPERIMENT_FLAGS?.enable_web_watch_next_imp_client || false].join())(window.__rp[0])");
+  must(got === [id, id, true, false, false].join(), `просьба: ${got}, ждали ${id}`);
+  await mouse(H, "mouseMoved", { x: 3, y: 3 });
+  must(await until(H, "window.__rp.some((x) => /terminate/.test(x[0]))", 3000), "мышь ушла — предпросмотр не закрыли");
+  // YouTube открывает сам (поиск): добавляем полосу и звук
+  const nat = await evalIn(H, `(() => { const c = ${card}, o = { mediaRenderer: c, thumbnail: c.querySelector('yt-thumbnail-view-model, .shortsLockupViewModelHostThumbnailContainer'), hideScrubber: true, forceMutedVolume: true, videoPreviewDurationMs: 5000, videoPreviewData: {} };
+    c.dispatchEvent(new CustomEvent("yt-action", { bubbles: true, composed: true, detail: { actionName: "yt-open-video-preview-action", args: [o] } })); return [o.hideScrubber, o.forceMutedVolume, o.videoPreviewDurationMs].join(); })()`);
+  must(nat === "false,false,", `родной предпросмотр: ${nat}`);
+  return id;
+});
 await step("«Чистая главная»: Shorts и каналы из списка спрятаны, дыр нет", async () => {
   const cards = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer';
   const ch = await evalIn(H, `(document.querySelector('${cards} .ytContentMetadataViewModelMetadataText, ${cards} .yt-content-metadata-view-model__metadata-text')?.textContent || "").trim()`);
