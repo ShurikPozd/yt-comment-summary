@@ -995,7 +995,11 @@
       send({ type: "yt:progress", videoId: id, status: "done", fetched: st.fetched, max: st.max });
       void touchVideoOrder(id);
     } else {
-      void runCollection(id, forceCollect);
+      // Shorts листают один за другим: собирать у каждого — лишние запросы рядом с теми, которыми сам YouTube
+      // грузит ролик и его комментарии. Начинаем там, где задержались
+      const wait = !forceCollect && location.pathname.startsWith("/shorts/") ? 3000 : 0;
+      if (!wait) return void runCollection(id, forceCollect);
+      setTimeout(() => currentVideoId === id && alive() && void runCollection(id, false), wait);
     }
   }
 

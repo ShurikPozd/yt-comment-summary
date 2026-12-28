@@ -174,6 +174,11 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
     if (p === "/youtubei/v1/browse/edit_playlist") return json({ status: u.searchParams.has("fail") ? "STATUS_FAILED" : "STATUS_SUCCEEDED" });
     if (p === "/youtubei/v1/playlist/get_add_to_playlist")
       return json({ contents: [{ addToPlaylistRenderer: { playlists: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ playlistAddToOptionRenderer: { playlistId: "PLe2e" + n, title: { simpleText: "Список " + n }, privacy: "PRIVATE", containsSelectedVideos: "NONE" } })) } }] });
+    // панель комментариев Shorts: «свежая» — от того ролика, который спросили
+    if (p === "/youtubei/v1/reel/reel_item_watch" && method === "POST") {
+      const id = JSON.parse(postData || "{}").playerRequest?.videoId;
+      return json({ engagementPanels: [{ engagementPanelSectionListRenderer: { targetId: "engagement-panel-comments-section", visibility: "ENGAGEMENT_PANEL_VISIBILITY_HIDDEN", content: { e2e: id } } }] });
+    }
     if (p.startsWith("/youtubei/")) return json({ responseContext: {} });
     if (p === "/oembed") return json({ title: VIDEO.title, author_name: VIDEO.channel, thumbnail_url: "" });
     if (p === "/favicon.ico" || p.startsWith("/s/")) return text("", "text/plain", 404);

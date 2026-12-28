@@ -1320,6 +1320,27 @@ await step("Shorts: колонка кнопок рядом с роликом, а
   }
   return `отступ ${wide} и ${narrow} px, комментарии: ролик ${r1.from} → ${r1.to} → ${r2.to}, ${r1.steps} шагов`;
 });
+await step("Shorts: чужие и незагруженные комментарии заменяются (shorts-main.js)", async () => {
+  const Z = shortsTab.sid;
+  // панель YouTube: комментарии рисуются из data; оборванный запрос «застревает», пока содержимое не уберут
+  await evalIn(Z, `(() => {
+    window.ytcfg = { get: (k) => ({ INNERTUBE_CONTEXT: { client: { clientName: "WEB" } } })[k] };
+    const host = document.querySelector("ytd-shorts");
+    host.insertAdjacentHTML("beforeend", '<div id="anchored-panel" class="e2e-second"><ytd-engagement-panel-section-list-renderer id="e2e-cpanel" target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED" style="display:block"><b id="contextual-info">407</b><div class="list"></div></ytd-engagement-panel-section-list-renderer></div>');
+    const p = document.getElementById("e2e-cpanel");
+    let stuck = false, d = {};
+    const draw = (id) => (p.querySelector(".list").innerHTML = id ? '<ytd-comment-thread-renderer><a href="/shorts/' + id + '?lc=abc">автор</a></ytd-comment-thread-renderer>' : "");
+    Object.defineProperty(p, "data", { get: () => d, set: (v) => { d = v; p.setAttribute("visibility", v.visibility); if (!v.content) return void (stuck = false, draw("")); if (!stuck) draw(v.content.e2e); } });
+    window.__cp = { alien: () => draw("vid00000099"), fail: () => (draw(""), (stuck = true)) };
+    window.__cp.alien();
+  })()`);
+  const own = "document.querySelector('#e2e-cpanel a')?.getAttribute('href').includes(location.pathname)";
+  must(!(await evalIn(Z, own)), "стенд: комментарии уже свои");
+  must(await until(Z, own, 5000), "чужие комментарии остались");
+  await evalIn(Z, "window.__cp.fail()");
+  must(await until(Z, own, 15000), "пустая панель не загрузилась");
+  return "чужие → свои, пустая → свои";
+});
 await b.send("Target.closeTarget", { targetId: shortsTab.targetId });
 
 // ---------- главная ----------
