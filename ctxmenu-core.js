@@ -92,7 +92,7 @@
   /**
    * Меню карточки видео или ссылки на видео в тексте.
    * ctx: { short, t (время в ссылке), here (видео этой страницы), current (открытый ролик Shorts), queue: { index } | null,
-   *        channel: «название» | "", has: { playlists, preview, tldr, archive, notes, notInterested } }
+   *        channel: «название» | "", has: { playlists, preview, tldr, archive, download, notes, notInterested } }
    */
   function videoItems(ctx = {}) {
     const has = ctx.has || {};
@@ -116,6 +116,7 @@
     if (has.preview) items.push({ key: "preview", label: "Превью обложки", icon: "preview" });
     if (has.tldr) items.push({ key: "tldr", label: "О чём видео", icon: "tldr" });
     if (has.archive) items.push({ key: "archive", label: "В архив Telegram", icon: "archive" });
+    if (has.download) items.push({ key: "download", label: ctx.short ? "Скачать Shorts" : "Скачать видео", icon: "download" });
     items.push("-");
     items.push({ key: "copy", label: "Копировать ссылку", icon: "link" });
     if (t && !ctx.short) items.push({ key: "copyT", label: `Ссылка с ${at}`, icon: "time" });
@@ -127,7 +128,7 @@
   /**
    * Меню плеера (вместо меню самого плеера YouTube).
    * ctx: { t (сейчас, с), rate («1,25×»), ab: { a, b, active, aside } | null, queue: { index } | null,
-   *        has: { frame, notes, ab, speed, speech, word }, native (есть меню YouTube) }
+   *        has: { frame, notes, ab, speed, speech, word, download }, native (есть меню YouTube) }
    */
   function playerItems(ctx = {}) {
     const has = ctx.has || {};
@@ -146,6 +147,7 @@
     if (has.speed) items.push({ key: "speed", label: "Скорость", icon: "speed", kind: "rate", value: ctx.rate || "1×" });
     if (has.speech) items.push({ key: "speech", label: "Поиск по речи", icon: "speech" });
     if (has.word) items.push({ key: "word", label: "Перевод слова", icon: "word" });
+    if (has.download) items.push({ key: "download", label: "Скачать видео", icon: "download" });
     items.push("-");
     items.push({ key: "copy", label: "Копировать ссылку", icon: "link" });
     if (t) items.push({ key: "copyT", label: `Ссылка с ${fmtTime(t)}`, icon: "time" });

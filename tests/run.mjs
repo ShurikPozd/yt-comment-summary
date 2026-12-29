@@ -1704,6 +1704,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
     const data = {};
     return { data, get: async (k) => (k in data ? { [k]: data[k] } : {}), set: async (o) => Object.assign(data, o) };
   };
+  ok(MODULES.download.files.join() === "download.js" && !MODULES.download.main, "подгрузка: у скачивания в самой странице только карточка — сборщик живёт в скрытой рамке");
   const session = mkSession();
   const L = createLoader({ scripting, session });
 
@@ -3029,6 +3030,8 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(keys(M.videoItems({ short: true, current: true, queue: { index: -1 }, channel: "Канал", has: { ...all, notInterested: false } })) === "queue - save preview tldr archive - copy channel", "открытый Shorts: без «Смотреть» и «Открыть в новой вкладке»");
   ok(keys(M.videoItems({ queue: { index: 3 }, has: {} })) === "play tab - qtop qdel - copy", "в очереди не первым — «Наверх» и «Убрать»");
   ok(keys(M.videoItems({ queue: { index: 0 }, has: {} })) === "play tab - qdel - copy", "первым в очереди — только «Убрать»");
+  ok(keys(M.videoItems({ queue: null, has: { archive: true, download: true } })) === "play tab - archive download - copy", "карточка: «Скачать видео» — рядом с сохранением");
+  ok(M.videoItems({ short: true, has: { download: true } }).find((x) => x.key === "download").label === "Скачать Shorts", "у Shorts — «Скачать Shorts»");
   const tc = M.videoItems({ here: true, t: 754, queue: { index: -1 }, has: { notes: true } });
   ok(keys(tc) === "seek note tab - queue - copy copyT" && tc[0].label === "Перейти к 12:34" && tc[1].label === "Заметка к этому месту", "таймкод этого видео: «Перейти к 12:34», «Заметка к этому месту»");
   const other = M.videoItems({ t: 90, queue: null, has: {} });
@@ -3046,6 +3049,7 @@ ok(ri.ok && ri.data === 2 && sentActions[0].action === "ACTION_REMOVE_VIDEO" && 
   ok(P({ ab: { a: 83, b: 101, active: true, aside: "1:23–1:41" } }).find((x) => x.key === "abOff").label === "Снять повтор 1:23–1:41", "повтор идёт — «Снять повтор 1:23–1:41»");
   ok(!keys(P({ t: 0 })).includes("copyT") && keys(P({ native: false })).endsWith("queue") && P({}).at(-1).label === "Меню YouTube…", "в начале видео — без «Ссылки с 0:00»; «Меню YouTube…» последним");
   ok(keys(M.playerItems({ t: 5, has: {}, queue: null, native: true })) === "copy copyT - native", "модули не встали — только ссылки и меню YouTube");
+  ok(keys(M.playerItems({ t: 5, has: { word: true, download: true }, queue: null })) === "word download - copy copyT", "плеер: «Скачать видео»");
   // место меню
   ok(J(M.place(100, 100, 260, 300, 1280, 800)) === J({ left: 100, top: 100 }), "место: у указателя");
   ok(J(M.place(1200, 700, 260, 300, 1280, 800)) === J({ left: 940, top: 400 }), "у правого нижнего края — влево и вверх");

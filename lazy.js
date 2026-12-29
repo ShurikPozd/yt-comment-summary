@@ -4,7 +4,7 @@
 // их вставляет фон (lazy-bg.js), когда окно понадобилось, — десятки миллисекунд.
 //
 // API: globalThis.__ytcsLazy.load(name) → Promise<boolean> — модуль готов
-//        (name: "clip" | "playlists" | "preview"); повторный вызов — мгновенно;
+//        (name: "clip" | "playlists" | "preview" | "download"); повторный вызов — мгновенно;
 //      .lastPlaylist() → { id, title } | null — последний плейлист из окна
 //        (для пункта «Сохранить в «…»» в меню плеера, без загрузки окна).
 // На Shorts окно плейлистов подгружается само: его кнопка «Сохранить» стоит в
@@ -12,7 +12,7 @@
 (() => {
   if (globalThis.__ytcsLazy?.alive?.()) return;
 
-  const GLOBALS = { clip: "__ytcsClip", playlists: "__ytcsPlaylists", preview: "__ytcsPreview" };
+  const GLOBALS = { clip: "__ytcsClip", playlists: "__ytcsPlaylists", preview: "__ytcsPreview", download: "__ytcsDownload" };
   const alive = () => {
     try {
       return Boolean(chrome.runtime?.id);

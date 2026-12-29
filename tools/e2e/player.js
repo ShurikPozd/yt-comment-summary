@@ -64,6 +64,27 @@
       loadVideoById: () => {},
       getPlayerResponse: () => ({ videoDetails: { videoId: id, title: cfg.title, author: cfg.channel, lengthSeconds: String(D) }, playabilityStatus: { status: "OK" } }),
     });
+    // скрытая рамка «Скачать видео» (download.js): видео грузится кусками в буфер, как на YouTube
+    if (window !== window.top)
+      Object.assign(player, {
+        getDuration: () => 3,
+        getAvailableQualityLevels: () => ["small"],
+        loadVideoById: async () => {
+          const ms = new MediaSource();
+          v.src = URL.createObjectURL(ms);
+          await new Promise((r) => ms.addEventListener("sourceopen", r, { once: true }));
+          await new Promise((r) => setTimeout(r, 1200)); // «сеть»: тест успевает посмотреть на рамку
+          const lanes = { video: ms.addSourceBuffer('video/mp4; codecs="avc1.640016"'), audio: ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"') };
+          for (const [name, sb] of Object.entries(lanes)) {
+            const bytes = await (await fetch(`/e2e/${name}.mp4`)).arrayBuffer();
+            // кусками, нарезанными где попало
+            for (let i = 0; i < bytes.byteLength; i += 3000) {
+              sb.appendBuffer(bytes.slice(i, i + 3000));
+              await new Promise((r) => sb.addEventListener("updateend", r, { once: true }));
+            }
+          }
+        },
+      });
     player.classList.add("html5-video-player", "paused-mode");
     v.addEventListener("play", () => player.classList.replace("paused-mode", "playing-mode"));
     v.addEventListener("pause", () => player.classList.replace("playing-mode", "paused-mode"));

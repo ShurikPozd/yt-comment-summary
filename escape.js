@@ -13,6 +13,7 @@
     Boolean(globalThis.__ytcsCtxMenu?.isOpen?.() || globalThis.__ytcsSpeech?.isOpen?.() || globalThis.__ytcsLookup?.isOpen?.()) ||
     Boolean(document.querySelector("#ytcs-clip, #ytcs-playlists, #ytcs-preview, .ytcs-menu.open")) ||
     inShadow("ytcs-note-editor", ".ed.show") ||
+    inShadow("ytcs-download", ".pick:not([hidden])") ||
     inShadow("ytcs-tldr", ".pop:not([hidden])"));
 
   const kb = navigator.keyboard;

@@ -1236,8 +1236,11 @@
     const parent = fs && !(fs instanceof HTMLVideoElement) ? fs : document.documentElement;
     if (toastHost.parentNode !== parent) parent.appendChild(toastHost);
     const root = toastHost.shadowRoot;
+    // в этом же углу карточка «Скачать видео» (download.js) — встаём над ней
+    const card = document.getElementById("ytcs-download")?.shadowRoot?.querySelector(".c")?.getBoundingClientRect();
+    const bottom = card?.height ? Math.round(innerHeight - card.top) + 12 : 24;
     root.innerHTML = `<style>
-      .t { position: fixed; left: 24px; bottom: 24px; z-index: 2147483001; display: flex; align-items: center; gap: 14px;
+      .t { position: fixed; left: 24px; bottom: ${bottom}px; z-index: 2147483001; display: flex; align-items: center; gap: 14px;
         max-width: min(560px, calc(100vw - 48px)); padding: 12px 12px 12px 18px; border-radius: 12px; background: #212121; color: #f1f1f1;
         font: 400 14px/1.4 Roboto, Arial, sans-serif; box-shadow: 0 8px 30px rgba(0,0,0,.35); animation: in .18s ease-out; }
       .t span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

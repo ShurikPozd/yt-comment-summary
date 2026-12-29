@@ -14,7 +14,8 @@
 //   E2E_OUT    — папка для снимков экрана при сбое (для артефактов CI);
 //   E2E_HEADFUL=1 — с окном (посмотреть глазами);
 //   E2E_EXT    — папка расширения (по умолчанию корень репозитория).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./cdp.mjs";
@@ -627,6 +628,49 @@ await step("своё меню по правому щелчку: карточка
   await sleep(400);
   must(!(await evalIn(W, ctxMenuOpen)), "Shift + правый щелчок открыл своё меню, а не меню браузера");
   return `пунктов ${keys.split(",").length}, в очереди: ${id}`;
+});
+
+// «Скачать видео» (download.js): правый щелчок → карточка → скрытая рамка собирает видео →
+// файл в загрузках. Смотреть при этом можно дальше: плеер, звук и фокус страницы не тронуты.
+await step("«Скачать видео»: карточка, ход, файл в загрузках", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ytcs-e2e-dl-"));
+  await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+  const card = (expr) => `(() => { const r = document.getElementById("ytcs-download")?.shadowRoot; const $ = (s) => r?.querySelector(s); return r ? ${expr} : null; })()`;
+  const open = async () => {
+    await rightClick(W, lockupThumb(1));
+    must((await until(W, ctxMenuOpen, 4000)).split(",").includes("download"), "в меню карточки нет «Скачать видео»");
+    await click(W, "document.getElementById('ytcs-ctxmenu').shadowRoot.querySelector('.it[data-k=download]')");
+    must(await until(W, card("!$('.pick').hidden"), 5000), "карточка скачивания не открылась");
+  };
+  try {
+    await open();
+    for (const type of ["rawKeyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, W);
+    must(await until(W, "!document.getElementById('ytcs-download')", 2000), "Esc не закрыл карточку");
+    await open();
+    must((await evalIn(W, card("$('.name').textContent"))).startsWith("Карточка"), "в карточке нет названия видео");
+    const src = await evalIn(W, "document.querySelector('#movie_player video').currentSrc");
+    await evalIn(W, "localStorage.setItem('yt-player-volume', 'моя')");
+    await click(W, "document.getElementById('ytcs-download').shadowRoot.querySelector('.go')");
+    must(await until(W, "Boolean(document.getElementById('ytcs-download-frame')?.contentWindow.__ytcsDownloadFrame)", 8000), "скрипты в скрытую рамку не встали");
+    // рамка: без звука, фокус не берёт, громкость и качество плеера в общее хранилище не пишет
+    const quiet = await evalIn(W, `(() => { const w = document.getElementById("ytcs-download-frame").contentWindow, x = w.document.createElement("video");
+      x.muted = false; w.document.body.tabIndex = 0; w.document.body.focus(); w.localStorage.setItem("yt-player-volume", "рамки");
+      return JSON.stringify([x.muted, document.activeElement?.tagName !== "IFRAME", w.localStorage.getItem("yt-player-volume"), localStorage.getItem("yt-player-volume")]); })()`);
+    must(quiet === JSON.stringify([true, true, "рамки", "моя"]), `рамка задела страницу: ${quiet}`);
+    const done = await until(W, card("/Сохранено|err/.test($('.txt').textContent + $('.c').className) && $('.txt').textContent"), 15000);
+    must(/^Сохранено в загрузки · 240p/.test(done || ""), `не скачалось: ${done || (await evalIn(W, card("$('.txt').textContent")))}`);
+    must(!(await evalIn(W, "Boolean(document.getElementById('ytcs-download-frame'))")), "скрытая рамка осталась на странице");
+    must((await evalIn(W, "document.querySelector('#movie_player video').currentSrc")) === src, "скачивание перезагрузило видео в плеере");
+    let file = null;
+    for (let i = 0; i < 30 && !file; i++, await sleep(100)) file = readdirSync(dir).find((f) => f.endsWith(".mp4"));
+    must(file, "файла в загрузках нет");
+    const bytes = readFileSync(join(dir, file));
+    must(bytes.toString("latin1", 4, 8) === "ftyp" && bytes.includes("avc1") && bytes.includes("mp4a"), "в файле нет видео или звука");
+    return `${file}, ${bytes.length} байт`;
+  } finally {
+    await evalIn(W, "localStorage.removeItem('yt-player-volume')");
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // Esc при открытом своём меню закрывает только меню: выбор карточек (select.js) остаётся

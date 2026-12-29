@@ -94,6 +94,7 @@
     tldr: SVG('<path d="M13.5 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5z"/><path d="M13.5 3.5v6h6"/><path d="M8.5 13.25h7"/><path d="M8.5 16.75h4.5"/>'),
     archive: SVG('<g transform="translate(-.75 .2)"><path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4" stroke-width="1.4"/></g>', 1.8),
     link: SVG('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
+    download: SVG('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
     time: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
     channel: SVG('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
     hide: SVG('<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'),
@@ -356,6 +357,7 @@
           speed: Boolean(globalThis.__ytcsSpeed?.step),
           speech: Boolean(globalThis.__ytcsSpeech),
           word: Boolean(globalThis.__ytcsLookup),
+          download: canDownload() && Boolean(curVid()),
         },
         // у нового встроенного плеера (слой #player-controls, «Моя библиотека») своего меню нет;
         // на самом YouTube элемент с таким id — не этот слой (как content.js: только при OUR_EMBED)
@@ -376,6 +378,7 @@
         preview: Boolean(va),
         tldr: Boolean(va),
         archive: Boolean(va?.archiveReady?.()),
+        download: canDownload(),
         notes: Boolean(globalThis.__ytcsNotes?.on()),
         // без входа в аккаунт YouTube «Не интересует» не предлагает (проверено вживую)
         notInterested: card && !OUR_EMBED && signedIn() && Boolean(ctx.card && moreButton(ctx.card)),
@@ -501,6 +504,15 @@
     return { id: ctx.id, title: ctx.title || "", channel: ctx.channel || "", len: ctx.len || 0, short: Boolean(ctx.short), t: Math.floor(t) };
   }
 
+  // «Скачать видео» — download.js: видео собирается в скрытой рамке /watch, а она открывается только на www
+  const canDownload = () => !OUR_EMBED && location.hostname === "www.youtube.com" && Boolean(globalThis.__ytcsLazy);
+  function download(ctx) {
+    globalThis.__ytcsLazy.load("download").then((ok) => {
+      if (ok && globalThis.__ytcsDownload) globalThis.__ytcsDownload.open({ videoId: ctx.id, title: ctx.title });
+      else toast("Не получилось открыть окно — обновите страницу (F5)", "err");
+    });
+  }
+
   function run(key, ctx) {
     const va = globalThis.__ytcsVideoActions;
     if (ctx.kind === "player") {
@@ -531,6 +543,8 @@
         case "qtop":
         case "qdel":
           return void queueDo(key, videoRec(pctx, t));
+        case "download":
+          return download(pctx);
         case "native":
           return openNative(ctx);
       }
@@ -564,6 +578,8 @@
         return void va?.openTldr((ctx.thumb?.isConnected && ctx.thumb) || (ctx.card?.isConnected && ctx.card) || ctx.anchor, info, { card: ctx.card });
       case "archive":
         return void va?.archive(info);
+      case "download":
+        return download(ctx);
       case "copy":
         return void copy(C.videoUrl(ctx.id, { short: ctx.short }), "Ссылка скопирована");
       case "copyT":

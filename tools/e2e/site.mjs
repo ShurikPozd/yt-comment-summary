@@ -135,6 +135,8 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
     if (p.startsWith("/shorts/")) return text(SHORTS, "text/html; charset=utf-8");
     if (p === "/") return text(page(FX("home-browse.html")), "text/html; charset=utf-8");
     if (p === "/e2e/player.js") return { status: 200, headers: { "content-type": "text/javascript; charset=utf-8" }, body: PLAYER_JS };
+    // дорожки для «Скачать видео»: 3 с H.264 и AAC кусками, как их отдаёт YouTube
+    if (p === "/e2e/video.mp4" || p === "/e2e/audio.mp4") return { status: 200, headers: { "content-type": "video/mp4" }, body: readFileSync(new URL(`./fixtures/download-${p.slice(5)}`, import.meta.url)) };
     if (p === "/e2e/media.wav") {
       const d = Math.min(3600, Math.max(1, Number(u.searchParams.get("d")) || 60));
       if (!wavCache.has(d)) wavCache.set(d, wav(d));

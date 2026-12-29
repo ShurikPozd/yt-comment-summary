@@ -1323,6 +1323,8 @@
     skip: SVG('<path d="M3 16.5h3M18 16.5h3"/><path d="M8.5 16.5h7" stroke-dasharray="1 2.5" opacity=".6"/><path d="M4.5 13c1.8-6.5 13.2-6.5 15 0"/><path d="M19.5 9v4h-4"/>'),
     // ножницы — «Вырезать клип»
     clip: SVG('<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 17"/><path d="M8.2 15.6L20 7"/>'),
+    // стрелка вниз на черту — «Скачать видео» (download.js)
+    download: SVG('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
     // бумажный самолётик Telegram — «В архив Telegram» (бот @SaveandSort_bot)
     archive: SVG('<path d="M20.4 4.3L3.7 10.8c-.9.35-.85 1.6.06 1.88l4.04 1.25 1.6 5.03c.25.8 1.25 1 1.83.4l2.2-2.25 4.3 3.17c.7.5 1.7.12 1.88-.72l2.73-12.6c.2-.92-.7-1.67-1.58-1.33z"/><path d="M7.8 13.93l9.7-6.43-6.6 7.4-.5 4.4" stroke-width="1.4"/>'),
     // итог «В архив»: галочка / предупреждение; ожидание — кольцо
@@ -1383,6 +1385,7 @@
     defer: { icon: "defer", name: "В очередь", title: "Отложить в очередь с этого места и закрыть вкладку" },
     playlists: { icon: "save", name: "В плейлист", title: "Сохранить видео в плейлисты" },
     clip: { icon: "clip", name: "Вырезать клип", short: "Клип" },
+    download: { icon: "download", name: "Скачать видео", short: "Скачать", title: "Скачать видео целиком: MP4 или только звук" },
     frameshot: { icon: "camera", name: "Снимок кадра", short: "Снимок", title: "Кадр в буфер обмена как PNG — Shift+S" },
     preview: { icon: "eye", name: "Превью видео", short: "Превью" },
     speech: { icon: "speech", name: "Поиск по речи", short: "Поиск", title: "Где в видео говорят слово — Ctrl+Shift+F" },
@@ -1438,6 +1441,7 @@
         <button class="ytcs-back" type="button" data-back aria-label="Назад">${UI_ICONS.chevl}<span>Видео и превью</span></button>
         <div class="ytcs-group">
         <button class="ytcs-item" role="menuitem" data-act="clip">${UI_ICONS.clip}<span class="ytcs-label">Вырезать клип</span></button>
+        <button class="ytcs-item" role="menuitem" data-act="download" title="Видео целиком: MP4 или только звук">${UI_ICONS.download}<span class="ytcs-label">Скачать видео</span></button>
         <button class="ytcs-item" role="menuitem" data-act="frameshot" title="Кадр в буфер обмена как PNG — Shift+S">${UI_ICONS.camera}<span class="ytcs-label">Снимок кадра</span></button>
         <button class="ytcs-item" role="menuitem" data-act="word" title="Перевести слово из последних фраз — клавиша Q">${UI_ICONS.word}<span class="ytcs-label">Перевод слова</span></button>
         <button class="ytcs-item" role="menuitem" data-act="note" title="Заметка к этому моменту — клавиша N">${UI_ICONS.note}<span class="ytcs-label">Заметка</span></button>
@@ -2125,6 +2129,13 @@
       void withModule("clip", (m) => m.open());
       return;
     }
+    // целое видео файлом — карточка внизу слева (download.js)
+    if (act === "download") {
+      openMenu(false);
+      if (location.hostname !== "www.youtube.com") return showPageToast("Скачивание работает в полной версии: www.youtube.com", UI_ICONS.download);
+      void withModule("download", (m) => m.open({ videoId: videoIdFromUrl(), title: globalThis.__ytcsPage?.openNow?.().title || "" }));
+      return;
+    }
     let r = null;
     try {
       r = await chrome.runtime.sendMessage({ type: "ui:action", action: act });
@@ -2167,7 +2178,7 @@
   // вставляет фон в момент нажатия (lazy.js → lazy-bg.js, десятки мс). fn получает
   // готовый модуль; не вышло — плашка. Есть только в верхней рамке YouTube (как
   // раньше сами окна); во встроенном плеере withModule не вызывается.
-  const LAZY_GLOBALS = { clip: "__ytcsClip", playlists: "__ytcsPlaylists", preview: "__ytcsPreview" };
+  const LAZY_GLOBALS = { clip: "__ytcsClip", playlists: "__ytcsPlaylists", preview: "__ytcsPreview", download: "__ytcsDownload" };
   const canLazy = (name) => Boolean(globalThis[LAZY_GLOBALS[name]] || globalThis.__ytcsLazy);
   async function withModule(name, fn) {
     const g = LAZY_GLOBALS[name];

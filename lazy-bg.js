@@ -16,6 +16,7 @@ export const MODULES = {
   preview: { global: "__ytcsPreview", files: ["thumb-preview.js"] },
   playlists: { global: "__ytcsPlaylists", main: ["playlists-main.js"], files: ["playlists.js"] },
   clip: { global: "__ytcsClip", main: ["clip-main.js"], files: ["clip.js"] },
+  download: { global: "__ytcsDownload", files: ["download.js"] },
 };
 export const TOKEN_KEY = "ytcsModToken";
 

@@ -643,6 +643,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
+// «Скачать видео» (download.js): в скрытую рамку с видео — сборщик кусков. Сразу, пока
+// страница рамки ещё грузится: download-main.js должен успеть раньше плеера.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== "download:frame" || !sender.tab?.id) return;
+  const tabId = sender.tab.id;
+  chrome.scripting
+    .executeScript({ target: { tabId, allFrames: true }, func: () => window.frameElement?.id === "ytcs-download-frame", injectImmediately: true })
+    .then((list) => {
+      const frame = list.find((x) => x.result);
+      if (!frame) throw new Error("no frame");
+      return chrome.scripting.executeScript({ target: { tabId, frameIds: [frame.frameId] }, world: "MAIN", files: ["download-main.js", "clip-main.js"], injectImmediately: true });
+    })
+    .then(() => sendResponse({ ok: true }))
+    .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+  return true;
+});
+// Пока видео качается, подталкиваем сбор: таймеры фоновой вкладки Chrome почти останавливает
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "download") return;
+  const t = setInterval(() => port.postMessage(0), 200);
+  port.onDisconnect.addListener(() => clearInterval(t));
+});
+
 // Редкие окна (клип, «Сохранить в плейлисты», превью) не грузятся с каждой
 // страницей YouTube: их просит страница (lazy.js) или фон перед командой.
 const { ensureModule } = createLoader({ scripting: chrome.scripting, session: chrome.storage.session });

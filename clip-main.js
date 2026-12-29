@@ -140,7 +140,9 @@
   class Track {
     // formats — общий список форматов на весь клип: после перезагрузки видео у
     // плеера новые SourceBuffer, а уже собранные фрагменты должны сохраниться
-    constructor(formats = []) {
+    // blobs — фрагменты держим в Blob, а не в памяти: целое видео бывает в гигабайт (download.js)
+    constructor(formats = [], blobs = false) {
+      this.blobs = blobs;
       this.q = [];
       this.qLen = 0;
       this.ftyp = null;
@@ -211,7 +213,7 @@
       else if (t === "mdat" && this.moof && this.fmt) {
         const { info, frags } = this.fmt;
         const m = parseMoof(this.moof, info.defDur);
-        if (m) frags.set(m.t, { t: m.t / info.ts, d: m.dur / info.ts, bytes: concat(this.moof, b) });
+        if (m) frags.set(m.t, { t: m.t / info.ts, d: m.dur / info.ts, bytes: this.blobs ? new Blob([this.moof, b]) : concat(this.moof, b) });
         this.moof = null;
       }
     }
@@ -250,6 +252,9 @@
       const list = [...fmt.frags.values()].filter((f) => f.t + f.d > a - 0.001 && f.t < z).sort((x, y) => x.t - y.t);
       return concat(fmt.init, ...list.map((f) => f.bytes));
     }
+    static buildBlob(fmt) {
+      return new Blob([fmt.init, ...[...fmt.frags.values()].sort((x, y) => x.t - y.t).map((f) => f.bytes)]);
+    }
   }
 
   // ---------- Перехват буфера плеера ----------
@@ -271,7 +276,7 @@
     if (copy && cap) {
       try {
         let tr = cap.tracks.get(this);
-        if (!tr) cap.tracks.set(this, (tr = new Track(cap.formats)));
+        if (!tr) cap.tracks.set(this, (tr = new Track(cap.formats, cap.blobs)));
         tr.push(copy);
         cap.appends++;
       } catch (e) {
@@ -295,7 +300,24 @@
   const QUIET_EMPTY = 3000; // куски шли, а вокруг текущего места пусто: плеер сбросил буфер и сам уже не качает
   const QUIET_FAIL = 20000; // столько без новых кусков после всех перезагрузок — ошибка
   const MAX_RELOADS = 4;
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Во вкладке на заднем плане таймеры редеют до раза в минуту — тогда будит событие от
+  // расширения (heartbeat в download.js)
+  let wake = null;
+  document.addEventListener("ytcs-clip-tick", () => wake?.());
+  const sleep = (ms) =>
+    new Promise((r) => {
+      const until = Date.now() + ms - 20;
+      const t = setTimeout(done, ms);
+      function done() {
+        clearTimeout(t);
+        if (wake === early) wake = null;
+        r();
+      }
+      function early() {
+        if (Date.now() >= until) done();
+      }
+      wake = early;
+    });
   const post = (id, msg, transfer = []) => window.postMessage({ __ytcsClip: id, ...msg }, location.origin, transfer);
   const fail = (code) => Object.assign(new Error(code), { code });
   const player = () => document.getElementById("movie_player");
@@ -316,12 +338,15 @@
       }
       return { kind: f.info.kind, codec: f.info.codec, width: f.info.width, height: f.info.height, frags: list.length, ranges: ranges.map(([a, z]) => `${a.toFixed(1)}–${z.toFixed(1)}`) };
     });
-  window.__ytcsClipDebug = () => lastRun;
+  window.__ytcsClipDebug = () => (cap?.log ? { log: cap.log, formats: summarize(cap.formats) } : lastRun);
 
   function info() {
     const p = player();
     const v = videoEl();
     const d = p?.getVideoData?.() || {};
+    // возраст, закрытое, удалённое видео: YouTube сам говорит, почему не показывает
+    const play = p?.getPlayerResponse?.()?.playabilityStatus;
+    const reason = play?.status && !["OK", "LIVE_STREAM_OFFLINE"].includes(play.status) ? play.reason || play.status : "";
     return {
       ok: Boolean(p?.loadVideoById && v),
       videoId: d.video_id || null,
@@ -330,7 +355,8 @@
       duration: p?.getDuration?.() || v?.duration || 0,
       currentTime: v?.currentTime || 0,
       levels: p?.getAvailableQualityLevels?.() || [],
-      live: Boolean(d.isLive),
+      live: Boolean(d.isLive) || play?.status === "LIVE_STREAM_OFFLINE",
+      reason,
       ad: Boolean(p?.classList.contains("ad-showing")),
     };
   }
@@ -374,7 +400,8 @@
     let restored = false;
 
     const restore = async () => {
-      if (restored) return;
+      // whole: целое видео из скрытой рамки (download.js) — возвращать нечего, рамку сейчас уберут
+      if (restored || req.whole) return;
       restored = true;
       try {
         // качество и звук возвращаем всегда — даже если вы уже ушли на другое видео
@@ -415,15 +442,16 @@
     };
 
     spoof = true;
-    cap = { tracks: new Map(), formats: [], appends: 0 };
+    cap = { tracks: new Map(), formats: [], appends: 0, blobs: Boolean(req.whole) };
     window.__ytcsClipBusy = true; // пока копим куски, предпросмотр справа молчит: его куски попали бы в клип
     const log = []; // для __ytcsClipDebug
+    cap.log = log;
     const t0 = Date.now();
     const note = (what) => log.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`);
     note(`start ${start.toFixed(1)}–${end.toFixed(1)} ${req.audioOnly ? "audio" : req.quality}`);
     const anyTrack = new Track(cap.formats); // только для подсчёта покрытия по общему списку
     try {
-      p.mute?.();
+      if (!req.whole) p.mute?.(); // рамка и так всегда без звука (download-main.js)
       // Качество просим ДО загрузки: иначе первые секунды приходят в 720p, дальше — в 1080p, а
       // склеить их без перекодирования нельзя. levels — у этого же видео, они уже известны
       let quality = req.audioOnly ? "tiny" : before.levels.length ? pickQuality(before.levels, req.quality) : "";
@@ -484,6 +512,11 @@
         }
         if (got >= end - start - 0.05) {
           note("done");
+          if (req.whole) {
+            const video = picks.vide?.fmt.info;
+            post(req.id, { type: "done", lines: video ? Math.round(linesOf(video)) : 0, tracks: want.map((k) => ({ kind: k, blob: Track.buildBlob(picks[k].fmt) })) });
+            return;
+          }
           const out = want.map((k) => ({ kind: k, info: picks[k].fmt.info, bytes: Track.build(picks[k].fmt, start, end) }));
           const height = out.find((t) => t.kind === "vide")?.info.height || 0;
           post(
