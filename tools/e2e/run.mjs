@@ -1413,7 +1413,20 @@ await step("Shorts: чужие и незагруженные комментар�
   must(await until(Z, own, 5000), "чужие комментарии остались");
   await evalIn(Z, "window.__cp.fail()");
   must(await until(Z, own, 15000), "пустая панель не загрузилась");
-  return "чужие → свои, пустая → свои";
+  // после замены приходят два списка: второй стёр бы свежий лайк и задвоил раскрытые ответы
+  const lists = () =>
+    evalIn(Z, `(async () => {
+      const out = [];
+      for (const v of [location.pathname.slice(8), "vid00000077", location.pathname.slice(8)])
+        out.push(/commentThreadRenderer/.test(await (await fetch("/youtubei/v1/browse?prettyPrint=false&list=" + v, { method: "POST", body: "{}" })).text()) ? 1 : 0);
+      return out.join("");
+    })()`);
+  const now = await lists();
+  must(now === "110", `списки сразу после замены: ${now}, а должно быть 110`);
+  await sleep(2300);
+  const later = await lists();
+  must(later === "111", `списки позже (сортировка): ${later}, а должно быть 111`);
+  return "чужие → свои, пустая → свои; второй список после замены не проходит, сортировка проходит";
 });
 await step("Shorts: пробел — пауза, удержание — 2× (shorts.js)", async () => {
   const Z = shortsTab.sid;

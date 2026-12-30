@@ -11,6 +11,7 @@
   const ALIEN = 1200; // столько чужие комментарии ещё могут смениться сами
   const EMPTY = 5000; // столько ждём, пока пустая панель загрузится; каждый следующий раз — дольше: сеть может быть просто медленной
   const TRIES = 3;
+  const OURS = 2000; // после замены панели YouTube сам просит её комментарии — почти сразу
 
   const cfg = (k) => window.ytcfg?.get?.(k);
   const cookie = (name) => document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.slice(name.length + 1) || "";
@@ -68,6 +69,35 @@
     return list.map((x) => x.engagementPanelSectionListRenderer).find((x) => /comments/.test(x?.targetId || x?.panelIdentifier || "")) || null;
   }
 
+  // После замены панели ответов со списком приходит два: запоздавший прежний и новый. Второй рисует список
+  // поверх первого со старыми данными: только что поставленный лайк пропадает с экрана, а раскрытые ответы
+  // вставляются дважды. Поэтому после замены пропускаем в страницу один список, какой придёт раньше.
+  const fixes = new Map(); // ролик → { at: когда заменили панель, got: список уже пришёл }
+  const listOf = (text) => /"reloadContinuationItemsCommand"/.test(text) && /"commentThreadRenderer"/.test(text) && text.match(/(?:\/shorts\/|[?&]v=|\\u0026v=)([\w-]{11})[^"]{0,40}?lc=/)?.[1];
+  let live = true;
+  const own = window.fetch;
+  const wrapped = async function (...args) {
+    const at = performance.now();
+    const res = await own.apply(this, args);
+    if (!live || !fixes.size || !res.ok) return res;
+    const url = typeof args[0] === "string" ? args[0] : args[0]?.url || String(args[0] || "");
+    if (!/\/youtubei\/v1\/(browse|next)\b/.test(url) || ![...fixes.values()].some((f) => at <= f.at + OURS)) return res;
+    let text = "";
+    try {
+      text = await res.clone().text();
+    } catch {
+      return res; // оборвалось — пусть YouTube разбирается сам
+    }
+    const fix = fixes.get(listOf(text) || "");
+    if (!fix || at > fix.at + OURS) return res; // не список или запрос уже после замены: сортировка, «ещё»
+    if (!fix.got) {
+      fix.got = true;
+      return res;
+    }
+    return new Response('{"responseContext":{}}', { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  window.fetch = wrapped;
+
   let id = "";
   let bad = ""; // что не так сейчас и с какого времени
   let since = 0;
@@ -87,7 +117,9 @@
       // ролика, и для следующих. Созданное заново, оно снова загружает
       p.data = { ...data, content: undefined };
       await new Promise((r) => setTimeout(r, 120));
-      if (current() === want) p.data = data;
+      if (current() !== want) return;
+      fixes.set(want, { at: performance.now(), got: false });
+      p.data = data;
     } catch {
       /* сеть: попробуем ещё раз */
     } finally {
@@ -118,5 +150,11 @@
     if (performance.now() - since >= (now === "alien" ? ALIEN : EMPTY * (tries + 1)) && !writing(p)) void repair(p);
   }
   const timer = setInterval(tick, 300);
-  window[KEY] = { stop: () => clearInterval(timer) };
+  window[KEY] = {
+    stop: () => {
+      clearInterval(timer);
+      live = false; // поверх мог обернуть кто-то ещё — тогда просто пропускаем всё насквозь
+      if (window.fetch === wrapped) window.fetch = own;
+    },
+  };
 })();

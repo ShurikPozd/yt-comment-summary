@@ -181,6 +181,9 @@ export function route({ url, method, headers = {}, postData = "" }, log) {
       const id = JSON.parse(postData || "{}").playerRequest?.videoId;
       return json({ engagementPanels: [{ engagementPanelSectionListRenderer: { targetId: "engagement-panel-comments-section", visibility: "ENGAGEMENT_PANEL_VISIBILITY_HIDDEN", content: { e2e: id } } }] });
     }
+    // список комментариев Shorts, как его присылает YouTube
+    if (p === "/youtubei/v1/browse" && u.searchParams.has("list"))
+      return json({ onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { targetId: "engagement-panel-comments-section", continuationItems: [{ commentThreadRenderer: { url: `/shorts/${u.searchParams.get("list")}?lc=abc` } }] } }] });
     if (p.startsWith("/youtubei/")) return json({ responseContext: {} });
     if (p === "/oembed") return json({ title: VIDEO.title, author_name: VIDEO.channel, thumbnail_url: "" });
     if (p === "/favicon.ico" || p.startsWith("/s/")) return text("", "text/plain", 404);
