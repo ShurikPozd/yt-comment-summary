@@ -4,7 +4,7 @@
 bash tools/e2e/run.sh          # или: node tools/e2e/run.mjs
 ```
 
-Около 10 секунд. Нужны Node 22+ и Chrome: по умолчанию берётся стандартный путь
+Около двух минут. Нужны Node 22+ и Chrome: по умолчанию берётся стандартный путь
 (Windows — `C:/Program Files/Google/Chrome/Application/chrome.exe`, Linux — `/usr/bin/google-chrome`),
 другой путь задаёт переменная `CHROME`.
 
